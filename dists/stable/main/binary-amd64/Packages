@@ -1,0 +1,38 @@
+Package: nexus-branding
+Version: 1.1.0
+Architecture: all
+Maintainer: NEXUS OS <packages@nexus-os.invalid>
+Section: misc
+Priority: optional
+Depends: nexus-desktop
+Description: NEXUS OS name, boot menu theme and recovery entry
+Filename: pool/main/n/nexus-branding/nexus-branding_1.1.0_all.deb
+Size: 697956
+SHA256: 8d78da8172c4adaef44d681bcccafa5c4200df5f62367a1d91cd916edc8ece31
+SHA512: 5847c0955214032bfc8c7757bc1e17104818dbf99848b72e87f5e6c392e4ebeb706a3d46ace2ed592de791471aa0898e04711d8bc1adf213d1e6d52bfb0f8fce
+
+Package: nexus-desktop
+Version: 1.1.0
+Architecture: amd64
+Maintainer: NEXUS OS <packages@nexus-os.invalid>
+Section: misc
+Priority: optional
+Depends: python3, python3-gi, python3-gi-cairo, python3-psutil, python3-icalendar, python3-dateutil, gir1.2-gtk-4.0, gir1.2-adw-1, gir1.2-gtk4layershell-1.0, gir1.2-webkit-6.0, gir1.2-gtksource-5, gir1.2-vte-3.91, gir1.2-nm-1.0, gir1.2-packagekitglib-1.0, gir1.2-appstream-1.0, gir1.2-secret-1, gir1.2-polkit-1.0, wayfire, cage, greetd, gtklock, swayidle, wlr-randr, wl-clipboard, grim, slurp, brightnessctl, wlsunset, pipewire-pulse, pulseaudio-utils, network-manager, bluez, upower, udisks2, packagekit, ufw, polkitd, bubblewrap, libarchive-tools, 7zip, rsync, plymouth, fonts-inter, fonts-jetbrains-mono, adwaita-icon-theme, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, systemd
+Description: NEXUS desktop shell, applications, login screen and system service
+Filename: pool/main/n/nexus-desktop/nexus-desktop_1.1.0_amd64.deb
+Size: 5250474
+SHA256: c94ab73ff0f9a3358ac63c424409373685afc0f1e52a6f5c2fbbe9d720e3194f
+SHA512: 20b69a469121d87745023f6d5930a8eb1f34baa053ce62b6fd37dfc937378582ace3c27fc19c7783e9769a6b0c89fb8c84133719fe49caade69c5bf14b7e17f4
+
+Package: nexus-installer
+Version: 1.1.0
+Architecture: all
+Maintainer: NEXUS OS <packages@nexus-os.invalid>
+Section: misc
+Priority: optional
+Depends: calamares, squashfs-tools, nexus-desktop
+Description: NEXUS OS installer configuration (live system only)
+Filename: pool/main/n/nexus-installer/nexus-installer_1.1.0_all.deb
+Size: 1410964
+SHA256: d1de68124c079752e412bcf85124bbbf753277fad1ab888029d49f7731fd1a39
+SHA512: 4d07f02cc07a331dca3879b6983a09f8e15fa29d4a808474f847012ae371df7e3881f7cb3e421e081f389abdf46a0b0988f4245efae461fd9b764218b9795502

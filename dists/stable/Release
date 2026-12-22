@@ -1,0 +1,12 @@
+Origin: NEXUS OS
+Label: NEXUS OS
+Suite: stable
+Codename: stable
+Date: Tue, 22 Dec 2026 15:20:11 GMT
+Architectures: amd64
+Components: main
+Description: Updates for NEXUS OS
+SHA256:
+ 54e76f8ea7530639c78c0205af428b666f2d801b2ed55f733a1d359c9beb7c29 2257 main/binary-amd64/Packages
+ 60d93832d74d8f181486c05b4b4936c290ea261f639ae85f48cfab30dbeafb49 1113 main/binary-amd64/Packages.gz
+ 1a28a641e43d66b8c4fd8e5028ab911de882bdde86c3e491193b639711c29511 1180 main/binary-amd64/Packages.xz

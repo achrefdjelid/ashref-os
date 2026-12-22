@@ -2,11 +2,11 @@ Origin: NEXUS OS
 Label: NEXUS OS
 Suite: stable
 Codename: stable
-Date: Tue, 22 Dec 2026 17:57:18 GMT
+Date: Tue, 22 Dec 2026 20:48:33 GMT
 Architectures: amd64
 Components: main
-Description: Updates for NEXUS OS
+Description: Updates for Ashref OS
 SHA256:
- 6a08dce24bab8a3cc7ee061c53daae9228a675f6cc74d20c6bcf3281764ee1b1 2389 main/binary-amd64/Packages
- b1cc79a6743ec470d06bc50bf6de46c1b0c40c94b9e73802a273e479490f9643 1189 main/binary-amd64/Packages.gz
- 54797f550e415aa4856a14e589fba444c42f0f9a60ff2962514066fec092a5dd 1264 main/binary-amd64/Packages.xz
+ c6bf882674f293569ac4d8ca6a4d6c61f1f8db73de120532884c883b71dbdb99 2504 main/binary-amd64/Packages
+ b21e5f2852d304e2a4d42ab393e719ce5c44238be21a345938854fb1362429f3 1259 main/binary-amd64/Packages.gz
+ 08b5221058c666a3fca3293a421f6063e38705eb5f37b7a688ce5a7e23c29525 1320 main/binary-amd64/Packages.xz

@@ -1,39 +1,39 @@
 Package: nexus-branding
-Version: 1.2.0
+Version: 2.0.0
 Architecture: all
-Maintainer: NEXUS OS <packages@nexus-os.invalid>
+Maintainer: Ashref OS <packages@nexus-os.invalid>
 Section: misc
 Priority: optional
 Depends: nexus-desktop
-Description: NEXUS OS name, boot menu theme and recovery entry
-Filename: pool/main/n/nexus-branding/nexus-branding_1.2.0_all.deb
-Size: 697956
-SHA256: 30dd76cdc8f53c9e12022ce62980f2f493f49978039e598020e9916e41b83feb
-SHA512: 80816eade9717dc5dc151ba893a73b150ac0fd11c2ec2dba4e8b3de23f79eb2ca6cc1d0e0dde201738b1f2f3fdc469edf934aba8b3f8160db14822e09923c7a8
+Description: Ashref OS name, boot menu theme and recovery entry
+Filename: pool/main/n/nexus-branding/nexus-branding_2.0.0_all.deb
+Size: 1560630
+SHA256: 55752518839a47d3fb8b2e6ee71c590e6da99d0ed2cde4162d5c030c62b6339f
+SHA512: 55499455cfbce4592976d7f8a1ecea8c787259765b1df9aa226a56eca9203cc654adf9ada3469e71bd0bd12c8544986150097c1ccf731cfea116c094eadb40d7
 
 Package: nexus-desktop
-Version: 1.2.0
+Version: 2.0.0
 Architecture: amd64
-Maintainer: NEXUS OS <packages@nexus-os.invalid>
+Maintainer: Ashref OS <packages@nexus-os.invalid>
 Section: misc
 Priority: optional
-Depends: python3, python3-gi, python3-gi-cairo, python3-psutil, python3-icalendar, python3-dateutil, gir1.2-gtk-4.0, gir1.2-adw-1, gir1.2-gtk4layershell-1.0, gir1.2-webkit-6.0, gir1.2-gtksource-5, gir1.2-vte-3.91, gir1.2-nm-1.0, gir1.2-packagekitglib-1.0, gir1.2-appstream-1.0, gir1.2-secret-1, gir1.2-polkit-1.0, wayfire, cage, greetd, gtklock, swayidle, wlr-randr, wl-clipboard, grim, slurp, brightnessctl, wlsunset, pipewire-pulse, pulseaudio-utils, network-manager, bluez, upower, udisks2, packagekit, ufw, polkitd, bubblewrap, libarchive-tools, 7zip, rsync, plymouth, fonts-inter, fonts-jetbrains-mono, adwaita-icon-theme, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, systemd
-Nexus-News: The desktop now tells you when a new version of NEXUS OS is out, shows what it brings, and installs it when you say so.
-Description: NEXUS desktop shell, applications, login screen and system service
-Filename: pool/main/n/nexus-desktop/nexus-desktop_1.2.0_amd64.deb
-Size: 5256018
-SHA256: 2821e01f315821d9e17e561e6314a9fb12dce9183be07378faea5b2a3e722f55
-SHA512: 7f9dc717b62a791576915ce8cac0bb749acbe49840ffb9d12151ce51ac3936311b0046b0c76a374e388fb556f30bb0f16cc19a5089019f2f31ad3b46743ad544
+Depends: python3, python3-gi, python3-gi-cairo, python3-psutil, python3-icalendar, python3-dateutil, gir1.2-gtk-4.0, gir1.2-adw-1, gir1.2-gtk4layershell-1.0, gir1.2-webkit-6.0, gir1.2-gtksource-5, gir1.2-vte-3.91, gir1.2-nm-1.0, gir1.2-packagekitglib-1.0, gir1.2-poppler-0.18, gir1.2-secret-1, gir1.2-polkit-1.0, wayfire, cage, greetd, gtklock, swayidle, wlr-randr, wl-clipboard, grim, slurp, brightnessctl, ddcutil, wlsunset, pipewire-pulse, pulseaudio-utils, network-manager, bluez, upower, udisks2, packagekit, ufw, polkitd, bubblewrap, libarchive-tools, 7zip, rsync, plymouth, fonts-inter, fonts-jetbrains-mono, adwaita-icon-theme, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, systemd
+Nexus-News: NEXUS OS is now Ashref OS: a new name, logo and look of its own, a new Store full of pictures, the Brave browser, an AI that answers questions on your own computer, and Settings with an arrangement for two displays.
+Description: Ashref OS desktop shell, applications, login screen and system service
+Filename: pool/main/n/nexus-desktop/nexus-desktop_2.0.0_amd64.deb
+Size: 37420878
+SHA256: 134d171682e41747aa7c94453e5ee7127e1af389ac8c5191cf68810482a32a26
+SHA512: 965e1d85f03e0f90f6f265b02d592ce440c99e9b6f0b2035a89d7b597153813c09f7825f3d29094a379b09a20da7861e270cb7709965439308c4501f1984adad
 
 Package: nexus-installer
-Version: 1.2.0
+Version: 2.0.0
 Architecture: all
-Maintainer: NEXUS OS <packages@nexus-os.invalid>
+Maintainer: Ashref OS <packages@nexus-os.invalid>
 Section: misc
 Priority: optional
 Depends: calamares, squashfs-tools, nexus-desktop
-Description: NEXUS OS installer configuration (live system only)
-Filename: pool/main/n/nexus-installer/nexus-installer_1.2.0_all.deb
-Size: 1410836
-SHA256: bf2d388411b88d58f8606824d322681868c034a6bb0fdcdacbe900491974985c
-SHA512: d613433cde609d6f8f13474ab0db71608287014c3a11d11de0a77c3d9137de88f437914f7865a2d472c8778e5d51ed2abc6c2851329b5db38d135ab36652a490
+Description: Ashref OS installer configuration (live system only)
+Filename: pool/main/n/nexus-installer/nexus-installer_2.0.0_all.deb
+Size: 1695690
+SHA256: 666d54b01280bc02d22794243162dd73e72d04f34f1c2690ad9111f28b456919
+SHA512: d241ff427d7834d656cb5145907c2563b149aebd1c76ee75940963ae875bb548cc283e955826533f88b4d671aa9ef926e17947cae91936c8be5a9a292db7a293

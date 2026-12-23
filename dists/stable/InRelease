@@ -5,18 +5,18 @@ Origin: NEXUS OS
 Label: NEXUS OS
 Suite: stable
 Codename: stable
-Date: Wed, 23 Dec 2026 10:09:13 GMT
+Date: Wed, 23 Dec 2026 10:44:27 GMT
 Architectures: amd64
 Components: main
 Description: Updates for Ashref OS
 SHA256:
- 0b4e23d3c8274ce2bb89dce9ab2122921c8eefab941ba164d5aa4b25a6a7ce01 2536 main/binary-amd64/Packages
- 8065897e3c92e916cc27faf9a01b544fa8539373fc381c2c0d914d023b018110 1262 main/binary-amd64/Packages.gz
- b4d82f7a0459cecc7975101f82ee67c2288bfc130ccd442ad66c7b564fd282fa 1328 main/binary-amd64/Packages.xz
+ 78b718b79c9130e0e29e9fcf19dc0c66fdffc7a60cd6095f0fb2fcd3fcc51857 2665 main/binary-amd64/Packages
+ 4adead11e3dc0f5270d61370cf1fb46b5f8b2ebede97fb54bbaa54c9072f59e5 1354 main/binary-amd64/Packages.gz
+ 289dad783ac8cbc6b8d7abbbe93052a14bbe201c59101207bbe022756e0e1e68 1416 main/binary-amd64/Packages.xz
 -----BEGIN PGP SIGNATURE-----
 
-iHUEARYKAB0WIQT/ojsHUk50QqhHtp9lxElu9Y2cfQUCayudyQAKCRBlxElu9Y2c
-fcrmAQCUEs80pT5WTSmRr7d8P4jnYV9kfdUeh1ALFy5TRBbvPwD/cp6CH+IUwgob
-n8Dk85muzEM9pCSDdSPuKS/azNf2jQI=
-=IE11
+iHUEARYKAB0WIQT/ojsHUk50QqhHtp9lxElu9Y2cfQUCayumCwAKCRBlxElu9Y2c
+faxRAQCvj5fcwAdxEo5TpC9j+8bGjSjKPeVbJfw27EFS7MJzfwEAwhK/mNpa6snO
+p7/UVcP6WjFOMPSM7zdzqEVVLAUe2QQ=
+=frNq
 -----END PGP SIGNATURE-----

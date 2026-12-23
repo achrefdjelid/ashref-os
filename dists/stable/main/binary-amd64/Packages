@@ -1,39 +1,39 @@
 Package: nexus-branding
-Version: 4.2.1
+Version: 4.3.0
 Architecture: all
 Maintainer: Ashref OS <packages@nexus-os.invalid>
 Section: misc
 Priority: optional
 Depends: nexus-desktop
 Description: Ashref OS name, boot menu theme and recovery entry
-Filename: pool/main/n/nexus-branding/nexus-branding_4.2.1_all.deb
-Size: 1054786
-SHA256: 6fce3ff45e454d92b10e58be942d2ad7bf8098531bb144a86825889c030daa51
-SHA512: ed547adfb90cc4a3adbd6d7229bd3acdaacfeead7858c5d830318a8973333a7bfb2c143995f5574b498da526aa267adcf3c01a6e5a11938e04c0c43c34d9330e
+Filename: pool/main/n/nexus-branding/nexus-branding_4.3.0_all.deb
+Size: 1054774
+SHA256: 2227c5bdee29086d3895e1c853a0354f99291a227de0c9cdaaa65d1e105831f6
+SHA512: 95a8c2015d3a9cbc88723ea71ea6eaab6e82e31179f0b438e49b45e38297872242de98cb3f3a783624360346baf079215d494bc4633d1e9bde56f2a725a99c8c
 
 Package: nexus-desktop
-Version: 4.2.1
+Version: 4.3.0
 Architecture: amd64
 Maintainer: Ashref OS <packages@nexus-os.invalid>
 Section: misc
 Priority: optional
-Depends: python3, python3-gi, python3-gi-cairo, python3-psutil, python3-icalendar, python3-dateutil, gir1.2-gtk-4.0, gir1.2-adw-1, gir1.2-gtk4layershell-1.0, gir1.2-webkit-6.0, gir1.2-gtksource-5, gir1.2-vte-3.91, gir1.2-nm-1.0, gir1.2-packagekitglib-1.0, gir1.2-poppler-0.18, gir1.2-secret-1, gir1.2-polkit-1.0, wayfire, cage, greetd, gtklock, swayidle, wlr-randr, wl-clipboard, grim, slurp, brightnessctl, ddcutil, wlsunset, pipewire-pulse, pulseaudio-utils, network-manager, bluez, upower, udisks2, packagekit, ufw, polkitd, bubblewrap, libarchive-tools, 7zip, rsync, plymouth, fonts-quicksand, fonts-vazirmatn-variable, fonts-inter, fonts-roboto-unhinted, fonts-manrope, fonts-open-sans, fonts-jetbrains-mono, librsvg2-common, adwaita-icon-theme, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, systemd
-Nexus-News: - Things that appear in the bar, such as the key "Update", could be seen but not pressed for up to a minute, in templates whose bar is made of pieces or has no background (Atelier and others). They can be pressed at once now. Earlier versions had this fault too.
+Depends: python3, python3-gi, python3-gi-cairo, python3-psutil, python3-icalendar, python3-dateutil, gir1.2-gtk-4.0, gir1.2-adw-1, gir1.2-gtk4layershell-1.0, gir1.2-webkit-6.0, gir1.2-gtksource-5, gir1.2-vte-3.91, gir1.2-nm-1.0, gir1.2-packagekitglib-1.0, gir1.2-poppler-0.18, gir1.2-secret-1, gir1.2-polkit-1.0, wayfire, cage, greetd, gtklock, swayidle, wlr-randr, wl-clipboard, grim, slurp, brightnessctl, ddcutil, wlsunset, pipewire-pulse, pulseaudio-utils, network-manager, bluez, upower, udisks2, packagekit, ufw, polkitd, bubblewrap, xdg-dbus-proxy, flatpak, gir1.2-flatpak-1.0, wtype, wireplumber, libarchive-tools, 7zip, rsync, plymouth, fonts-quicksand, fonts-vazirmatn-variable, fonts-inter, fonts-roboto-unhinted, fonts-manrope, fonts-open-sans, fonts-jetbrains-mono, librsvg2-common, adwaita-icon-theme, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, systemd
+Nexus-News: See and decide what each application may reach, go back when an update goes wrong, a clipboard with a memory, notifications in groups with a focus mode, and VS Code, Discord, Steam and many others in the Store.
 Description: Ashref OS desktop shell, applications, login screen and system service
-Filename: pool/main/n/nexus-desktop/nexus-desktop_4.2.1_amd64.deb
-Size: 43177456
-SHA256: ca9ba28c776e2bba4176c6f4b3fb52642507765400a0cc36bbbc478492469466
-SHA512: 048ebad45b6fc6f2dc874e266d1747eed70f0341b733d14c71aeaf27d23b2e16c2cc9c0d5f25a9ddfa04a5a6a4196c76f71fd247dc451e337cb3e15e213a508d
+Filename: pool/main/n/nexus-desktop/nexus-desktop_4.3.0_amd64.deb
+Size: 45775178
+SHA256: b1c3411deffde6b3d42a2aabb15f6ae797d87f8f47e277446009aa342d19cd68
+SHA512: a43257a7c1e15d3b2179c5000f5ff110ed7a6a677b9aa4d2eb8bd4d13a87f548c34917942f684c59820c0b024eeab703df4a6d102877bb930bdccd668cbecfa5
 
 Package: nexus-installer
-Version: 4.2.1
+Version: 4.3.0
 Architecture: all
 Maintainer: Ashref OS <packages@nexus-os.invalid>
 Section: misc
 Priority: optional
 Depends: calamares, squashfs-tools, nexus-desktop
 Description: Ashref OS installer configuration (live system only)
-Filename: pool/main/n/nexus-installer/nexus-installer_4.2.1_all.deb
-Size: 687078
-SHA256: 38cc3de54cdf8065bb3932cfe16b573b3fb3b86683c3ee97af42976508d81768
-SHA512: 952fe1c11afe9bc82a4e51f54e18935dd1eff046ab9f055132482e3569e0ca9ddcdf29c925fd412665ff50033a22632916a24e33ef663af5f0759a8d0f1d02e2
+Filename: pool/main/n/nexus-installer/nexus-installer_4.3.0_all.deb
+Size: 687072
+SHA256: 7872d144ff5ba2a2a769ef9a3d6d4088d5e23240c0910fbee43b395f09532302
+SHA512: fca4c1ea5ead25a3121b83026fbd847bf728da131d3056ed98ab642be9c2027101fe8ee66af041b16aec441d5bb3c9706e748458c999673ffb8525d28ae6fff0

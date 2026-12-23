@@ -1,39 +1,39 @@
 Package: nexus-branding
-Version: 4.3.0
+Version: 4.3.1
 Architecture: all
 Maintainer: Ashref OS <packages@nexus-os.invalid>
 Section: misc
 Priority: optional
 Depends: nexus-desktop
 Description: Ashref OS name, boot menu theme and recovery entry
-Filename: pool/main/n/nexus-branding/nexus-branding_4.3.0_all.deb
-Size: 1054774
-SHA256: 2227c5bdee29086d3895e1c853a0354f99291a227de0c9cdaaa65d1e105831f6
-SHA512: 95a8c2015d3a9cbc88723ea71ea6eaab6e82e31179f0b438e49b45e38297872242de98cb3f3a783624360346baf079215d494bc4633d1e9bde56f2a725a99c8c
+Filename: pool/main/n/nexus-branding/nexus-branding_4.3.1_all.deb
+Size: 1054770
+SHA256: 641fd516a32a36fb247bde0adb0d7229ab70a75c6671fb8f06d8570115bc04d6
+SHA512: 8e2862ac3dc00779b5717994b728625bf53b4a1fe6d0f60b0bdc0dbdbec17ce85d015c3d1b6b33a64ca3ef9dbd5bb3773382f181c17fb4514052dfcfdcdf1f64
 
 Package: nexus-desktop
-Version: 4.3.0
+Version: 4.3.1
 Architecture: amd64
 Maintainer: Ashref OS <packages@nexus-os.invalid>
 Section: misc
 Priority: optional
 Depends: python3, python3-gi, python3-gi-cairo, python3-psutil, python3-icalendar, python3-dateutil, gir1.2-gtk-4.0, gir1.2-adw-1, gir1.2-gtk4layershell-1.0, gir1.2-webkit-6.0, gir1.2-gtksource-5, gir1.2-vte-3.91, gir1.2-nm-1.0, gir1.2-packagekitglib-1.0, gir1.2-poppler-0.18, gir1.2-secret-1, gir1.2-polkit-1.0, wayfire, cage, greetd, gtklock, swayidle, wlr-randr, wl-clipboard, grim, slurp, brightnessctl, ddcutil, wlsunset, pipewire-pulse, pulseaudio-utils, network-manager, bluez, upower, udisks2, packagekit, ufw, polkitd, bubblewrap, xdg-dbus-proxy, flatpak, gir1.2-flatpak-1.0, wtype, wireplumber, libarchive-tools, 7zip, rsync, plymouth, fonts-quicksand, fonts-vazirmatn-variable, fonts-inter, fonts-roboto-unhinted, fonts-manrope, fonts-open-sans, fonts-jetbrains-mono, librsvg2-common, adwaita-icon-theme, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, systemd
-Nexus-News: See and decide what each application may reach, go back when an update goes wrong, a clipboard with a memory, notifications in groups with a focus mode, and VS Code, Discord, Steam and many others in the Store.
+Nexus-News: An optional assistant that works without internet, NVIDIA's driver with one press, a developer pack, a link to your phone, and smoother displays.
 Description: Ashref OS desktop shell, applications, login screen and system service
-Filename: pool/main/n/nexus-desktop/nexus-desktop_4.3.0_amd64.deb
-Size: 45775178
-SHA256: b1c3411deffde6b3d42a2aabb15f6ae797d87f8f47e277446009aa342d19cd68
-SHA512: a43257a7c1e15d3b2179c5000f5ff110ed7a6a677b9aa4d2eb8bd4d13a87f548c34917942f684c59820c0b024eeab703df4a6d102877bb930bdccd668cbecfa5
+Filename: pool/main/n/nexus-desktop/nexus-desktop_4.3.1_amd64.deb
+Size: 45812588
+SHA256: 658d03ff66929087a7c8c299258df43d35742beabecca02d3d17cc7ee6463b20
+SHA512: 41945b4c2fd84d0bdfa4f70e2b2b297c120e97ebebd35f1a01c00a6845bbd98d8484662fe64d536154768fdbcf24caf21e03f8c61a419487579cbae3885c4705
 
 Package: nexus-installer
-Version: 4.3.0
+Version: 4.3.1
 Architecture: all
 Maintainer: Ashref OS <packages@nexus-os.invalid>
 Section: misc
 Priority: optional
 Depends: calamares, squashfs-tools, nexus-desktop
 Description: Ashref OS installer configuration (live system only)
-Filename: pool/main/n/nexus-installer/nexus-installer_4.3.0_all.deb
-Size: 687072
-SHA256: 7872d144ff5ba2a2a769ef9a3d6d4088d5e23240c0910fbee43b395f09532302
-SHA512: fca4c1ea5ead25a3121b83026fbd847bf728da131d3056ed98ab642be9c2027101fe8ee66af041b16aec441d5bb3c9706e748458c999673ffb8525d28ae6fff0
+Filename: pool/main/n/nexus-installer/nexus-installer_4.3.1_all.deb
+Size: 687074
+SHA256: 818940e6516d9cc9a24e0d43c533372dbfc97cd7871a28195af0ed55f729fc2f
+SHA512: 04ad5690016b446d651810d9debadf69574ffcf5cd82553855591dfdc77fa766b9bde4809a6d44e621b56e71fa668b90f87d4a10a0d389b3752ac24b9a49c2ca

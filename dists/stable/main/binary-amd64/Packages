@@ -1,39 +1,39 @@
 Package: nexus-branding
-Version: 4.0.0
+Version: 4.1.0
 Architecture: all
 Maintainer: Ashref OS <packages@nexus-os.invalid>
 Section: misc
 Priority: optional
 Depends: nexus-desktop
 Description: Ashref OS name, boot menu theme and recovery entry
-Filename: pool/main/n/nexus-branding/nexus-branding_4.0.0_all.deb
-Size: 1054786
-SHA256: e8b2fb388b59e8d809509f0bacebe66fbfa76f785e9c47d8ff7833795dd9b664
-SHA512: 831fc1b97422e06e59a2fd0aaf47529402fca2c6cbf28920a33971ca069f750adca3cddb850314655f16b9ae33482d73d0cccaadd1fafba96022e410a8935133
+Filename: pool/main/n/nexus-branding/nexus-branding_4.1.0_all.deb
+Size: 1054800
+SHA256: fe0959a630ca5014f66aa3e81657c0c06fed1b8230ae4f9719c64bd0a6c16bf3
+SHA512: 6dec1be7c0c38f5fa0c5429f882701144e957678a2fedb63903d96b4ff9c4e3676b52827e1d7b02e133ba128059c9144e69e4037347b6f3023b020ee30e6fac5
 
 Package: nexus-desktop
-Version: 4.0.0
+Version: 4.1.0
 Architecture: amd64
 Maintainer: Ashref OS <packages@nexus-os.invalid>
 Section: misc
 Priority: optional
 Depends: python3, python3-gi, python3-gi-cairo, python3-psutil, python3-icalendar, python3-dateutil, gir1.2-gtk-4.0, gir1.2-adw-1, gir1.2-gtk4layershell-1.0, gir1.2-webkit-6.0, gir1.2-gtksource-5, gir1.2-vte-3.91, gir1.2-nm-1.0, gir1.2-packagekitglib-1.0, gir1.2-poppler-0.18, gir1.2-secret-1, gir1.2-polkit-1.0, wayfire, cage, greetd, gtklock, swayidle, wlr-randr, wl-clipboard, grim, slurp, brightnessctl, ddcutil, wlsunset, pipewire-pulse, pulseaudio-utils, network-manager, bluez, upower, udisks2, packagekit, ufw, polkitd, bubblewrap, libarchive-tools, 7zip, rsync, plymouth, fonts-quicksand, fonts-vazirmatn-variable, fonts-inter, fonts-roboto-unhinted, fonts-manrope, fonts-open-sans, fonts-jetbrains-mono, librsvg2-common, adwaita-icon-theme, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, systemd
-Nexus-News: Every template is now a system of its own: other icons, another applications menu, another control center, other windows, clocks and cards, not only other colours. Desktop icons can be moved, renamed and sized, and everyday changes no longer ask for the password.
+Nexus-News: Five new templates, so there are thirteen now. Each is a system of its own like those of 4.0: its own icons, applications menu, control center, windows, System Hub, Store, side panel, clock, gauge, chart and wallpapers, by night and by day. The eight older ones have not changed.
 Description: Ashref OS desktop shell, applications, login screen and system service
-Filename: pool/main/n/nexus-desktop/nexus-desktop_4.0.0_amd64.deb
-Size: 41651308
-SHA256: edcd36e9f23e49ad3dc2a183a72bc6b84ad4ec1bb8926d4524e583f99c8967f6
-SHA512: c47c1f0928017edbce9dc1ae1d0cd9bed64c9a91cdb260142ca43562c4ea3d2cf27e1d23521c668eb563a6253c969f82a044c1b6ecec3a3746f98fe5b8700a39
+Filename: pool/main/n/nexus-desktop/nexus-desktop_4.1.0_amd64.deb
+Size: 45137686
+SHA256: 4d3e323820a23941e728f20786e59e0d55abb57f98dce2611a1e249ba59c168d
+SHA512: 5d99022873cb71ce4d282ac612b45bb6d8a11008bc1c1a069cb6d1e006f3143ed8a00e041197fbd37095575e026efecec1d2641c35d7b40ffbf2bf9bdbcc56b5
 
 Package: nexus-installer
-Version: 4.0.0
+Version: 4.1.0
 Architecture: all
 Maintainer: Ashref OS <packages@nexus-os.invalid>
 Section: misc
 Priority: optional
 Depends: calamares, squashfs-tools, nexus-desktop
 Description: Ashref OS installer configuration (live system only)
-Filename: pool/main/n/nexus-installer/nexus-installer_4.0.0_all.deb
-Size: 687096
-SHA256: 2a84c3bb9020f44e7876664e223645316ac3cf891c1e148a855b019e96a5e1d7
-SHA512: 38ad55322f8d1c110e0847de02bed99bf1ccc57cf1f7822727c5a212228685cd0572a8961b776084e9366b6838c2154d05108cadda70b74dc4fc12558667c934
+Filename: pool/main/n/nexus-installer/nexus-installer_4.1.0_all.deb
+Size: 687084
+SHA256: 2a00d45cafa48cbb0f3b08e3fcf39ef310d38f92d18d22f85553831e34de8ddc
+SHA512: 3520c3b970cfa099d31f688d33a70d0c2ad6209aeb2235f59a5c462cd533ef5d5e78e5b05c0cc03d0ec89e8b6ec93a6a35d3b2f734d86a6966d8a95f991929dc

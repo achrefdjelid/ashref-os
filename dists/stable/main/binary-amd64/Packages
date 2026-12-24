@@ -12,15 +12,15 @@ SHA256: 641fd516a32a36fb247bde0adb0d7229ab70a75c6671fb8f06d8570115bc04d6
 SHA512: 8e2862ac3dc00779b5717994b728625bf53b4a1fe6d0f60b0bdc0dbdbec17ce85d015c3d1b6b33a64ca3ef9dbd5bb3773382f181c17fb4514052dfcfdcdf1f64
 
 Package: nexus-desktop
-Version: 4.4.0
+Version: 4.5.0
 Architecture: amd64
 Maintainer: Ashref OS <packages@nexus-os.invalid>
 Section: misc
 Priority: optional
-Depends: python3, libglib2.0-bin, python3-gi, python3-gi-cairo, python3-psutil, python3-icalendar, python3-dateutil, gir1.2-gtk-4.0, gir1.2-adw-1, gir1.2-gtk4layershell-1.0, gir1.2-webkit-6.0, gir1.2-gtksource-5, gir1.2-vte-3.91, gir1.2-nm-1.0, gir1.2-packagekitglib-1.0, gir1.2-poppler-0.18, gir1.2-secret-1, gir1.2-polkit-1.0, wayfire, cage, greetd, gtklock, swayidle, wlr-randr, wl-clipboard, grim, slurp, brightnessctl, ddcutil, wlsunset, pipewire-pulse, pulseaudio-utils, network-manager, bluez, upower, udisks2, eject, packagekit, ufw, polkitd, bubblewrap, xdg-dbus-proxy, flatpak, gir1.2-flatpak-1.0, wtype, wireplumber, libarchive-tools, 7zip, rsync, plymouth, fonts-quicksand, fonts-vazirmatn-variable, fonts-inter, fonts-roboto-unhinted, fonts-manrope, fonts-open-sans, fonts-jetbrains-mono, librsvg2-common, adwaita-icon-theme, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, systemd
-Nexus-News: New icons for every application, the name Ashref OS everywhere, USB sticks that announce themselves, smoother panels, and Wi-Fi and Bluetooth that answer at once.
+Depends: python3, libglib2.0-bin, python3-gi, python3-gi-cairo, python3-psutil, python3-icalendar, python3-dateutil, gir1.2-gtk-4.0, gir1.2-adw-1, gir1.2-gtk4layershell-1.0, gir1.2-webkit-6.0, gir1.2-gtksource-5, gir1.2-vte-3.91, gir1.2-nm-1.0, gir1.2-packagekitglib-1.0, gir1.2-poppler-0.18, gir1.2-secret-1, gir1.2-polkit-1.0, wayfire, cage, greetd, gtklock, swayidle, wlr-randr, wl-clipboard, grim, slurp, wf-recorder, python3-cryptography, libqrencode4, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, brightnessctl, ddcutil, wlsunset, pipewire-pulse, pulseaudio-utils, network-manager, bluez, upower, udisks2, eject, packagekit, ufw, polkitd, bubblewrap, xdg-dbus-proxy, flatpak, gir1.2-flatpak-1.0, wtype, wireplumber, libarchive-tools, 7zip, rsync, plymouth, fonts-quicksand, fonts-vazirmatn-variable, fonts-inter, fonts-roboto-unhinted, fonts-manrope, fonts-open-sans, fonts-jetbrains-mono, librsvg2-common, adwaita-icon-theme, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, systemd
+Nexus-News: A template made of real liquid glass, a password vault, the weather, files to and from the phone, screen recording and voice memos.
 Description: Ashref OS desktop shell, applications, login screen and system service
-Filename: pool/main/n/nexus-desktop/nexus-desktop_4.4.0_amd64.deb
-Size: 101806138
-SHA256: 51f168f2cec36724132b1688d871bdbe8859762e98c1d0f9a257c23abe1457ca
-SHA512: 180180ecf22e423db26c677c0236d7fde2635c32f641f0aa61157dcb19f54a6fbfb2d31ffaf351a325fec97bcadebdee691c5469e7550864cfc69f4d59884645
+Filename: pool/main/n/nexus-desktop/nexus-desktop_4.5.0_amd64.deb
+Size: 102244868
+SHA256: 1f1d6bf1bee69e87bbe1d76367b9d5300293702c58c39fafe8a35d9599839b2f
+SHA512: 63972db5ec7e7711f67fede7d3b8ced1eea16f60e36bf38df5265e771368873ebdb144e66fdd06897cd3dafdd2d573b4aec860dbd7295607217b9e0bf5615b0a

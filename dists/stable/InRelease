@@ -1,8 +1,8 @@
 -----BEGIN PGP SIGNED MESSAGE-----
 Hash: SHA512
 
-Origin: NEXUS OS
-Label: NEXUS OS
+Origin: Ashref OS
+Label: Ashref OS
 Suite: stable
 Codename: stable
 Date: Thu, 24 Dec 2026 15:24:31 GMT
@@ -10,13 +10,13 @@ Architectures: amd64
 Components: main
 Description: Updates for Ashref OS
 SHA256:
- 75eb39c7b0e0b991fb8b4b60db69a2edada76b3addacc616f7ad29ecf8dfde91 2177 main/binary-amd64/Packages
- 1341cd6bda477b2e30dfbbd3626e58c2f9eb582fbe0fd426860fb67f4be0b2c6 1163 main/binary-amd64/Packages.gz
- cb8becf8b284740e197be5c6ff3349de043588d18f8d98fc41c770a718ea55c3 1244 main/binary-amd64/Packages.xz
+ 437605bb26a59626c46f2544754e0dc5abf35193b3cd23fd47306482487835d1 2840 main/binary-amd64/Packages
+ d7352236d5cb0f0c86b4276149840464cdcabe41130d1daae3a2ac5bd5d3aac6 1397 main/binary-amd64/Packages.gz
+ 26bcc762648d3e72d34e3f4072a1a4165f88b3b096ac0c5829414400400e3c33 1456 main/binary-amd64/Packages.xz
 -----BEGIN PGP SIGNATURE-----
 
 iHUEARYKAB0WIQT/ojsHUk50QqhHtp9lxElu9Y2cfQUCay05LwAKCRBlxElu9Y2c
-fUZkAQDj5orV63rvReaRyOMoLPLblO/J6cvK6tvL7H9KQwkIPQD/U1HnKWFOIxOF
-b/8zZetj2ExVVxJdk/oYw1nzni45ZA0=
-=FHqJ
+fcaNAPwNGxOrw8FWegGtWr5fB3m+oKxUBDM/OxhrSjCLGqcbXQEAyXD5q0aVxhGC
+6/HeFqSXi0hw/CO2r4qHjflmogmorg4=
+=UsHE
 -----END PGP SIGNATURE-----

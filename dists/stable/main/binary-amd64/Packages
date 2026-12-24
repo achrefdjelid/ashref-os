@@ -1,26 +1,43 @@
-Package: nexus-branding
-Version: 4.3.1
+Package: ashref-branding
+Version: 4.5.0
 Architecture: all
-Maintainer: Ashref OS <packages@nexus-os.invalid>
+Maintainer: Ashref OS <packages@ashref-os.invalid>
 Section: misc
 Priority: optional
-Depends: nexus-desktop
+Depends: ashref-desktop
+Conflicts: nexus-branding
+Replaces: nexus-branding
 Description: Ashref OS name, boot menu theme and recovery entry
-Filename: pool/main/n/nexus-branding/nexus-branding_4.3.1_all.deb
-Size: 1054770
-SHA256: 641fd516a32a36fb247bde0adb0d7229ab70a75c6671fb8f06d8570115bc04d6
-SHA512: 8e2862ac3dc00779b5717994b728625bf53b4a1fe6d0f60b0bdc0dbdbec17ce85d015c3d1b6b33a64ca3ef9dbd5bb3773382f181c17fb4514052dfcfdcdf1f64
+Filename: pool/main/a/ashref-branding/ashref-branding_4.5.0_all.deb
+Size: 1054950
+SHA256: e8628200405ea92d991073d8d77479595f81a320f72e69e29fe9e7d314a46557
+SHA512: 0af7536ea9fe2aeee12bf66bf56c4efee1d90a3f1424a529a1b12065937cd80024776f6ef29f1b58b3121d200f700bcc32f880a349e7a00b50ff0cc7f2b95475
 
-Package: nexus-desktop
+Package: ashref-desktop
 Version: 4.5.0
 Architecture: amd64
-Maintainer: Ashref OS <packages@nexus-os.invalid>
+Maintainer: Ashref OS <packages@ashref-os.invalid>
 Section: misc
 Priority: optional
 Depends: python3, libglib2.0-bin, python3-gi, python3-gi-cairo, python3-psutil, python3-icalendar, python3-dateutil, gir1.2-gtk-4.0, gir1.2-adw-1, gir1.2-gtk4layershell-1.0, gir1.2-webkit-6.0, gir1.2-gtksource-5, gir1.2-vte-3.91, gir1.2-nm-1.0, gir1.2-packagekitglib-1.0, gir1.2-poppler-0.18, gir1.2-secret-1, gir1.2-polkit-1.0, wayfire, cage, greetd, gtklock, swayidle, wlr-randr, wl-clipboard, grim, slurp, wf-recorder, python3-cryptography, libqrencode4, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, brightnessctl, ddcutil, wlsunset, pipewire-pulse, pulseaudio-utils, network-manager, bluez, upower, udisks2, eject, packagekit, ufw, polkitd, bubblewrap, xdg-dbus-proxy, flatpak, gir1.2-flatpak-1.0, wtype, wireplumber, libarchive-tools, 7zip, rsync, plymouth, fonts-quicksand, fonts-vazirmatn-variable, fonts-inter, fonts-roboto-unhinted, fonts-manrope, fonts-open-sans, fonts-jetbrains-mono, librsvg2-common, adwaita-icon-theme, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, systemd
-Nexus-News: A template made of real liquid glass, a password vault, the weather, files to and from the phone, screen recording and voice memos.
+Conflicts: nexus-desktop
+Replaces: nexus-desktop
+Ashref-News: A template made of real liquid glass, a password vault, the weather, files to and from the phone, screen recording and voice memos.
 Description: Ashref OS desktop shell, applications, login screen and system service
-Filename: pool/main/n/nexus-desktop/nexus-desktop_4.5.0_amd64.deb
-Size: 102244868
-SHA256: 1f1d6bf1bee69e87bbe1d76367b9d5300293702c58c39fafe8a35d9599839b2f
-SHA512: 63972db5ec7e7711f67fede7d3b8ced1eea16f60e36bf38df5265e771368873ebdb144e66fdd06897cd3dafdd2d573b4aec860dbd7295607217b9e0bf5615b0a
+Filename: pool/main/a/ashref-desktop/ashref-desktop_4.5.0_amd64.deb
+Size: 59494120
+SHA256: 84440dc7e8030b60a76f42b0457f0c889252c30e2859785dbaae56559b3c1a17
+SHA512: 57b5eb33c9e7a7ed413f6c12fd826bfbf77d51dc3daf7497393312ac3b0ec3810e627561b8d8d53f7b43031f00dce4782a6a85168a1e9b17b1c7d19b238f8130
+
+Package: ashref-installer
+Version: 4.5.0
+Architecture: all
+Maintainer: Ashref OS <packages@ashref-os.invalid>
+Section: misc
+Priority: optional
+Depends: calamares, squashfs-tools, ashref-desktop
+Description: Ashref OS installer configuration (live system only)
+Filename: pool/main/a/ashref-installer/ashref-installer_4.5.0_all.deb
+Size: 687066
+SHA256: fc4287831cf5033ce02f8238c9d81c359e78f82adb226b6ee36af285ef31d367
+SHA512: 315b7ca805fc7ed7c7de07d3bbaf0fcec4ac6102a040c094c1c83ff0e37cd036e1f719812d3be24eea46204c6914dab649de4e5ff327aca2241175df08064b24

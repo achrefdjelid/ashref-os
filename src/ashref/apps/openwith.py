@@ -4,6 +4,7 @@ from __future__ import annotations
 import sys
 
 from ..core import openers
+from ..core.picture import Picture
 from ..core.ui import Adw, AshrefApp, Gio, GLib, Gtk, box
 
 ALWAYS = "Always open this type with it"
@@ -45,7 +46,7 @@ class Chooser(Gtk.Box):
         group = Adw.PreferencesGroup(title=title, visible=bool(apps))
         for a in apps:
             row = Adw.ActionRow(title=GLib.markup_escape_text(a.get_display_name()), subtitle="Opens it now" if self.now and a.get_id() == self.now.get_id() else "", activatable=True)
-            row.add_prefix(Gtk.Image(gicon=a.get_icon() or Gio.ThemedIcon.new("application-x-executable"), pixel_size=32))
+            row.add_prefix(Picture(gicon=a.get_icon() or Gio.ThemedIcon.new("application-x-executable"), pixel_size=32))
             row.app = a
             row.connect("activated", lambda _r, a=a: self.launch(a))
             group.add(row)

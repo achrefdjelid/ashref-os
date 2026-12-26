@@ -39,7 +39,7 @@ class Sizes(unittest.TestCase):
             found = sizes.connected(Path(tmp))
         self.assertEqual(found, [("eDP-1", 1920, 1080, (309, 174))])
         self.assertEqual(sizes.plan(found, {}), {"eDP-1": 1.25})
-        self.assertEqual(sizes.plan(found, {"eDP-1": {"scale": 1.0}}), {})                   # a choice is kept
+        self.assertEqual(sizes.plan(found, {"eDP-1": {"scale": 1.0}}), {"eDP-1": 1.25})      # what suits it is known all the same
 
     def test_steps_stop_while_there_is_room_for_windows(self):
         self.assertEqual(sizes.step(1.0, 1, 1920, 1080), 1.1)

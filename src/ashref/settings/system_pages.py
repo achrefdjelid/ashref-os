@@ -15,6 +15,7 @@ from pathlib import Path
 
 from ..core import fileops, glprobe, openers, paths, security, system, updates, validate
 from ..core.backup import Backup, BackupError
+from ..core.picture import Picture
 from ..core.ui import Adw, Gdk, Gio, GLib, Gtk, box, button, label, run_async
 from .widgets import Page, Rows, action, choice_row, info, note, secret_entry
 
@@ -282,7 +283,7 @@ class Apps(Page):
         for a in sorted((a for a in Gio.AppInfo.get_all() if a.should_show() and a.get_id() not in have), key=lambda a: a.get_display_name().casefold()):
             row = Adw.ActionRow(title=GLib.markup_escape_text(a.get_display_name()), activatable=True)
             if a.get_icon():
-                row.add_prefix(Gtk.Image(gicon=a.get_icon(), pixel_size=28))
+                row.add_prefix(Picture(gicon=a.get_icon(), pixel_size=28))
             def pick(_r, a=a):
                 AUTOSTART.mkdir(parents=True, exist_ok=True)
                 kf = GLib.KeyFile()
@@ -572,7 +573,7 @@ class About(Page):
     def build(self):
         s = system.summary()
         self.summary = s
-        head = box(Gtk.Image(icon_name="ashref-logo", pixel_size=84), label(s["os"], "title-1", xalign=0.5), label("Powered by Achref", "dim", xalign=0.5), vertical=True, spacing=10, halign=Gtk.Align.CENTER, margin_bottom=6)
+        head = box(Picture(icon_name="ashref-logo", pixel_size=84), label(s["os"], "title-1", xalign=0.5), label("Powered by Achref", "dim", xalign=0.5), vertical=True, spacing=10, halign=Gtk.Align.CENTER, margin_bottom=6)
         g = self.group()
         g.add(head)
         g = self.group("This computer")

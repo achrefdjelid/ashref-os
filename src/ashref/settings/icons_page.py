@@ -5,6 +5,7 @@ from pathlib import Path
 
 from ..core import iconset, looks
 from ..core.gallery import Cards
+from ..core.picture import Picture
 from ..core.ui import Adw, Gio, GLib, Gtk, box, button, label
 from .widgets import Page, Rows
 
@@ -19,7 +20,7 @@ def names(info: Gio.AppInfo) -> str:
 
 
 def drawn(path: Path, size: int) -> Gtk.Image:
-    return Gtk.Image(gicon=Gio.FileIcon.new(Gio.File.new_for_path(str(path))), pixel_size=size)
+    return Picture(gicon=Gio.FileIcon.new(Gio.File.new_for_path(str(path))), pixel_size=size)
 
 
 class Icons(Page):
@@ -60,7 +61,7 @@ class Icons(Page):
         apps = {n: a for a in Gio.AppInfo.get_all() if a.should_show() and (n := names(a))}
         for n, a in sorted(apps.items(), key=lambda x: x[1].get_display_name().casefold()):
             row = Adw.ActionRow(title=GLib.markup_escape_text(a.get_display_name()), subtitle="Chosen by you" if n in chosen else "", activatable=True)
-            row.add_prefix(drawn(chosen[n], 36) if n in chosen else Gtk.Image(gicon=a.get_icon(), pixel_size=36))
+            row.add_prefix(drawn(chosen[n], 36) if n in chosen else Picture(gicon=a.get_icon(), pixel_size=36))
             row.add_suffix(button(label="Change…", click=lambda n=n, a=a: self.pick(n, a), css=("flat",)))
             row.connect("activated", lambda _r, n=n, a=a: self.pick(n, a))
             rows.append(row)

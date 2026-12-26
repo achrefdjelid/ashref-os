@@ -9,6 +9,7 @@ from pathlib import Path
 from ..core import account, fileops, system, usage, validate
 from ..core.looks import LOOKS
 from ..core.search import PAGES as ALL
+from ..core.picture import Picture
 from ..core.ui import Adw, Gio, GLib, Gtk, Pango, box, button, find_app, icon_for, label, run_async
 from .widgets import Page, Rows, action, info, note
 
@@ -20,7 +21,7 @@ class Home(Page):
     def build(self):
         s = system.summary()
         g = self.group()
-        logo = Gtk.Image(icon_name="ashref-logo", pixel_size=84)
+        logo = Picture(icon_name="ashref-logo", pixel_size=84)
         self.version = label("", "title-1")
         text = box(self.version, label("Powered by Achref", ("dim", "small")), label(s["host"], "heading"), label(f"{s['cpu']}\n{fileops.human_size(s['memory'])} memory · {fileops.human_size(s['disk_free'])} free", ("dim", "small"), wrap=True),
                    vertical=True, spacing=3, valign=Gtk.Align.CENTER, hexpand=True)
@@ -221,7 +222,7 @@ class Taskbar(Page):
         for n, ident in enumerate(pinned):
             app = find_app(ident)
             row = Adw.ActionRow(title=GLib.markup_escape_text(app.get_display_name() if app else ident), subtitle="" if app else "Not installed")
-            row.add_prefix(Gtk.Image(gicon=icon_for(ident), pixel_size=32))
+            row.add_prefix(Picture(gicon=icon_for(ident), pixel_size=32))
 
             def move(n=n, by=-1):
                 items = list(self.settings.get("panel.pinned"))

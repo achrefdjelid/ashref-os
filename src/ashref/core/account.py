@@ -54,7 +54,8 @@ def avatar(size: int):
     """The account's picture as a round widget, or the system's logo while there is none."""
     from .ui import Adw, Gtk
     if not picture() or not (t := _texture(FACE, size)):
-        return Gtk.Image(icon_name=LOGO, pixel_size=size, css_classes=["nx-face"], halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        from .picture import Picture
+        return Picture(icon_name=LOGO, pixel_size=size, css_classes=["nx-face"], halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
     a = Adw.Avatar(size=size, text=name(), show_initials=True, css_classes=["nx-face"])
     a.set_custom_image(t)
     return a

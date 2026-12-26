@@ -7,6 +7,7 @@ from ..core import account, forms, launchers, liquid, search, ui
 from ..core.frame import Reel, Strip
 from ..core.index import Index
 from ..core.recent import recent_files
+from ..core.picture import Picture
 from ..core.ui import Adw, Gdk, Gio, GLib, Gtk, Pango, box, button, label
 from . import pins
 from .layer import Overlay
@@ -207,15 +208,15 @@ class Launcher(Overlay):
         if self.form == "blocks":               # the name stands beside the picture
             words = box(label(a.get_display_name(), "rt", ellipsize=Pango.EllipsizeMode.END, max_width_chars=14),
                         label(a.get_description() or "", ("dim", "small"), ellipsize=Pango.EllipsizeMode.END, max_width_chars=14), vertical=True, valign=Gtk.Align.CENTER)
-            face = box(Gtk.Image(gicon=icon, pixel_size=42), words, spacing=10, css=("tile", "tile-row"))
+            face = box(Picture(gicon=icon, pixel_size=42), words, spacing=10, css=("tile", "tile-row"))
         elif self.form == "stack":                        # a slab: picture, name, and a pill at the end
             name = label(a.get_display_name(), "slab-name", ellipsize=Pango.EllipsizeMode.END, hexpand=True)
-            face = box(Gtk.Image(gicon=icon, pixel_size=34), name, label("Open", "slab-pill", valign=Gtk.Align.CENTER), spacing=14, css=("tile", "slab"))
+            face = box(Picture(gicon=icon, pixel_size=34), name, label("Open", "slab-pill", valign=Gtk.Align.CENTER), spacing=14, css=("tile", "slab"))
         elif self.form == "rooms":                        # a card like those of the devices
-            face = box(Gtk.Image(gicon=icon, pixel_size=44, halign=Gtk.Align.START), label(a.get_display_name(), "rt", ellipsize=Pango.EllipsizeMode.END, max_width_chars=12),
+            face = box(Picture(gicon=icon, pixel_size=44, halign=Gtk.Align.START), label(a.get_display_name(), "rt", ellipsize=Pango.EllipsizeMode.END, max_width_chars=12),
                        label(a.get_description() or "", ("dim", "small"), ellipsize=Pango.EllipsizeMode.END, max_width_chars=12), vertical=True, spacing=3, css=("tile", "tile-device"))
         else:
-            face = box(Gtk.Image(gicon=icon, pixel_size={"bubbles": 62, "sheet": 60, "column": 52}.get(self.form, 56)),
+            face = box(Picture(gicon=icon, pixel_size={"bubbles": 62, "sheet": 60, "column": 52}.get(self.form, 56)),
                        label(a.get_display_name(), xalign=0.5, wrap=True, lines=2, ellipsize=Pango.EllipsizeMode.END,
                              justify=Gtk.Justification.CENTER, max_width_chars=11), vertical=True, spacing=6, css=("tile",))
         child = Gtk.FlowBoxChild(child=face, tooltip_text=a.get_description() if self.shell.settings.get("bar.tips") else None)
@@ -270,7 +271,7 @@ class Launcher(Overlay):
                 icon = Gio.content_type_get_icon(Gio.content_type_guess(p.name, None)[0])
                 text = box(label(p.name, "rt", ellipsize=Pango.EllipsizeMode.MIDDLE, max_width_chars=26),
                            label(str(p.parent).replace(str(Path.home()) + "/", ""), ("dim", "small"), ellipsize=Pango.EllipsizeMode.END, max_width_chars=26), vertical=True, valign=Gtk.Align.CENTER)
-                child = Gtk.FlowBoxChild(child=box(Gtk.Image(gicon=icon, pixel_size=30), text, spacing=10))
+                child = Gtk.FlowBoxChild(child=box(Picture(gicon=icon, pixel_size=30), text, spacing=10))
                 child.path = p
                 self.files.append(child)
         ui.run_async(recent_files, show)
@@ -333,7 +334,7 @@ class Launcher(Overlay):
             if r.kind == "file":
                 kind = "inode/directory" if r.target.is_dir() else Gio.content_type_guess(r.target.name, None)[0]
                 icon = Gio.content_type_get_icon(kind)
-            image = Gtk.Image(icon_name=icon, pixel_size=22) if isinstance(icon, str) else Gtk.Image(gicon=icon, pixel_size=32)
+            image = Gtk.Image(icon_name=icon, pixel_size=22) if isinstance(icon, str) else Picture(gicon=icon, pixel_size=32)
             image.set_size_request(36, 36)
             text_box = box(label(r.title, "rt", ellipsize=Pango.EllipsizeMode.END),
                            label(r.subtitle, ("dim", "small"), ellipsize=Pango.EllipsizeMode.MIDDLE), vertical=True, valign=Gtk.Align.CENTER, hexpand=True)

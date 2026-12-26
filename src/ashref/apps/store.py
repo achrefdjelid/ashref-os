@@ -20,6 +20,7 @@ from gi.repository import PackageKitGlib as Pk  # noqa: E402
 from ..core import fileops, flathub, forms, launchers, makers, system, updates  # noqa: E402
 from ..core.catalogue import GROUPS, Catalogue, fetch, pictures  # noqa: E402
 from ..core.frame import Frame  # noqa: E402
+from ..core.picture import Picture  # noqa: E402
 from ..core.ui import Adw, Gdk, Gio, GLib, Gtk, AshrefApp, Pango, box, button, clear, label, run_async  # noqa: E402
 
 HERO = [  # package, headline
@@ -588,7 +589,7 @@ class Store(AshrefApp):
                     version, size = facts.get(name, ("", 0))
                     row = Adw.ActionRow(title=GLib.markup_escape_text(app.get_display_name()), subtitle=GLib.markup_escape_text((app.get_description() or name) if own else f"{hub[name]} · from Flathub".lstrip(" ·") if name in hub else f"{version} · {fileops.human_size(size)}"),
                                         subtitle_lines=1, activatable=name in self.catalogue.by_pkg)
-                    row.add_prefix(Gtk.Image(gicon=app.get_icon(), pixel_size=40) if app.get_icon() else Gtk.Image(icon_name="package-x-generic", pixel_size=40))
+                    row.add_prefix(Picture(gicon=app.get_icon(), pixel_size=40) if app.get_icon() else Gtk.Image(icon_name="package-x-generic", pixel_size=40))
                     if name in self.catalogue.by_pkg:
                         row.connect("activated", lambda _r, name=name: self.open_app(self.catalogue.by_pkg[name]))
                     if not own:

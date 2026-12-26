@@ -275,11 +275,11 @@ def fit(width: int, height: int) -> tuple[int, int]:
     """A start size for a window that fits on the smallest connected display and leaves the panel free."""
     display = Gdk.Display.get_default()
     monitors = display.get_monitors() if display else None
-    every = [monitors.get_item(i).get_geometry() for i in range(monitors.get_n_items())] if monitors else []
+    every = [monitors.get_item(i) for i in range(monitors.get_n_items())] if monitors else []
     if not every:
         return width, height
     settings = Settings()
-    rooms = [sizes.free(settings, g.width, g.height) for g in every]
+    rooms = [sizes.free(settings, m.get_geometry().width, m.get_geometry().height, sizes.held(settings, m.get_connector())) for m in every]
     return max(360, min(width, min(w for w, _h in rooms))), max(300, min(height, min(h for _w, h in rooms)))
 
 

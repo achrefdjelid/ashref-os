@@ -13,6 +13,7 @@ gi.require_version("Secret", "1")
 from gi.repository import Secret  # noqa: E402
 
 from ..core import phone, vault  # noqa: E402
+from ..core.picture import Picture  # noqa: E402
 from ..core.ui import Adw, AshrefApp, Gdk, Gio, GLib, Gtk, Pango, box, button, clear, label, run_async  # noqa: E402
 
 QUIET = 300                 # seconds without a touch until the vault closes, when it asks every time
@@ -74,7 +75,7 @@ class Vault(AshrefApp):
         self.d_one.connect("entry-activated", lambda *_: self.d_two.grab_focus() if self.d_two.get_visible() else self.enter())
         self.d_two.connect("entry-activated", lambda *_: self.enter())
         self.d_one.connect("changed", self.measure)
-        col = box(Gtk.Image(icon_name="org.ashrefos.Vault", pixel_size=96), self.d_title, self.d_text, group, self.d_meter, self.d_wrong, self.d_go, self.d_over,
+        col = box(Picture(icon_name="org.ashrefos.Vault", pixel_size=96), self.d_title, self.d_text, group, self.d_meter, self.d_wrong, self.d_go, self.d_over,
                   vertical=True, spacing=12, valign=Gtk.Align.CENTER, margin_top=12, margin_bottom=30, margin_start=24, margin_end=24)
         view = Adw.ToolbarView(content=Gtk.ScrolledWindow(child=Adw.Clamp(child=col, maximum_size=440), hscrollbar_policy=Gtk.PolicyType.NEVER))
         view.add_top_bar(Adw.HeaderBar(show_title=False))

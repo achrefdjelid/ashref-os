@@ -58,7 +58,7 @@ floating-sheet > sheet, bottom-sheet > sheet { background-color: var(--dialog-bg
 floating-sheet > sheet, window.dialog { border-radius: var(--nx-r-pane); }
 .mono { font-family: "JetBrains Mono", monospace; }
 .dim { color: var(--nx-dim); }
-.small { font-size: 0.86em; }
+.small { font-size: 0.9em; }
 .section { font-weight: 650; font-size: 0.86em; color: var(--nx-dim); }
 .big { font-size: 1.7em; font-weight: 700; letter-spacing: -0.02em; }
 .accent-fill { background-image: var(--nx-accent-fill); color: var(--nx-accent-ink); }
@@ -153,7 +153,7 @@ button.set-tab:checked { color: var(--nx-tab-ink); background-image: var(--nx-ta
 preferencespage list.boxed-list > row { padding: 6px 6px; }
 /* the words of a row: read from a chair, not from the glass */
 preferencesgroup row .title { font-size: 1.12em; font-weight: 600; }
-preferencesgroup row .subtitle, preferencesgroup .description, preferencesgroup .header .dim-label { font-size: 1em; font-weight: 450; opacity: 0.8; }
+preferencesgroup row .subtitle, preferencesgroup .description, preferencesgroup .header .dim-label { font-size: 1em; font-weight: 500; opacity: 0.92; }
 preferencesgroup row .prefixes image { -gtk-icon-size: 22px; }
 .set-rail > row { font-size: 1.06em; }
 /* a large window: larger words and more air, in every application */

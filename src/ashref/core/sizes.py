@@ -21,8 +21,19 @@ def compact(width: int, height: int) -> float:
 SIDE_WIDE, SIDE_RAIL, GAP = 196, 66, 8                     # the side panel, and what lies between bars, windows and the edges
 
 
-def bar(settings, role: str, width: int, height: int) -> int:
+def held(settings, name: str | None) -> float:
+    """How many times larger, in points, the dock and the taskbar are drawn on this display, so that they and their icons keep their size and
+    all their dots whatever scale is chosen. 1 at the scale that suits the display. Never less where 100 % suits it, or nothing is known of
+    its size (a television, a projector): a larger scale is chosen there to have everything larger."""
+    best = settings.get("display.size").get(name, 1.0)
+    now = (settings.get("display.outputs").get(name) or {}).get("scale") or best
+    return min(2.5, max(0.8 if best > 1 else 1.0, best / now))
+
+
+def bar(settings, role: str, width: int, height: int, held: float = 1.0) -> int:
     """How high a bar is on a display of width x height points: "top", "dock" or "bar". Thinner where there are few points."""
+    if role != "top" and held != 1.0:                      # as on this display at the scale that suits it
+        return round(bar(settings, role, round(width / held), round(height / held)) * held)
     size = settings.get("top.size") if role == "top" else settings.get("bar.size")
     return round(max(min(size, 34 if role == "top" else 36), size * compact(width, height))) + (8 if role == "dock" else 0)
 
@@ -37,14 +48,14 @@ def side(settings, width: int, height: int) -> str:
     return how if how != "auto" else "wide" if width >= 1500 and height >= 800 else "rail"
 
 
-def free(settings, width: int, height: int) -> tuple[int, int]:
+def free(settings, width: int, height: int, held: float = 1.0) -> tuple[int, int]:
     """What the bars leave for a window, in points."""
     studio = settings.get("bar.layout") == "studio"
     if studio:
         height -= 2 * GAP + (bar(settings, "top", width, height) if settings.get("top.show") == "always" else 0)
         width -= 2 * GAP + {"wide": SIDE_WIDE + GAP, "rail": SIDE_RAIL + GAP, "never": 0}[side(settings, width, height)]
     if not settings.get("bar.autohide"):
-        thick = bar(settings, "dock" if studio else "bar", width, height) + 2 * GAP
+        thick = bar(settings, "dock" if studio else "bar", width, height, held) + 2 * GAP
         if settings.get("bar.position") in ("left", "right"):
             width -= thick
         else:
@@ -102,14 +113,14 @@ def connected(root: Path = DRM) -> list[tuple[str, int, int, tuple[int, int]]]:
 
 
 def plan(displays, chosen: dict) -> dict[str, float]:
-    """{connector: scale} for the displays that nobody has chosen a scale for."""
+    """{connector: scale} that suits each display. A scale somebody chose is not touched by it: it stands in display.outputs and goes first
+    everywhere; the dock and the taskbar need to know both (held)."""
     out = {}
     for name, w, h, mm in displays:
         o = chosen.get(name) or {}
         if m := re.match(r"(\d+)x(\d+)", str(o.get("mode", ""))):
             w, h = int(m[1]), int(m[2])
-        if "scale" not in o:
-            out[name] = suits(name, w, h, mm)
+        out[name] = suits(name, w, h, mm)
     return out
 
 

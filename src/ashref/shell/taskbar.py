@@ -11,7 +11,7 @@ import time
 
 import cairo
 
-from ..core import focus, liquid, motion, recording, sizes, ui, weather
+from ..core import focus, liquid, motion, picture, recording, sizes, ui, weather
 from ..core.ui import Gdk, Gio, GLib, GObject, Gtk, Pango, box, label
 from . import glass, pins
 from .glass import Graphene, Gsk
@@ -32,9 +32,10 @@ def dock_edge(settings, role: str = "dock") -> str:
 
 
 def thick(settings, role: str, monitor) -> int:
-    """How high a bar is on this display: "top", "dock" or "bar". Thinner where the display has few points (sizes.compact)."""
+    """How high a bar is on this display: "top", "dock" or "bar". Thinner where the display has few points (sizes.compact), and
+    the same size on the glass at every scale (sizes.held)."""
     at = monitor.get_geometry() if monitor is not None else None
-    return sizes.bar(settings, role, *((at.width, at.height) if at else (1920, 1080)))
+    return sizes.bar(settings, role, *((at.width, at.height) if at else (1920, 1080)), sizes.held(settings, monitor.get_connector()) if monitor is not None else 1.0)
 
 
 def crowded(length: float, room: float, icons: int, size: int, base: int) -> int:
@@ -67,6 +68,20 @@ def popup_menu(owner: Gtk.Widget, sections: list[list[tuple[str, object]]], posi
     return pop
 
 
+_large: set[int] = set()
+
+
+def enlarge(percent: int) -> str:
+    """The class of a bar whose words and small signs keep their size together with its icons (sizes.held). Menus that open from it do not."""
+    if percent not in _large:
+        _large.add(percent)
+        css = Gtk.CssProvider()
+        css.load_from_string(f".held-{percent} .bar {{ font-size: {percent / 100}em; -gtk-icon-size: {round(16 * percent / 100)}px; }}\n"
+                             f".held-{percent} .bar popover {{ font-size: 1rem; -gtk-icon-size: 16px; }}")
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+    return f"held-{percent}"
+
+
 class AppIcon(Gtk.Widget):
     """An icon that comes towards the pointer, dips when pressed and hops while its application starts.
 
@@ -93,12 +108,14 @@ class AppIcon(Gtk.Widget):
         """The two pictures, at rest and under the pointer, for a display of this scale."""
         if sharp == self.sharp:
             return
-        self.sharp, theme = sharp, Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
+        self.sharp, self.dots = sharp, max(1, round(self.size * sharp))
+        self.rest = picture.get(self.icon, self.called, self.dots, self.better)
+        self.large = picture.get(self.icon, self.called, math.ceil(self.size * self.GROW * sharp), self.better)
 
-        def picture(dots):
-            return theme.lookup_icon(self.called, None, dots, 1, Gtk.TextDirection.NONE, 0) if self.called else theme.lookup_by_gicon(self.icon, dots, 1, Gtk.TextDirection.NONE, 0)
-        self.dots = max(1, round(self.size * sharp))
-        self.rest, self.large = picture(self.dots), picture(math.ceil(self.size * self.GROW * sharp))
+    def better(self) -> None:
+        """The pictures made for this very size are there."""
+        self.sharp = 0.0
+        self.queue_draw()
 
     def do_measure(self, _orientation, _for_size):
         return self.size, self.size, -1, -1
@@ -314,6 +331,8 @@ class Taskbar(Gtk.Window):
         self.shell, self.monitor = shell, monitor
         self.upright = self.position in ("left", "right")
         self.thick = thick(s, role, monitor)
+        if role != "top" and (large := round(100 * sizes.held(s, monitor.get_connector()))) != 100:
+            self.add_css_class(enlarge(large))
         self.tight = 0 if (wide := monitor.get_geometry().width) >= 1000 else 1 if wide >= 760 else 2        # how much has to be left out of a bar
         self.icon_size = max(20, round(self.thick * (0.70 if role == "dock" else 0.66)))
         self.auto = s.get("top.show") == "auto" if role == "top" else s.get("bar.autohide")

@@ -3,7 +3,8 @@
 The nine-dot key beside the A opens it, three fingers pushed up on a touchpad (src/wayfire/swipe.cpp), and Super + Shift + A."""
 from __future__ import annotations
 
-from ..core import liquid, search, ui
+from ..core import liquid, search, sizes, ui
+from ..core.picture import Picture
 from ..core.ui import Adw, Gdk, Gio, GLib, Gtk, Pango, box, button, label
 from . import pins
 from .launcher import Launcher
@@ -119,7 +120,9 @@ class Apps(Overlay):
         self.flows = []
         while self.pages.get_n_pages():
             self.pages.remove(self.pages.get_nth_page(0))
-        across, down, k = grid_size(*self.size)
+        held = min(1.6, max(1.0, sizes.held(self.shell.settings, self.monitor.get_connector() if self.monitor else None)))     # as large as in the scale that suits the display
+        across, down, k = grid_size(*(round(v / held) for v in self.size))
+        k *= held
         for i in range(0, len(self.found), across * down):
             flow = liquid.Grid(max_children_per_line=across, min_children_per_line=across, homogeneous=True, valign=Gtk.Align.START, halign=Gtk.Align.CENTER,
                                selection_mode=Gtk.SelectionMode.SINGLE, activate_on_single_click=True, row_spacing=2, column_spacing=6)
@@ -135,7 +138,7 @@ class Apps(Overlay):
 
     def tile(self, a, k: float) -> Gtk.FlowBoxChild:
         name = label(a.get_display_name(), xalign=0.5, wrap=True, lines=2, ellipsize=Pango.EllipsizeMode.END, justify=Gtk.Justification.CENTER, max_width_chars=13, valign=Gtk.Align.START)
-        face = box(Gtk.Image(gicon=a.get_icon() or Gio.ThemedIcon.new("application-x-executable"), pixel_size=round(ICON * k)), name, vertical=True, spacing=8, css=("tile",))
+        face = box(Picture(gicon=a.get_icon() or Gio.ThemedIcon.new("application-x-executable"), pixel_size=round(ICON * k)), name, vertical=True, spacing=8, css=("tile",))
         face.set_size_request(round((CELL - 24) * k), round((TALL - 16) * k))
         child = Gtk.FlowBoxChild(child=face)
         child.info = a

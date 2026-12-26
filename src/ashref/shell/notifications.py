@@ -7,6 +7,7 @@ import time
 from dataclasses import dataclass, field
 
 from ..core import calendar, focus, motion, ui
+from ..core.picture import Picture
 from ..core.ui import Gdk, Gio, GLib, GObject, Gtk, Pango, box, button, label
 from . import glass
 from .layer import EDGES, Layer, Overlay, attach
@@ -194,7 +195,7 @@ class Notifications(GObject.Object):
         elif note.icon:
             image = Gtk.Image(icon_name=note.icon, pixel_size=24 if note.icon.endswith("symbolic") else 32)
         else:
-            image = Gtk.Image(gicon=ui.icon_for(note.desktop or note.app), pixel_size=32)
+            image = Picture(gicon=ui.icon_for(note.desktop or note.app), pixel_size=32)
         image.set_valign(Gtk.Align.START)
         top = box(label((note.app or "Application") + (f"  ×{note.count}" if note.count > 1 else ""), ("dim", "small"), hexpand=True, ellipsize=Pango.EllipsizeMode.END),
                   label(time.strftime("%H:%M", time.localtime(note.created)), ("dim", "small")),

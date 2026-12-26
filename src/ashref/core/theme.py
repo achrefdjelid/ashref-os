@@ -119,6 +119,8 @@ def tokens(scheme: str = "dark", accent: str = "lagoon", high_contrast: bool = F
         t |= {"lit": t["edge-soft"], "lift": "rgba(0,0,0,0)", "pill": t["fg"], "pill-low": t["fg"], "pill-ink": t["window"]}
     if high_contrast:
         t |= {"rail": "#000000", "rail-low": "#000000", "rail-fg": "#ffffff", "rail-dim": "#e0e0e0", "rail-line": "rgba(255,255,255,0.55)"}
+    if not high_contrast:                                  # small words have to be read easily: a third of the way to the colour of the others
+        t["dim"] = "#{:02x}{:02x}{:02x}".format(*(round(d + (f - d) * 0.34) for d, f in zip(_rgb(t["dim"]), _rgb(t["fg"]))))
     base = ACCENTS[accent]
     fill = base
     ink = max((INK, PAPER), key=lambda c: contrast(fill, c))

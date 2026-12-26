@@ -5,7 +5,7 @@ window.nx-strut { background-color: rgba(128, 128, 128, 0.012); }     /* not not
 window.nx-overlay.nx-shaded { background-color: transparent; }
 window.nx-overlay.nx-shaded.shown { background-color: var(--nx-shade); }
 .dim { color: var(--nx-dim); }
-.small { font-size: 0.86em; }
+.small { font-size: 0.9em; }
 .tnum { font-feature-settings: "tnum"; }
 .err { color: #ff7a6b; }
 .h1 { font-size: 1.5em; font-weight: 700; letter-spacing: -0.02em; }

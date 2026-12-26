@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..core import places
+from ..core.picture import Picture
 from ..core.ui import Gdk, Gio, GLib, GObject, Gtk, Pango, box, label
 
 TRASH_KEY = "/trash"                                     # not the name of any file: names have no slash
@@ -16,7 +17,7 @@ class Icon(Gtk.Box):
         super().__init__(css_classes=["nx-icon", field.size], orientation=Gtk.Orientation.VERTICAL, spacing=4, focusable=True, width_request=width)
         self.field, self.path, self.name = field, path, name
         self.key = TRASH_KEY if path is None else path.name
-        self.image = Gtk.Image(gicon=gicon, pixel_size=pixels, halign=Gtk.Align.CENTER)
+        self.image = Picture(gicon=gicon, pixel_size=pixels, halign=Gtk.Align.CENTER)
         # One character is all the text asks for, so the name is as wide as the cell and never makes it wider.
         self.text = label(name, "di", xalign=0.5, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, natural_wrap_mode=Gtk.NaturalWrapMode.NONE, lines=2, ellipsize=Pango.EllipsizeMode.END,
                           justify=Gtk.Justification.CENTER, width_chars=1, max_width_chars=1, hexpand=True)

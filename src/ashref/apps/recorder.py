@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from ..core import recording
+from ..core.picture import Picture
 from ..core.ui import Adw, AshrefApp, Gdk, Gio, GLib, Gtk, box, button, label, run_async
 
 
@@ -33,7 +34,7 @@ class Recorder(AshrefApp):
         g = Adw.PreferencesGroup()
         for r in (self.what, self.sound, self.rate, self.quality, self.wait):
             g.add(r)
-        self.sign = Gtk.Image(icon_name="org.ashrefos.Recorder", pixel_size=96)
+        self.sign = Picture(icon_name="org.ashrefos.Recorder", pixel_size=96)
         self.head, self.text = label("", "title-1", xalign=0.5), label("", "dim", xalign=0.5, wrap=True, justify=Gtk.Justification.CENTER)
         self.go = button(label="Start", css=("suggested-action", "pill"), click=self.press)
         self.go.set_halign(Gtk.Align.CENTER)

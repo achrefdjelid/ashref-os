@@ -9,6 +9,7 @@ from ..core import account
 from ..core.config import ACCENT_PAIRS, ACCENTS
 from ..core.gallery import Gallery
 from ..core.looks import LOOKS
+from ..core.picture import Picture
 from ..core.ui import Adw, Gio, GLib, Gtk, AshrefApp, box, button, label
 
 TIPS = [   # icon, title, text, what "Try it" does: an action of the desktop, or an app
@@ -32,7 +33,7 @@ class Welcome(AshrefApp):
         if art:
             col.append(art)
         if icon:
-            col.append(Gtk.Image(icon_name=icon, pixel_size=96))
+            col.append(Picture(icon_name=icon, pixel_size=96))
         col.append(label(title, "title-1", xalign=0.5, wrap=True, justify=Gtk.Justification.CENTER))
         col.append(label(text, "dim", xalign=0.5, wrap=True, justify=Gtk.Justification.CENTER, max_width_chars=60))
         for c in children:

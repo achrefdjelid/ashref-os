@@ -11,6 +11,7 @@ from pathlib import Path
 
 from ..core import archive, fileops, guard, openers
 from ..core.frame import Frame  # noqa: E402
+from ..core.picture import Picture
 from ..core.ui import Adw, Gdk, Gio, GLib, Gtk, AshrefApp, Pango, box, button, label, run_async
 from .openwith import Chooser
 
@@ -185,7 +186,7 @@ class FilesWindow:
         return f
 
     def grid_cell(self, item):
-        image = Gtk.Image(pixel_size=56)
+        image = Picture(pixel_size=56)
         text = label("", xalign=0.5, justify=Gtk.Justification.CENTER, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, lines=2,
                      ellipsize=Pango.EllipsizeMode.MIDDLE, max_width_chars=14, width_chars=14)
         cell = box(image, text, vertical=True, spacing=6)

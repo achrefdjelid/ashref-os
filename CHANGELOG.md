@@ -2,6 +2,17 @@
 
 The newest version comes first.
 
+## 4.7.8 (26 December 2026)
+
+Sharp icons and clear words at every scale.
+
+### New
+- The dock and the taskbar keep their size when you change the scale of the display, and so do their icons.
+- Every icon is drawn for the exact size it has on your display: in the dock, the menu, the page with all applications, Files, the desktop and Settings.
+- The page with all applications keeps large icons at smaller scales.
+- Small text is larger and has more contrast, in all eleven templates, light and dark.
+- The menu, the Control Center and the page with all applications open with icons that are already prepared.
+
 ## 4.7.7 (26 December 2026)
 
 Ashref OS fits more kinds of computers, and stays light all day.

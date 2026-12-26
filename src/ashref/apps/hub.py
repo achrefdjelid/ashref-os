@@ -13,6 +13,7 @@ import psutil
 from ..core import account, fileops, forms, gauges, system, theme, updates, usage
 from ..core.chart import Chart, rgb
 from ..core.recent import recent_files
+from ..core.picture import Picture
 from ..core.ui import Adw, Gdk, Gio, GLib, Gtk, AshrefApp, Pango, box, button, label, run_async
 
 CGROUP = Path("/sys/fs/cgroup")
@@ -406,7 +407,7 @@ class Hub(AshrefApp):
         for p in files:
             kind = Gio.content_type_guess(p.name, None)[0]
             text = box(label(p.name, "hub-file", ellipsize=Pango.EllipsizeMode.MIDDLE, max_width_chars=16), label(p.parent.name, "hub-under", ellipsize=Pango.EllipsizeMode.END), vertical=True, valign=Gtk.Align.CENTER)
-            b = Gtk.Button(child=box(Gtk.Image(gicon=Gio.content_type_get_icon(kind), pixel_size=36), text, spacing=10), css_classes=["flat", "hub-open"], tooltip_text=str(p))
+            b = Gtk.Button(child=box(Picture(gicon=Gio.content_type_get_icon(kind), pixel_size=36), text, spacing=10), css_classes=["flat", "hub-open"], tooltip_text=str(p))
             b.connect("clicked", lambda _b, p=p: self.open_file(p))
             self.files.append(b)
         if not files:

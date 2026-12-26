@@ -75,7 +75,7 @@ class SettingsApp(AshrefApp):
         self.stack = Gtk.Stack(vexpand=True)
         self.results = Gtk.ListBox(css_classes=["boxed-list"], selection_mode=Gtk.SelectionMode.NONE, valign=Gtk.Align.START)
         self.results.connect("row-activated", lambda _l, row: (self.clear_search(), self.open_page(row.ident)))
-        self.stack.add_named(Gtk.ScrolledWindow(child=box(self.results, margin_top=18, margin_bottom=24, margin_start=12, margin_end=12, vertical=True)), "search")
+        self.stack.add_named(Gtk.ScrolledWindow(child=box(self.results, margin_top=18, margin_bottom=24, margin_start=12, margin_end=12, vertical=True)), "found")            # not "search": that is a page
         top = box(self.heading, self.tab_scroll, vertical=True, spacing=8, margin_start=12, margin_end=12)
         self.frame = Frame(self, "Settings", box(top, Gtk.Separator(css_classes=["set-line"]), self.stack, vertical=True), Adw.HeaderBar(show_title=False), self.go_area, self.search, self.who)
         self.frame.set_items([(str(n), g[0], g[2]) for n, g in enumerate(GROUPS)], {str(n): g[1] for n, g in enumerate(GROUPS)})
@@ -139,7 +139,7 @@ class SettingsApp(AshrefApp):
             self.results.append(Adw.ActionRow(title="Nothing matches these words", activatable=False))
         self.heading.set_label("Results")
         self.tab_scroll.set_visible(False)
-        self.stack.set_visible_child_name("search")
+        self.stack.set_visible_child_name("found")
 
     def clear_search(self):
         self.search.set_text("")

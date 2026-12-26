@@ -20,6 +20,8 @@ button.small { padding: 3px 11px; min-height: 26px; }
 .pane { border-radius: var(--nx-r-pane); box-shadow: 0 10px 30px var(--nx-shadow); }
 .pane > .glass { border-radius: var(--nx-r-pane); background-color: var(--nx-glass-strong); background-image: linear-gradient(to bottom, var(--nx-sheen), rgba(255, 255, 255, 0) 40%);
   border: 1px solid var(--nx-edge-soft); box-shadow: inset 0 1px 0 0 var(--nx-edge-soft), inset 0 -1px 0 0 var(--nx-edge-low); }
+.desk-widgets { transition: opacity 180ms ease; }
+.desk-widgets.under { opacity: 0; }
 .pane.nx-widget { border-radius: var(--nx-r-bar); box-shadow: 0 8px 22px var(--nx-lift); }
 .pane.nx-widget > .glass { border-radius: var(--nx-r-bar); background-color: var(--nx-glass); }
 .pane.popup, .pane.popup > .glass { border-radius: var(--nx-r-card); }

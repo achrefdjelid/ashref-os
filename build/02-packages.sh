@@ -14,7 +14,7 @@ elif [ -d "$WORK/vendor/anthropic" ]; then cp -r "$WORK/vendor" "$D/usr/lib/ashr
 else die "the assistant's library is missing: put the wheels of build/requirements.txt into $WORK/wheels, or run build/vendor.sh"
 fi
 cp "$P"/bin/* "$D/usr/bin/"; mv "$D/usr/bin/ashref-recovery" "$D/usr/sbin/"
-cp "$P"/misc/{greeter-session,recovery-gate,refresh-bootloader,no-display,faillock-tally,ashref-update,ashref-extras,brave,ashref-guard} "$D/usr/lib/ashref/"; cp "$P/misc/greetd.toml" "$D/usr/share/ashref/"
+cp "$P"/misc/{greeter-session,recovery-gate,refresh-bootloader,no-display,faillock-tally,ashref-update,ashref-extras,brave,ashref-guard,graphics-floor,speakers,mend-formats} "$D/usr/lib/ashref/"; cp "$P/misc/greetd.toml" "$D/usr/share/ashref/"
 mkdir -p "$D/usr/lib/systemd/system/multi-user.target.wants"; ln -s ../ashref-oldname.service "$D/usr/lib/systemd/system/multi-user.target.wants/"
 cp "$P"/systemd-user/* "$D/usr/lib/systemd/user/"; cp "$P"/systemd-system/* "$D/usr/lib/systemd/system/"
 cp "$P/dbus/org.ashrefos.System1.service" "$D/usr/share/dbus-1/system-services/"; cp "$P/dbus/org.ashrefos.System1.conf" "$D/usr/share/dbus-1/system.d/"
@@ -135,7 +135,7 @@ done
 control ashref-installer all "Depends: calamares, squashfs-tools, ashref-desktop"$'\n' "Ashref OS installer configuration (live system only)" > "$I/DEBIAN/control"
 sed -i "s/@VERSION@/$VERSION/g" "$I/etc/calamares/branding/ashref/branding.desc"
 cp "$ROOT/packaging/installer/postinst" "$ROOT/packaging/installer/postrm" "$I/DEBIAN/"; chmod 755 "$I"/DEBIAN/post* "$I"/usr/lib/ashref/{installer-target,live-setup,start-installer} "$I"/usr/lib/ashref/installer-bin/*
-chmod -R u+rwX,go+rX,go-w "$S"; chmod 755 "$D"/usr/bin/* "$D"/usr/sbin/* "$D"/usr/lib/ashref/{greeter-session,recovery-gate,refresh-bootloader,no-display,faillock-tally,ashref-update,ashref-extras,brave,ashref-guard}
+chmod -R u+rwX,go+rX,go-w "$S"; chmod 755 "$D"/usr/bin/* "$D"/usr/sbin/* "$D"/usr/lib/ashref/{greeter-session,recovery-gate,refresh-bootloader,no-display,faillock-tally,ashref-update,ashref-extras,brave,ashref-guard,graphics-floor,speakers,mend-formats}
 for d in ashref-desktop ashref-branding ashref-installer; do
   dpkg-deb --root-owner-group -Zzstd --build "$S/$d" "$OUT/packages/${d}_${VERSION}.deb" >/dev/null
 done

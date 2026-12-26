@@ -54,7 +54,7 @@ class Desktop(Gtk.Window):
         self.stale = False
         self.icons.connect("named", self.named)
         self.icons.connect("opened", lambda _f, icon: self.open(icon.path))
-        self.widgets = box(vertical=True, spacing=12, halign=Gtk.Align.END, valign=Gtk.Align.START)
+        self.widgets = box(vertical=True, css=("desk-widgets",), spacing=12, halign=Gtk.Align.END, valign=Gtk.Align.START)
         self.icons.others = self.beside_icons
         self.inset()
         self.layer.add_overlay(self.icons)

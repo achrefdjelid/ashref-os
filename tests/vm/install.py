@@ -401,7 +401,7 @@ class Run:
         def shown():
             im = Image.open(self.shot("bootmenu")).convert("RGB")
             w, h = im.size
-            return any(all(abs(c - t) < 14 for c, t in zip(im.getpixel((w // 2 - 200, y)), LIT)) for y in range(h // 4, h * 3 // 4, 6))
+            return any(all(abs(c - t) < 14 for c, t in zip(im.getpixel((x, y)), LIT)) for x in (w // 2 - 200, w * 3 // 10) for y in range(h // 5, h * 3 // 4, 6))
         self.vm.until(shown, 40, 0.4, "the boot menu")
         for _ in range(downs):
             self.vm.key("down")

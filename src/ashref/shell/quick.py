@@ -3,17 +3,21 @@ from __future__ import annotations
 
 import time
 
-from ..core import account, focus, forms, motion, radios, system, ui
-from ..core.ui import Gdk, GLib, Graphene, Gtk, Pango, box, button, label
+from ..core import account, focus, forms, motion, playing, radios, system, ui
+from ..core.ui import Gdk, Gio, GLib, Graphene, Gtk, Pango, box, button, label
+from . import glass
 from .layer import Overlay
 from .near import Devices, Networks
 
-UPRIGHT = ("wells", "capsules", "lenses", "drops")         # templates whose sliders stand: thick columns that fill from below
+UPRIGHT = ("wells", "capsules", "lenses")         # templates whose sliders stand: thick columns that fill from below
+
+
+ISLES = ("Network", "Bluetooth", "Quick Share", "Focus", "Performance")     # where the keys are pieces of glass by themselves: the wide ones
 
 
 class Slider(Gtk.Box):
     """Icon button plus slider. Moves are applied at most every 40 ms, so dragging stays smooth."""
-    def __init__(self, icon: str, tip: str, apply, click=None, top=100, low=0, upright=False):
+    def __init__(self, icon: str, tip: str, apply, click=None, top=100, low=0, upright=False, end=""):
         super().__init__(spacing=8)
         self.apply, self.wanted, self.timer, self.busy = apply, None, 0, False
         self.icon = button(icon, tip=tip, click=click or (lambda: None), css=("flat", "circular", f"of-{tip.split()[0].lower()}"))
@@ -41,7 +45,7 @@ class Slider(Gtk.Box):
             over.add_overlay(self.icon)
             self.append(over)
             return
-        for w in (self.icon, self.scale, self.value):
+        for w in (self.icon, self.scale, Gtk.Image(icon_name=end, css_classes=["slider-end"]) if end else self.value):
             self.append(w)
 
     def show_value(self, v: int):
@@ -66,6 +70,40 @@ class Slider(Gtk.Box):
             return False
         ui.run_async(lambda: self.apply(v))
         return True
+
+
+class Playing(Gtk.Box):
+    """What is being played, with its keys. It listens only while the Control Center is open."""
+    def __init__(self):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=2, css_classes=["cc-playing"], hexpand=True, vexpand=True)
+        self.cover = Gtk.Image(icon_name="audio-x-generic-symbolic", pixel_size=18, css_classes=["cc-cover"], halign=Gtk.Align.START, overflow=Gtk.Overflow.HIDDEN)
+        self.title, self.by = label("", "tt", ellipsize=Pango.EllipsizeMode.END, max_width_chars=16), label("", ("small", "ts"), ellipsize=Pango.EllipsizeMode.END, max_width_chars=16)
+        self.watch, self.drawn = playing.Watcher(self.load), None
+        self.keys = {key: button(icon, tip=tip, click=lambda key=key: self.watch.press(key), css=("flat", "circular", "cc-play"))
+                     for key, icon, tip in (("Previous", "media-skip-backward-symbolic", "Previous"), ("PlayPause", "media-playback-start-symbolic", "Play"), ("Next", "media-skip-forward-symbolic", "Next"))}
+        for w in (box(self.cover, vexpand=True, valign=Gtk.Align.START), box(self.title, self.by, vertical=True), box(*self.keys.values(), homogeneous=True, hexpand=True)):
+            self.append(w)
+        self.load()
+
+    def load(self):
+        now = self.watch.now
+        self.title.set_label((now["title"] or "Playing") if now else "Not playing")
+        self.by.set_label(now["by"] if now else "")
+        self.title.set_tooltip_text(now["title"] if now else None)
+        runs = bool(now and now["state"] == "Playing")
+        self.keys["PlayPause"].set_icon_name("media-playback-pause-symbolic" if runs else "media-playback-start-symbolic")
+        self.keys["PlayPause"].set_tooltip_text("Pause" if runs else "Play")
+        for key, can in (("Previous", "previous"), ("PlayPause", "play"), ("Next", "next")):
+            self.keys[key].set_sensitive(bool(now and now[can]))
+        art = now["cover"] if now else ""
+        if art != self.drawn:
+            self.drawn = art
+            (self.cover.add_css_class if art else self.cover.remove_css_class)("art")
+            self.cover.set_pixel_size(34 if art else 18)
+            if art:
+                self.cover.set_from_gicon(Gio.FileIcon.new(Gio.File.new_for_path(art)))
+            else:
+                self.cover.set_from_icon_name("audio-x-generic-symbolic")
 
 
 class Tile(Gtk.Button):
@@ -101,12 +139,16 @@ class Tile(Gtk.Button):
                 w.set_max_width_chars(14 if form in ("pad", "lens") else 9)
             self.sub.set_visible(False)
             self.set_child(box(sign, words, vertical=True, spacing=6, valign=C))
+        elif form == "orb":                           # a round key with nothing but its picture; the name comes when the pointer rests on it
+            self.set_child(sign)
+        elif form == "isle":                          # a piece of glass of its own: the picture in a round well, how it is under its name
+            self.set_child(box(sign, words, spacing=9))
         elif form == "cards":                         # picture and switch above, words below
             self.set_child(box(box(sign, box(hexpand=True), knob), words, vertical=True, spacing=8))
         elif form == "switches":
-            self.set_child(box(sign, words, knob, spacing=10))
+            self.set_child(box(sign, words, knob, spacing=7))
         else:
-            self.set_child(box(sign, words, spacing=12))
+            self.set_child(box(sign, words, spacing=9 if form == "keys" else 12))
         self.meant = False                            # the press that is going on is on the arrow
 
         def clicked(*_):
@@ -144,6 +186,9 @@ class Tile(Gtk.Button):
     def show_state(self, on: bool, sub: str, icon: str | None = None, usable=True):
         (self.add_css_class if on else self.remove_css_class)("on")
         self.sub.set_label(sub)
+        if self.has_css_class("tile-orb"):
+            self.set_tooltip_text(f"{self.title.get_label()}: {sub}")
+            self.update_property([Gtk.AccessibleProperty.LABEL], [self.title.get_label()])
         self.set_sensitive(usable)
         self.update_state([Gtk.AccessibleState.PRESSED], [int(on)])
         if icon:
@@ -158,13 +203,13 @@ class Quick(Overlay):
         s = shell.settings
         page = shell.settings_page
         form = self.form = forms.of(s, "quick")
-        self.across = {"bubbles": 4, "drops": 4, "cards": 3, "slabs": 1}.get(form, 2)
+        self.across = {"bubbles": 4, "float": 4, "cards": 3, "slabs": 1}.get(form, 2)
         stands = form in UPRIGHT
-        few = {"capsules": "pad", "lenses": "lens", "drops": "bubbles"}.get(form, form)       # these two mix round keys with wide switches
+        few = {"capsules": "pad", "lenses": "lens", "float": "orb"}.get(form, form)       # these two mix round keys with wide switches
         self.card.add_css_class(f"quick-{form}")
 
         def tile(icon, title, click, more=None, inside=None):
-            return Tile(icon, title, click, more, "dial" if form == "capsules" and title == "Dark mode" else "pill" if form == "drops" and title in ("Network", "Bluetooth") else few, inside)
+            return Tile(icon, title, click, more, "dial" if form == "capsules" and title == "Dark mode" else "isle" if form == "float" and title in ISLES else few, inside)
         self.grid = Gtk.Grid(row_spacing=8, column_spacing=8, column_homogeneous=True)
         self.net = tile("network-wireless-symbolic", "Network", self.toggle_wifi, lambda: page("network"), lambda: self.go("wifi"))
         self.bt = tile("bluetooth-symbolic", "Bluetooth", lambda: shell.status.set_bluetooth(not shell.status.bluetooth_on()), lambda: page("bluetooth"), lambda: self.go("bluetooth"))
@@ -179,7 +224,7 @@ class Quick(Overlay):
         self.assist = tile("ashref-spark-symbolic", "Assistant", lambda: (self.close_panel(), shell.do("assistant")), lambda: page("assistant"))
         self.tiles = [self.net, self.bt, self.dark, self.night, self.dnd, self.speed, self.shot, self.copies, self.send, self.film, self.assist]
         # Sound
-        self.volume = Slider("audio-volume-high-symbolic", "Volume", system.set_volume, lambda: shell.do("volume-mute"), upright=stands)
+        self.volume = Slider("audio-volume-high-symbolic", "Volume", system.set_volume, lambda: shell.do("volume-mute"), upright=stands, end="audio-volume-high-symbolic" if form == "float" else "")
         self.mic = Slider("audio-input-microphone-symbolic", "Microphone", lambda v: system.set_volume(v, "source"), lambda: shell.do("mic-mute"), upright=stands)
         self.device = Gtk.DropDown(css_classes=["flat", "nx-device"], hexpand=True, tooltip_text="Where sound is played")
         self.device.connect("notify::selected", self.pick_device)
@@ -190,14 +235,17 @@ class Quick(Overlay):
         if stands:
             parts = [self.section("Sound and brightness", "sound", box(self.volume, self.lights, self.mic, spacing=10, css=("columns",)), self.device, self.silent)]
         else:
-            parts = [self.section("Sound", "sound", self.volume, self.device, self.mic, self.silent), self.section("Brightness", "display", self.lights)]
+            parts = [self.section("Sound", "sound", self.volume, self.device, self.mic, self.silent), self.section("Display" if form == "float" else "Brightness", "display", self.lights)]
+        if form == "float":
+            parts.reverse()                               # the picture before the sound
         self.percent = label("", ("tnum", "small"), width_chars=6, xalign=0.5)
         parts.append(box(Gtk.Image(icon_name="zoom-fit-best-symbolic", margin_start=10, margin_end=4), label("Size of everything", hexpand=True),
                          button("zoom-out-symbolic", tip="Smaller (Super + −)", click=lambda: self.resize_all("size-down"), css=("flat", "circular")), self.percent,
                          button("zoom-in-symbolic", tip="Larger (Super + +)", click=lambda: self.resize_all("size-up"), css=("flat", "circular")), spacing=6, css=("cc-section", "cc-size")))
         self.light_rows: dict[str, tuple] = {}
         self.battery = label(self.beneath(), ("small", "dim"), hexpand=True)
-        self.head = box(spacing=10)
+        self.head = box(spacing=10, css=("cc-head",))
+        self.playing = Playing() if form == "float" else None
         self.now, self.day = label("", "now-time"), label("", "now-day")
         self.plate = Gtk.Grid(row_spacing=8, column_spacing=8, column_homogeneous=True, row_homogeneous=True, css_classes=["cc-plate"])
         self.beside = box(vertical=True, spacing=10, hexpand=True)
@@ -207,7 +255,7 @@ class Quick(Overlay):
         self.grid.add_css_class("cc-grid")
         # On a low display it is higher than the room between the bars, and can be scrolled.
         self.pages = Gtk.Stack(vhomogeneous=False, interpolate_size=True, transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT, transition_duration=motion.ms(s, 200) if motion.on(s, "pages") else 0)
-        self.pages.add_named(box(self.head, *middle, self.grid, *parts, vertical=True, spacing=10, css=("pad",)), "main")
+        self.pages.add_named(box(self.head, *middle, self.grid, *parts, vertical=True, spacing=10, css=("pad", "cc-main")), "main")
         self.near = {"wifi": Networks(self), "bluetooth": Devices(self)}
         for name, w in self.near.items():
             self.pages.add_named(w, name)
@@ -241,11 +289,15 @@ class Quick(Overlay):
     def close_panel(self):
         for w in self.near.values():
             w.stop()
+        if self.playing:
+            self.playing.watch.stop()
         super().close_panel()
 
     def dispose_panel(self):
         for w in self.near.values():
             w.stop()
+        if self.playing:
+            self.playing.watch.stop()
         self.hook[0].disconnect(self.hook[1])
         self.off()
         ui.scrap(self)
@@ -266,6 +318,10 @@ class Quick(Overlay):
 
     def refresh(self):
         self.place("end")
+        if self.form == "float":                          # pieces that hang free need the compositor's glass behind each; without it they lie on a pane
+            (self.card.add_css_class if glass.state.material == "blur" else self.card.remove_css_class)("afloat")
+            if not self.aside:
+                self.playing.watch.start()
         self.pages.set_visible_child_full("main", Gtk.StackTransitionType.NONE)
         room, screen = self.shell.insets(self.monitor), self.monitor or Gdk.Display.get_default().get_monitors().get_item(0)
         self.scroll.set_max_content_height(max(260, screen.get_geometry().height - room["top"] - room["bottom"] - 24))
@@ -290,7 +346,7 @@ class Quick(Overlay):
         tiles = [t for t in self.tiles if t is not self.speed or len(self.shell.status.profiles) > 1]
         for _p, t in self.shell.plugins.call("toggle"):
             try:
-                tile = Tile(str(t.get("icon", "application-x-addon-symbolic")), str(t["title"]), lambda t=t: (t["set"](not t["get"]()), self.load()), form={"capsules": "pad", "lenses": "lens", "drops": "bubbles"}.get(self.form, self.form))
+                tile = Tile(str(t.get("icon", "application-x-addon-symbolic")), str(t["title"]), lambda t=t: (t["set"](not t["get"]()), self.load()), form={"capsules": "pad", "lenses": "lens", "float": "orb"}.get(self.form, self.form))
                 tile.show_state(bool(t["get"]()), "Plugin")
                 tiles.append(tile)
             except Exception:
@@ -308,11 +364,19 @@ class Quick(Overlay):
             self.across = 5 if len(tiles) == 5 else max(2, min(4, len(tiles)))      # five fit in one row, and a sixth begins a second
             self.day.set_label(time.strftime("%A\n%-d %B"))
             self.now.set_label(time.strftime("%H:%M" if self.shell.settings.get("panel.clock_24h") else "%-I:%M"))
-        if self.form == "drops":                          # two long drops on top, round ones under them
-            for i, t in enumerate((self.net, self.bt)):
-                self.grid.attach(t, i * 2, 0, 2, 1)
-            for i, t in enumerate(t for t in tiles if t not in (self.net, self.bt)):
-                self.grid.attach(t, i % 4, 1 + i // 4, 1, 1)
+        if self.form == "float":                          # wide ones on the left, what is played beside them, the round ones where there is room
+            wide, first = [self.net, self.bt, self.send], [self.shot, self.film, self.dark, self.night]
+            rest = first + [t for t in tiles if t.has_css_class("tile-orb") and t not in first]
+            for i, t in enumerate(wide):
+                self.grid.attach(t, 0, i, 2, 1)
+            self.grid.attach(self.playing, 2, 0, 2, 2)
+            free = [(2, 2), (3, 2), (0, 3), (1, 3)] + [(i % 4, 5 + i // 4) for i in range(len(rest))]
+            self.grid.attach(self.dnd, 2, 3, 2, 1)
+            if self.speed in tiles:
+                self.grid.attach(self.speed, 0, 4, 2, 1)
+                free[4:4] = [(2, 4), (3, 4)]
+            for t, (x, y) in zip(rest, free):
+                self.grid.attach(t, x, y, 1, 1)
             tiles = []
         for i, t in enumerate(tiles):
             n = self.across
@@ -355,7 +419,7 @@ class Quick(Overlay):
             ui.clear(self.lights)
             self.light_rows = {}
             for e in entries:
-                slider = Slider("display-brightness-symbolic", f"Brightness of {e['name']}", lambda v, e=e: self.shell.set_light(e, v), low=20 if e["kind"] == "dim" else 1, upright=self.form in UPRIGHT)
+                slider = Slider("display-brightness-symbolic", f"Brightness of {e['name']}", lambda v, e=e: self.shell.set_light(e, v), low=20 if e["kind"] == "dim" else 1, upright=self.form in UPRIGHT, end="display-brightness-symbolic" if self.form == "float" else "")
                 if e["kind"] == "dim":
                     slider.set_tooltip_text("This display has no brightness control the computer can reach, so the picture is darkened instead")
                 if len(entries) > 1 and self.form in UPRIGHT:
@@ -393,7 +457,7 @@ class Quick(Overlay):
         now, on = focus.mode(s), s.get("notifications.dnd")
         self.dnd.show_state(on, (focus.left(s) or now.name) if on else "Off", now.icon)
         self.copies.show_state(False, "Super + V")
-        name, about = {"performance": ("Performance", "Full speed"), "balanced": ("Balanced", "Normal speed"), "power-saver": ("Power saver", "Lasts longer")}.get(st.profile, ("Power mode", ""))
+        name, about = {"performance": ("Performance", "Full speed"), "balanced": ("Balanced", "Normal"), "power-saver": ("Power saver", "Lasts longer")}.get(st.profile, ("Power mode", ""))
         self.speed.title.set_label(name)
         self.speed.show_state(st.profile == "performance", about,
                               f"power-profile-{st.profile}-symbolic" if st.profile else None)

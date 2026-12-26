@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import os
 import time
+import weakref
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -24,6 +25,9 @@ _held: OrderedDict[str, Gdk.Texture] = OrderedDict()
 _asked: dict[str, list] = {}
 _known: dict[tuple, str] = {}                              # (icon, dots) -> key: to look in a theme takes 4 ms, and a page has thirty icons
 _themes: set = set()
+_pictures: weakref.WeakSet = weakref.WeakSet()            # every Picture there is
+_watched: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()     # window -> whether a look at its pictures is due
+REST = 150                                                 # milliseconds
 _hands: ThreadPoolExecutor | None = None                   # two: a page has thirty icons, and the desktop goes on meanwhile
 
 
@@ -115,6 +119,43 @@ def get(icon: Gio.Icon | None, name: str | None, dots: int, ready=None) -> Gdk.P
     return usual
 
 
+def off(at: float, k: float) -> float:
+    """How far something at `at` has to move to begin on a whole dot at the scale `k`."""
+    return round(at * k) / k - at
+
+
+def watch(native) -> None:
+    """Look after the pictures of a window. Each is moved a part of a dot, so that it lies on whole ones; but when what holds it moves (a page
+    that is scrolled, a desktop that makes room for the dock), GTK shows again what was drawn before, now between two dots, and it stays soft.
+    So a moment after the window was drawn those that have come to lie elsewhere are drawn once more."""
+    clock = native.get_frame_clock()
+    if native in _watched or clock is None:
+        return
+    _watched[native] = False
+    here = weakref.ref(native)
+
+    def look():
+        if (window := here()) is not None:
+            _watched[window] = False
+            for p in list(_pictures):
+                if p.get_mapped() and p.get_native() is window and p.moved():
+                    p.queue_draw()
+        return False
+
+    def painted(_clock):
+        window = here()
+        if window is not None and not _watched.get(window, True):
+            _watched[window] = True
+            GLib.timeout_add(REST, look)
+
+    def gone(window):
+        clock.disconnect(painting)
+        window.disconnect(leaving)
+        _watched.pop(window, None)
+    painting = clock.connect("after-paint", painted)
+    leaving = native.connect("unrealize", gone)
+
+
 def tidy(days: int = 60) -> None:
     """Pictures nobody has needed for a while: of an icon theme or a scale that was tried once."""
     for p in FOLDER.glob("*.png"):
@@ -133,6 +174,8 @@ class Picture(Gtk.Widget):
         super().__init__(css_name="image", **props)
         self.icon, self.called, self.size = gicon, icon_name, pixel_size
         self.own, self.shown, self.sharp = None, None, 0.0
+        self.laid = None                                   # by how much it was moved onto whole dots when it was drawn
+        _pictures.add(self)
 
     def set_from_gicon(self, gicon) -> None:
         self.icon, self.called, self.own = gicon, None, None
@@ -162,6 +205,17 @@ class Picture(Gtk.Widget):
     def do_measure(self, _orientation, _for_size):
         return self.size, self.size, -1, -1
 
+    def lay(self, native, k: float) -> tuple[float, float]:
+        """How far the picture has to move from the middle of its place to lie on whole dots."""
+        side = max(1, round(self.size * k)) / k
+        ok, at = self.compute_point(native, Graphene.Point().init((self.get_width() - side) / 2, (self.get_height() - side) / 2)) if native else (False, None)
+        return (off(at.x, k), off(at.y, k)) if ok else (0.0, 0.0)
+
+    def moved(self) -> bool:
+        if self.laid is None or not self.sharp:
+            return False
+        return any(abs(a - b) * self.sharp > 0.02 for a, b in zip(self.laid, self.lay(self.get_native(), self.sharp)))
+
     def do_snapshot(self, snapshot) -> None:
         w, h, native = self.get_width(), self.get_height(), self.get_native()
         surface = native.get_surface() if native else None
@@ -187,9 +241,11 @@ class Picture(Gtk.Widget):
             self.sharp = k
         side = dots / k
         x, y = (w - side) / 2, (h - side) / 2
-        ok, at = self.compute_point(native, Graphene.Point().init(x, y)) if native else (False, None)
+        self.laid = self.lay(native, k)
+        if native:
+            watch(native)
         snapshot.save()
-        snapshot.translate(Graphene.Point().init(x + (round(at.x * k) / k - at.x if ok else 0), y + (round(at.y * k) / k - at.y if ok else 0)))
+        snapshot.translate(Graphene.Point().init(x + self.laid[0], y + self.laid[1]))
         if isinstance(self.shown, Gtk.IconPaintable) and self.shown.is_symbolic():
             self.shown.snapshot_symbolic(snapshot, side, side, [self.get_color()])
         else:

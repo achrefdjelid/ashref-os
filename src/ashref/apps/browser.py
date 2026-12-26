@@ -210,7 +210,7 @@ class TabStrip(Gtk.Box):
         for page, key in self.keys.items():
             mine = page is on
             (key.add_css_class if mine else key.remove_css_class)("on")
-            key.press.update_state([Gtk.AccessibleState.SELECTED], [mine])
+            key.press.update_state([Gtk.AccessibleState.SELECTED], [int(mine)])
             key.named.set_visible(not self.small or (mine and self.wide))
             key.off.set_visible(not self.small or (mine and self.wide))
         if on in self.keys:

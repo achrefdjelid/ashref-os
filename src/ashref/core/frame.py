@@ -45,6 +45,10 @@ class Strip(Gtk.Box):
             if self.show == "stack":
                 name.set_xalign(0.5)
                 name.set_max_width_chars(10)
+                if self.across:                           # in a grid there is room for a second line
+                    name.set_wrap(True)
+                    name.set_lines(2)
+                    name.set_justify(Gtk.Justification.CENTER)
                 image.set_halign(Gtk.Align.CENTER)        # a round key stays round over a long name
                 face = box(image, name, vertical=True, spacing=4, halign=Gtk.Align.CENTER)
             else:
@@ -274,8 +278,9 @@ class Frame(Adw.Bin):
         side.add_top_bar(Adw.HeaderBar(title_widget=label(self.title, "heading", xalign=0.5)))
         view = Adw.ToolbarView(content=page)
         view.add_top_bar(header)
+        wide = self.wide + {"tray": 48, "bubbles": 30, "slabs": 34, "blocks": 40}.get(self.form, 0)      # large round signs and tabs that stick out leave less for the words
         self.split = Adw.NavigationSplitView(sidebar=Adw.NavigationPage(child=side, title=self.title), content=Adw.NavigationPage(child=view, title=self.title),
-                                             min_sidebar_width=self.wide, max_sidebar_width=self.wide + 20, sidebar_width_fraction=0.2)
+                                             min_sidebar_width=wide, max_sidebar_width=wide + 20, sidebar_width_fraction=0.2)
         self.split.set_show_content(True)
         root = Adw.BreakpointBin(child=self.split, width_request=360, height_request=300)
         narrow = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 720sp"))

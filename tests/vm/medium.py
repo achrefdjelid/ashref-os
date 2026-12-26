@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from vm import VM, VMError, WORK  # noqa: E402
 
 SHOTS = WORK / "test-shots"
-ACCENT = (68, 137, 143)      # the chosen row of the boot menu (data/grub/select_c.png)
+ACCENT = (247, 176, 60)      # the chosen row of the boot menu (data/grub/select_c.png)
 ROWS = {"safe": 1, "toram": 2, "check": 3, "damaged": 3}       # rows below "Try or install Ashref OS"
 
 
@@ -50,7 +50,7 @@ class Medium:
         from PIL import Image
         im = Image.open(self.shot("menu")).convert("RGB")
         w, h = im.size
-        return any(all(abs(c - t) < 14 for c, t in zip(im.getpixel((w // 2 - 200, y)), ACCENT)) for y in range(h // 4, h * 3 // 4, 6))
+        return any(all(abs(c - t) < 14 for c, t in zip(im.getpixel((x, y)), ACCENT)) for x in (w // 2 - 200, w * 3 // 10) for y in range(h // 5, h * 3 // 4, 6))
 
     def boot(self, iso: Path, row: int, memory: int = 2200) -> None:
         self.vm.stop(force=True)

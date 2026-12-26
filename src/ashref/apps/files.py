@@ -146,7 +146,7 @@ class FilesWindow:
         self.free = label("")
         body = box(self.search_bar, self.views, self.progress, box(self.status, self.free, spacing=12, css=("statusbar",)), vertical=True)
         self.views.set_vexpand(True)
-        self.frame = Frame(app, "Files", body, header, lambda ident: self.places[ident][0](), wide=180)
+        self.frame = Frame(app, "Files", body, header, lambda ident: self.places[ident][0](), wide=218)
         self.win = app.window(self.frame)
         self.win.files = self
         self.menu = Gtk.PopoverMenu(has_arrow=False, halign=Gtk.Align.START)

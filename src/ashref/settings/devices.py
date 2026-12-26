@@ -13,7 +13,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from ..core import autologin, fileops, nets, radios, security, system
+from ..core import autologin, fileops, nets, radios, rates, security, system
 from ..core.tone import test_tone
 from ..core.ui import Adw, Gio, GLib, Gtk, box, button, label, run_async
 from .widgets import Page, Rows, action, choice_row, duration_choices, info, note, secret_entry
@@ -616,7 +616,8 @@ class Power(Page):
         if self.portable:
             self.combo(self.battery_group, "power.saver_at", "Save power when the battery is low", [(0, "Never"), (10, "From 10 %"), (20, "From 20 %"), (30, "From 30 %"), (50, "From 50 %")],
                        "Switches to the power saver, and back when the charger is connected")
-            self.switch(self.battery_group, "display.calm_on_battery", "Calm screen on battery", "The built-in screen runs at about 60 Hz without the charger, and at full speed with it")
+            row = self.switch(self.battery_group, "display.calm_on_battery", "Calm screen on battery", "The built-in screen runs at about 60 Hz without the charger, and at full speed with it")
+            run_async(system.outputs, lambda outs: row.set_visible(rates.can_calm(outs)), lambda _e: None)        # a panel that knows one rate only has no choice
         g = self.group("Power mode")
         self.profile = choice_row("Mode", ["…"], "Trades speed against energy use and fan noise")
         self.profile.connect("notify::selected", self.set_profile)

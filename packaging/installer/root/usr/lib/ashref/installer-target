@@ -16,6 +16,9 @@ fi
 # Where the installer's own log is kept afterwards (and, later, the audit log of administrative changes).
 install -d -m 0750 /var/log/ashref
 
+# For some countries the installer finds no formats of its own and takes the last ones on its list.
+[ ! -x /usr/lib/ashref/mend-formats ] || /usr/lib/ashref/mend-formats
+
 # The live session's helper must never run on an installed system.
 systemctl disable ashref-live.service >/dev/null 2>&1 || true
 rm -f /etc/sudoers.d/ashref-live /etc/polkit-1/rules.d/10-ashref-live.rules

@@ -496,7 +496,7 @@ class OnlineBackend(unittest.TestCase):
 
     def test_failures_are_explained_and_leave_no_half_turn(self):
         error = lambda kind, text: json.dumps({"type": "error", "error": {"type": kind, "message": text}})   # noqa: E731
-        for status, kind, expected in ((401, "authentication_error", "rejected the API key"), (403, "permission_error", "isn't allowed"),
+        for status, kind, expected in ((401, "authentication_error", "API key was rejected"), (403, "permission_error", "isn't allowed"),
                                        (404, "not_found_error", "isn't available"), (400, "invalid_request_error", "returned an error: .*bad request")):
             online = self.backend([(status, error(kind, "bad request"))])
             with self.assertRaisesRegex(ai.AIError, expected):

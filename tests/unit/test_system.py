@@ -715,6 +715,7 @@ class Session(Temp):
         def exports(safe: bool, renderer: str) -> list[str]:
             out = io.StringIO()
             with unittest.mock.patch.object(prepare, "safe_graphics", lambda: safe), unittest.mock.patch.object(prepare.glprobe, "renderer", lambda: renderer), \
+                    unittest.mock.patch.object(prepare, "SOFT", self.dir / "absent"), \
                     unittest.mock.patch.object(sys, "argv", ["prepare", "--env-only"]), contextlib.redirect_stdout(out):
                 self.assertEqual(prepare.main(), 0)
             return out.getvalue().splitlines()

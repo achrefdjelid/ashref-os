@@ -591,6 +591,9 @@ class Shell(Adw.Application):
             for bar in bars:
                 if hasattr(bar, "show_open"):
                     bar.show_open(name, on and (panel.monitor is None or bar.monitor is panel.monitor))
+        if name == "quick" and panel.card.has_css_class("afloat"):      # its keys hang free: what stands on the desktop would show between them
+            for monitor, desk in self.desktops.items():
+                (desk.widgets.add_css_class if on and (panel.monitor is None or monitor is panel.monitor) else desk.widgets.remove_css_class)("under")
 
     def carry(self, on: bool):
         """An application is on its way with the pointer: every bar makes itself ready to take it."""

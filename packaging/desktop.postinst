@@ -10,6 +10,7 @@ if [ -d /var/lib/nexus ]; then
   PYTHONPATH=/usr/lib/ashref python3 -m ashref.core.oldname || echo "ashref-desktop: not everything of the earlier version was taken over" >&2
   earlier=yes
 fi
+/usr/lib/ashref/mend-formats || echo "ashref-desktop: the formats of the region were not checked" >&2
 mkdir -p /var/lib/ashref-greeter && chown _greetd:_greetd /var/lib/ashref-greeter && chmod 700 /var/lib/ashref-greeter
 # The login manager's configuration. An update must not undo the choice of automatic login that was made in the
 # installer or in Settings, so the account named there is read first and written back.

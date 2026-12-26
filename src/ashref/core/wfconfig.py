@@ -148,7 +148,7 @@ def render(settings, software: bool = False, extra: str = "", testing: bool = Fa
         s["blur"] = {"blur_by_default": f'({foreign}) | {panes}', "method": "kawase", "kawase_offset": 4.2,
                      "kawase_degrade": 3, "kawase_iterations": 2, "saturation": 1.35}
     if bent:          # all of it goes through the desktop's own glass (src/wayfire/glass.cpp), which knows where a pane ends and is sharp at every scale
-        s["ashref-glass"] = {"views": own, "plain": f'{foreign} & !(app_id contains "ashrefos")', "bend": 0, "split": 0, "light": 0, "rim": 1.0, "edge": looks.of(g("appearance.template")).glass_edge, "degrade": 3, "offset": 4.2, "iterations": 2, "saturation": 1.35} | looks.of(g("appearance.template")).optics
+        s["ashref-glass"] = {"views": own, "plain": f'{foreign} & !(app_id contains "ashrefos")', "bend": 0, "split": 0, "light": 0, "rim": 1.0, "edge": looks.of(g("appearance.template")).glass_edge, "degrade": 3, "offset": 4.2, "iterations": 2, "saturation": 1.35, "letters": -0.54 if g("appearance.scheme") == "dark" else 0.54} | looks.of(g("appearance.template")).optics
     if elastic:
         s["wobbly"] = {"friction": 3.6, "spring_k": 9.5, "grid_resolution": 8}
     outputs, fast = g("display.outputs"), (g("display.fast") if g("display.fastest") else {}) | (g("display.calm") if g("display.calm_on_battery") else {})

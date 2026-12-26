@@ -2,6 +2,24 @@
 
 The newest version comes first.
 
+## 4.7.9 (26 December 2026)
+
+A new Control Center for Liquid Glass, and smoother movements on laptops.
+
+### New
+- Liquid Glass has a new Control Center: every key is a piece of clear glass by itself, with the light of your wallpaper in it.
+- See what is being played in the Control Center of Liquid Glass, and pause it or go to the next piece from there.
+- The menu, the Control Center and the other panels move more smoothly on laptops with Intel graphics.
+- Glass is lighter work for the graphics chip.
+- Words on glass are easy to read over every window, dark or bright, in all templates.
+- Icons are sharp from the first moment, and stay sharp when a page is scrolled.
+- Names and descriptions have more room in Settings, the menu, the Store and the Control Center.
+- The page "Search and clipboard" in Settings shows all its choices.
+- Loudspeakers of the Galaxy Book3 Pro 14" are supported.
+- Settings shows the calm screen on battery only where the display has a second speed.
+- Tested on a real laptop: sleep, sound, scrolling in the browser, all templates and every application.
+- Dates, units and paper follow international formats where a country has none of its own.
+
 ## 4.7.8 (26 December 2026)
 
 Sharp icons and clear words at every scale.

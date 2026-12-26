@@ -13,10 +13,13 @@
  * Copyright (c) 2018 Ilia Bozhinov
  * Copyright (c) 2018 Scott Moreau
  */
+#include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <functional>
 #include <list>
 #include <memory>
+#include <string>
 #include <vector>
 #include <glm/ext/matrix_transform.hpp>
 #include "snap.hpp"
@@ -121,8 +124,9 @@ void main() {
     uvpos = uv_in;
 })";
 
+/* Where nothing is bent, the sharp picture is needed only at the very dot that is being drawn, and that is in the framebuffer already. A driver
+ * that lets a program read it there (IN_PLACE) saves the copy of all that lies behind the pane: half of what the glass costs. */
 static const char *glass_fragment = R"(
-#version 100
 @builtin_ext@
 precision highp float;
 @builtin@
@@ -134,15 +138,38 @@ uniform float bend;        /* how far the edge throws the light, in pixels */
 uniform float split;       /* how much further blue goes than red */
 uniform float light;
 uniform float edge;        /* see above */
+uniform float letters;     /* above 0: dark letters stand on the pane, and nothing behind it may be darker than this; below 0: the same with light letters */
 uniform sampler2D soft;
+#ifndef IN_PLACE
 uniform sampler2D sharp;
-uniform sampler2D shape;
-uniform vec4 soft_part;    /* how much of these pictures is in use, and the last point in it */
 uniform vec4 sharp_part;
+#endif
+uniform sampler2D shape;
+uniform vec4 soft_part;    /* how much of this picture is in use, and the last point in it; sharp_part likewise */
 varying highp vec2 uvpos;
 
 vec3 milky(vec2 at) { return texture2D(soft, min(at * soft_part.xy, soft_part.zw)).rgb; }
+#ifndef IN_PLACE
 vec3 clear_at(vec2 at) { return texture2D(sharp, min(at * sharp_part.xy, sharp_part.zw)).rgb; }
+#endif
+
+/* Thin glass is as dark as what lies behind it, and dark letters on it could not be read over a black film. So what is too dark is lifted, and
+ * under light letters what is too bright is lowered: softly, so that a darker place stays the darker one, and everything else keeps its light. */
+vec3 legible(vec3 c)
+{
+    float grey = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    if (letters > 0.0) {
+        float near_ = max(0.0, 0.30 - abs(grey - letters)) / 0.30;
+        float to = max(grey, letters) + near_ * near_ * 0.075;
+        return mix(c, vec3(1.0), clamp((to - grey) / max(1.0 - grey, 0.01), 0.0, 1.0));
+    }
+    if (letters < 0.0) {
+        float most = 1.0 + letters;
+        float near_ = max(0.0, 0.30 - abs(grey - most)) / 0.30;
+        return c * clamp((min(grey, most) - near_ * near_ * 0.075) / max(grey, 0.01), 0.0, 1.0);
+    }
+    return c;
+}
 
 vec2 place(vec2 at) { return (behind * vec4(at - 0.5, 0.0, 1.0)).xy + 0.5; }
 
@@ -158,7 +185,7 @@ void main()
     if (here > 0.985) {        /* flat glass, which is most of a pane: nothing is bent here */
         vec3 flat_ = milky(place(uvpos));
         flat_ = mix(vec3(dot(flat_, vec3(0.2126, 0.7152, 0.0722))), flat_, sat);
-        gl_FragColor = pane + (1.0 - pane.a) * inside * vec4(clamp(flat_, 0.0, 1.0), 1.0);
+        gl_FragColor = pane + (1.0 - pane.a) * inside * vec4(legible(clamp(flat_, 0.0, 1.0)), 1.0);
         return;
     }
     /* which way it is to the edge: wide steps, as the shape is a small picture */
@@ -168,15 +195,20 @@ void main()
     vec2 out_ = steep > 0.0005 ? slope / steep : vec2(0.0);
     float depth = clamp((here - 0.5) * 2.0, 0.0, 1.0);        /* 0 at the edge, 1 where the pane is flat */
     float round_ = 1.0 - depth;
+#ifdef IN_PLACE
+    vec3 clear_ = gl_LastFragData[0].rgb;
+    vec3 milk = milky(place(uvpos));
+#else
     float throw_ = bend * round_ * round_ * smoothstep(0.0, 0.02, steep);
     vec2 way = -out_ * throw_ * pixel;
 
     vec2 r = place(uvpos + way * (1.0 - split)), g = place(uvpos + way), b = place(uvpos + way * (1.0 + split));
     vec3 clear_ = vec3(clear_at(r).r, clear_at(g).g, clear_at(b).b);
     vec3 milk = vec3(milky(r).r, milky(g).g, milky(b).b);
+#endif
     vec3 seen = mix(milk, clear_, smoothstep(0.10, 0.75, round_) * 0.72);
     float grey = dot(seen, vec3(0.2126, 0.7152, 0.0722));
-    seen = mix(vec3(grey), seen, sat);
+    seen = legible(clamp(mix(vec3(grey), seen, sat), 0.0, 1.0));
 
     /* light from the upper left, and what leaves the glass again at the lower right */
     float facing = dot(out_, vec2(-0.55, 0.835));
@@ -199,6 +231,7 @@ struct look_t
     wf::option_wrapper_t<double> light{"ashref-glass/light"};
     wf::option_wrapper_t<double> rim{"ashref-glass/rim"};
     wf::option_wrapper_t<double> edge{"ashref-glass/edge"};
+    wf::option_wrapper_t<double> letters{"ashref-glass/letters"};
 };
 
 static const float whole[] = {-1.0f, -1.0f, 1.0f, -1.0f, 1.0f, 1.0f, -1.0f, 1.0f};
@@ -243,7 +276,8 @@ class glass_t
     wf::framebuffer_t work[LEVELS][2], sharp;
     wf::geometry_t taken{0, 0, 1, 1};
     int soft_w = 1, soft_h = 1;
-    OpenGL::program_t down, up, shape, blend;
+    OpenGL::program_t down, up, shape, bent, straight;
+    bool in_place = false;                /* whether `straight` can be used */
 
     static void room(wf::framebuffer_t& fb, int w, int h)
     {
@@ -330,6 +364,12 @@ class glass_t
             0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_LINEAR));
     }
 
+    static bool offers(const std::string& name)
+    {
+        auto all = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
+        return all && ((" " + std::string(all) + " ").find(" " + name + " ") != std::string::npos);
+    }
+
   public:
     look_t look;
 
@@ -339,7 +379,13 @@ class glass_t
         down.set_simple(OpenGL::compile_program(plain_vertex, down_fragment));
         up.set_simple(OpenGL::compile_program(plain_vertex, up_fragment));
         shape.compile(shape_vertex, shape_fragment);
-        blend.compile(glass_vertex, glass_fragment);
+        bent.compile(glass_vertex, std::string("#version 100\n") + glass_fragment);
+        in_place = offers("GL_EXT_shader_framebuffer_fetch");
+        if (in_place)
+        {
+            straight.compile(glass_vertex, std::string("#version 100\n#extension GL_EXT_shader_framebuffer_fetch : require\n#define IN_PLACE\n") + glass_fragment);
+        }
+
         OpenGL::render_end();
     }
 
@@ -354,18 +400,34 @@ class glass_t
 
         sharp.release();
 
-        for (auto program : {&down, &up, &shape, &blend})
+        for (auto program : {&down, &up, &shape, &bent})
         {
             program->free_resources();
+        }
+
+        if (in_place)
+        {
+            straight.free_resources();
         }
 
         OpenGL::render_end();
     }
 
-    /* how far the blur reaches, in pixels of the framebuffer */
+    /* how far the blur reaches, in pixels of the framebuffer: the steps of all its passes, see blur(), each with the dot beside it that is mixed in */
     int radius()
     {
-        return std::pow(2, look.iterations + 1) * look.offset * look.degrade + 2;
+        double far = 0;
+        for (int i = 0; i < std::max(1, (int)look.iterations); i++)
+        {
+            far += (0.5 * look.offset + 1.0) * (1 << std::max(0, i - 1)) + (look.offset + 1.0) * (1 << i);
+        }
+
+        return std::ceil(far * look.degrade) + 2;
+    }
+
+    bool straight_for(bool plain)
+    {
+        return in_place && (plain || (look.bend <= 0.0));
     }
 
     /* how far the edge throws the light, in logical pixels */
@@ -374,7 +436,7 @@ class glass_t
         return std::ceil(look.bend * (1.0 + look.split));
     }
 
-    void prepare(const wf::render_target_t& target, const wf::region_t& damage)
+    void prepare(const wf::render_target_t& target, const wf::region_t& damage, bool plain)
     {
         if (damage.empty())
         {
@@ -395,7 +457,11 @@ class glass_t
         part *= 1.0 / degrade;
         OpenGL::render_begin(target);
         copy(target, work[0][0], box, w, h);
-        copy(target, sharp, box, box.width, box.height);
+        if (!straight_for(plain))
+        {
+            copy(target, sharp, box, box.width, box.height);
+        }
+
         blur(w, h, look.iterations, look.offset, &part);
         OpenGL::render_end();
         taken  = box;
@@ -434,6 +500,8 @@ class glass_t
     void render(wf::texture_t pane, wlr_box box, wf::dimensions_t dots, const wf::region_t& damage, const wf::render_target_t& target, wf::framebuffer_t& mask, bool plain)
     {
         const auto place = snap::place(target, box, dots);        /* sharp at every scale */
+        const bool still = straight_for(plain);
+        auto& blend = still ? straight : bent;
         OpenGL::render_begin(target);
         blend.use(pane.type);
         const float at[] = {
@@ -452,21 +520,26 @@ class glass_t
         glm::mat4 shift = glm::translate(glm::mat4(1.0), glm::vec3{(cv.x - ct.x) / view.width, -(cv.y - ct.y) / view.height, 0.0});
         blend.uniformMatrix4f("behind", scale * shift * target.transform);
         blend.uniformMatrix4f("mvp", target.get_orthographic_projection());
-        blend.uniform2f("pixel", 1.0f / box.width, 1.0f / box.height);
         blend.uniform2f("mask_dot", 1.0f / mask.viewport_width, 1.0f / mask.viewport_height);
         blend.uniform1i("soft", 1);
-        blend.uniform1i("sharp", 2);
         blend.uniform1i("shape", 3);
         auto& soft = work[0][0];
         blend.uniform4f("soft_part", {1.0f * soft_w / soft.viewport_width, 1.0f * soft_h / soft.viewport_height,
             (soft_w - 0.5f) / soft.viewport_width, (soft_h - 0.5f) / soft.viewport_height});
-        blend.uniform4f("sharp_part", {1.0f * taken.width / sharp.viewport_width, 1.0f * taken.height / sharp.viewport_height,
-            (taken.width - 0.5f) / sharp.viewport_width, (taken.height - 0.5f) / sharp.viewport_height});
+        if (!still)
+        {
+            blend.uniform1i("sharp", 2);
+            blend.uniform4f("sharp_part", {1.0f * taken.width / sharp.viewport_width, 1.0f * taken.height / sharp.viewport_height,
+                (taken.width - 0.5f) / sharp.viewport_width, (taken.height - 0.5f) / sharp.viewport_height});
+            blend.uniform1f("bend", plain ? 0.0f : (float)look.bend);
+            blend.uniform1f("split", plain ? 0.0f : (float)look.split);
+            blend.uniform2f("pixel", 1.0f / box.width, 1.0f / box.height);
+        }
+
         blend.uniform1f("sat", look.saturation);
-        blend.uniform1f("bend", plain ? 0.0f : (float)look.bend);
-        blend.uniform1f("split", plain ? 0.0f : (float)look.split);
         blend.uniform1f("light", plain ? 0.0f : (float)look.light);
         blend.uniform1f("edge", look.edge);
+        blend.uniform1f("letters", plain ? 0.0f : (float)look.letters);
         blend.set_active_texture(pane);
         GLuint pictures[] = {soft.tex, sharp.tex, mask.tex};
         for (int i = 0; i < 3; i++)
@@ -668,7 +741,7 @@ class glass_instance_t : public transformer_render_instance_t<glass_node_t>
             auto behind = damage ^ opaque(padding_for(target, *glass));
             glass->outline(pane, bbox, target.scale, self->mask, self->changed);
             self->changed = false;
-            glass->prepare(target, behind);
+            glass->prepare(target, behind, self->plain);
             glass->render(pane, bbox, dots(target.scale, bbox), damage, target, self->mask, self->plain);
         }
 
@@ -778,7 +851,7 @@ class ashref_glass_t : public wf::plugin_interface_t
     {
         glass = std::make_unique<glass_t>();
         auto changed = [=] () { again(); };
-        for (auto o : {&glass->look.saturation, &glass->look.offset, &glass->look.bend, &glass->look.split, &glass->look.light, &glass->look.rim, &glass->look.edge})
+        for (auto o : {&glass->look.saturation, &glass->look.offset, &glass->look.bend, &glass->look.split, &glass->look.light, &glass->look.rim, &glass->look.edge, &glass->look.letters})
         {
             o->set_callback(changed);
         }

@@ -13,6 +13,7 @@ import sys
 
 import gi
 
+gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("PackageKitGlib", "1.0")
 from gi.repository import GdkPixbuf  # noqa: E402
 from gi.repository import PackageKitGlib as Pk  # noqa: E402
@@ -272,8 +273,8 @@ class Store(AshrefApp):
         about = label(app["summary"], ("dim", "small"), ellipsize=Pango.EllipsizeMode.END, lines=2, wrap=True, max_width_chars=20, yalign=0, valign=Gtk.Align.START)
         b = self.install_button(app["pkg"])
         if form in ("row", "disc", "pill", "slab"):       # a line with a small key at its end
-            about.set_lines(1)
-            about.set_wrap(False)
+            about.set_size_request(-1, 36)                # two lines, so that all cards are of one height and nothing is cut
+            about.set_yalign(0.5)
             picture = self.icon(app, 44) if form == "row" else box(self.icon(app, 38), css=(f"shelf-{form}",), valign=C)
             face = box(picture, box(name, about, vertical=True, spacing=2, hexpand=True, valign=C), b, spacing=14, margin_top=12, margin_bottom=12, margin_start=14, margin_end=14)
             card = self.pressable(face, app, 300)

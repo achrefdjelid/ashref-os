@@ -66,5 +66,11 @@
             <min>0.02</min>
             <max>0.9</max>
         </option>
+        <option name="letters" type="double">
+            <_short>The letters on the glass: above 0 dark ones, which need at least this much light behind them, below 0 light ones</_short>
+            <default>0</default>
+            <min>-0.9</min>
+            <max>0.9</max>
+        </option>
     </plugin>
 </wayfire>

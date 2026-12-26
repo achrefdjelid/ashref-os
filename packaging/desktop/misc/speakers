@@ -1,0 +1,17 @@
+#!/bin/sh
+# Loudspeakers with amplifiers of their own have to be switched on by the sound driver, which knows them by the number of the model. For a model
+# that is missing in its list, the name of the right entry is given to it here; it is heard from the next start on. Called by
+# 60-ashref-power.rules for each sound chip. Add a model only after its loudspeakers were heard with the entry. The first argument is another root folder, for the tests.
+root=${1:-}
+conf=$root/etc/modprobe.d/ashref-speakers.conf
+entry=
+for chip in "$root"/sys/class/sound/hwC*D*; do
+  [ "$(cat "$chip/vendor_id" 2>/dev/null)" = 0x10ec0298 ] || continue
+  case "$(cat "$chip/subsystem_id" 2>/dev/null)" in
+    0x144dc882) entry=alc298-samsung-amp-v2-4-amps ;;      # Galaxy Book3 Pro 14" (940XFG)
+  esac
+done
+[ -n "$entry" ] || exit 0
+line="options snd-sof-intel-hda-generic hda_model=$entry"
+grep -qsxF "$line" "$conf" && exit 0
+mkdir -p "$root/etc/modprobe.d" && printf '%s\n%s\n' "# Written by /usr/lib/ashref/speakers for the loudspeakers of this model." "$line" > "$conf"

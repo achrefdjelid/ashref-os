@@ -207,7 +207,7 @@ class Launcher(Overlay):
         icon = a.get_icon() or Gio.ThemedIcon.new("application-x-executable")
         if self.form == "blocks":               # the name stands beside the picture
             words = box(label(a.get_display_name(), "rt", ellipsize=Pango.EllipsizeMode.END, max_width_chars=14),
-                        label(a.get_description() or "", ("dim", "small"), ellipsize=Pango.EllipsizeMode.END, max_width_chars=14), vertical=True, valign=Gtk.Align.CENTER)
+                        label(a.get_description() or "", ("dim", "small"), ellipsize=Pango.EllipsizeMode.END, max_width_chars=14, wrap=True, lines=2), vertical=True, valign=Gtk.Align.CENTER)
             face = box(Picture(gicon=icon, pixel_size=42), words, spacing=10, css=("tile", "tile-row"))
         elif self.form == "stack":                        # a slab: picture, name, and a pill at the end
             name = label(a.get_display_name(), "slab-name", ellipsize=Pango.EllipsizeMode.END, hexpand=True)

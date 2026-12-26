@@ -121,7 +121,7 @@ def whole(row, listed: bool) -> Gtk.SignalListItemFactory:
 
     def bind(_f, item):
         text = item.get_item().get_string()
-        words = Gtk.Label(label=text, xalign=0 if listed else 1, hexpand=True, ellipsize=Pango.EllipsizeMode.END, max_width_chars=34, width_chars=min(len(text), 28) if listed else -1)
+        words = Gtk.Label(label=text, xalign=0 if listed else 1, hexpand=True, ellipsize=Pango.EllipsizeMode.END, max_width_chars=34, width_chars=min(len(text), 28))   # a long line below the title must not push the choice together
         if listed:
             b = Gtk.Box(spacing=12)
             b.append(words)

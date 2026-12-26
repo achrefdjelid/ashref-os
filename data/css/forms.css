@@ -31,6 +31,11 @@ button.strip-key:checked { color: var(--nx-pick-ink); background-image: var(--nx
 .knob-dot { min-width: 16px; min-height: 16px; border-radius: 99px; background-color: #ffffff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.34); transition: margin 170ms ease; }
 .nx-tile.on .knob { background-image: var(--nx-accent-fill); }
 .nx-tile.on .knob-dot { margin-left: 16px; }
+/* beside the words there is room for a narrow one only */
+.nx-tile.tile-switches { padding: 10px 10px 10px 13px; }
+.tile-switches .knob { min-width: 30px; }
+.nx-tile.tile-switches.on .knob-dot { margin-left: 14px; }
+.nx-tile.tile-keys { padding: 10px; }
 .hub-middle { padding: 10px 0 4px; }
 .hub-plain { padding: 8px 6px 2px; }
 .hub-plain .hub-hello { font-size: 2.5em; }
@@ -42,7 +47,7 @@ button.strip-key:checked { color: var(--nx-pick-ink); background-image: var(--nx
 .shelf-ball { padding: 16px; border-radius: 99px; }
 /* What scrolls is cut at its edges, and with it the shadows of the keys: they get room inside. A capsule or a dock round the row has its own. */
 .reel:not(.capsule):not(.foot) > scrolledwindow > viewport > .strip { padding: 11px 12px 14px; }
-.set-tabs-view { margin: -8px -10px -10px; }
+.set-tabs-view { margin: -8px -10px -10px; min-width: 20px; }
 .set-tabs-view > viewport > .set-tabs { padding: 8px 10px 12px; }
 .reel-end { min-width: 24px; min-height: 24px; padding: 4px; margin: 4px; border-radius: 99px; }
 

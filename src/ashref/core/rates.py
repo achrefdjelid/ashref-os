@@ -55,5 +55,10 @@ def calm(outs: list[dict], chosen: dict) -> dict:
     return modes
 
 
+def can_calm(outs: list[dict]) -> bool:
+    """Whether a laptop's own screen offers a quiet rate at all: many 120 Hz panels know that one rate only."""
+    return bool(calm(outs, {}))
+
+
 def running(outs: list[dict], name: str, mode: str) -> bool:
     return any(o["name"] == name and any(m.get("current") and text(m) == mode for m in o.get("modes") or []) for o in outs)

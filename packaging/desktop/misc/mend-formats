@@ -1,0 +1,19 @@
+#!/bin/sh
+# Formats (dates, paper, units) that name a language this system does not have are ignored by every program, each with a warning. In their place
+# come formats that are there: international ones for dates, paper and units; for the rest the language of the system decides.
+# The first argument is another file, the second a list of the languages there are, for the tests.
+file=${1:-/etc/locale.conf}
+[ -f "$file" ] || exit 0
+have() { if [ -n "$2" ]; then cat "$2"; else locale -a; fi | sed 's/utf8$/UTF-8/' | grep -qxF "$1"; }
+new=$(mktemp) || exit 1
+trap 'rm -f "$new"' EXIT
+while IFS= read -r line || [ -n "$line" ]; do
+  key=${line%%=*} value=$(printf %s "${line#*=}" | tr -d '"')
+  case "$key" in
+    LC_*) if [ -n "$value" ] && ! have "$value" "${2:-}"; then
+            case "$key" in LC_TIME|LC_PAPER|LC_MEASUREMENT) have en_GB.UTF-8 "${2:-}" && line="$key=en_GB.UTF-8" || continue ;; *) continue ;; esac
+          fi ;;
+  esac
+  printf '%s\n' "$line"
+done < "$file" > "$new"
+cmp -s "$new" "$file" || cat "$new" > "$file"

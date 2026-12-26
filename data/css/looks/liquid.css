@@ -1,7 +1,7 @@
 /* Liquid Glass: what is behind a surface is bent by the compositor (src/wayfire/glass.cpp), what is chosen lies under a drop that flows
    (ashref.core.liquid). So the sheet keeps the surfaces thin and clear, and gives no key a light of its own. Shadows of panes stay under a
    tenth: from there on the compositor takes a point for glass. */
-.pane:not(.bar-pane):not(.side-pane):not(.popup):not(.nx-osd) { box-shadow: 0 10px 26px var(--nx-shadow); }
+.pane:not(.bar-pane):not(.side-pane):not(.popup):not(.nx-osd):not(.afloat) { box-shadow: 0 10px 26px var(--nx-shadow); }
 .pane > .glass, .floating .pane.bar-pane > .glass, .islands .pane.bar-pane > .glass, .dock .pane.bar-pane > .glass, .pane.side-pane > .glass {
   border: none; background-color: var(--nx-glass); background-image: none;
   box-shadow: inset 0 1px 0 0 var(--nx-edge), inset 0 -1px 0 0 var(--nx-edge-soft), inset 0 0 0 1px var(--nx-edge-soft); }
@@ -66,13 +66,6 @@ headerbar menubutton:not(.flat) > button:not(.text-button):hover, headerbar menu
 
 /* menus and the Control Center */
 flowboxchild, flowboxchild:hover, flowboxchild:selected { background: none; box-shadow: none; border-radius: 24px; }
-.nx-tile.tile-bubbles, .nx-tile.tile-bubbles:hover, .nx-tile.tile-bubbles.on { background: none; box-shadow: none; padding: 5px 2px; color: var(--nx-fg); }
-.tile-bubbles .tile-sign { min-width: 58px; min-height: 58px; border-radius: 99px; background-color: var(--nx-fill); background-image: var(--nx-key-fill); box-shadow: var(--nx-key); transition: transform 240ms cubic-bezier(0.2, 1.6, 0.4, 1), background-color 160ms ease; }
-.tile-bubbles:hover .tile-sign { transform: scale(1.06); }
-.tile-bubbles:active .tile-sign { transform: scale(0.93); }
-.nx-tile.tile-bubbles image { color: var(--nx-fg); -gtk-icon-size: 22px; }
-.nx-tile.tile-bubbles .tt { font-size: 0.86em; }
-.nx-tile.tile-bubbles.on .tile-sign { background-color: #ffffff; background-image: none; box-shadow: 0 2px 8px rgba(8, 20, 44, 0.14); }
 .cc-section, .raised, .section-card { background-color: var(--nx-fill); background-image: var(--nx-key-fill); box-shadow: var(--nx-raise); }
 
 /* the windows of the applications; their shadow counts for the shape of the glass, too */
@@ -102,32 +95,49 @@ window.csd.maximized, window.csd.tiled { box-shadow: none; }
 .menu-stream .menu-body { padding: 18px; }
 .menu-stream .hub-account { border-radius: 99px; background-color: var(--nx-fill); background-image: var(--nx-key-fill); box-shadow: var(--nx-key); }
 .menu-stream-side { padding: 6px; border-radius: 30px; background-color: var(--nx-fill); background-image: var(--nx-key-fill); box-shadow: var(--nx-raise); }
-.nx-tile.tile-pill { border-radius: 99px; padding: 8px 14px 8px 10px; min-height: 48px; background-color: var(--nx-fill); background-image: var(--nx-key-fill); box-shadow: var(--nx-key); }
-.tile-pill .tile-sign { min-width: 38px; min-height: 38px; background: none; box-shadow: none; }
-.tile-pill .tile-sign image { -gtk-icon-size: 22px; }
 
-/* What is on is solid white, the whole of it, and only its picture has a colour. */
-.nx-tile.tile-pill.on { background-color: #ffffff; background-image: none; box-shadow: 0 2px 8px rgba(8, 20, 44, 0.14); color: #0a1424; }
-.nx-tile.tile-pill.on .ts { color: #56606f; opacity: 1; }
 .nx-tile.on .tile-sign image { color: #0a7aff; }
 .nx-tile.on.of-dark-mode .tile-sign image, .nx-tile.on.of-focus .tile-sign image { color: #5e5ce6; }
 .nx-tile.on.of-night-light .tile-sign image { color: #e07a00; }
 .nx-tile.on.of-performance .tile-sign image { color: #1f9d49; }
 .nx-tile.on.of-record .tile-sign image { color: #ff3b30; }
-/* what is off is a shade darker than the pane, so that white means on in the day look too */
-.quick-drops .nx-tile.tile-pill:not(.on), .quick-drops .tile-bubbles:not(.on) .tile-sign, .quick-drops .upright scale { background-color: color-mix(in srgb, var(--nx-fg) 9%, transparent); background-image: none; }
-/* the columns: wide capsules that fill with white, with nothing on them but their sign */
-.quick-drops .cc-section { background: none; box-shadow: none; padding: 6px 0; }
-.quick-drops .upright scale { min-width: 74px; border-radius: 37px; background-color: var(--nx-fill); box-shadow: var(--nx-key); }
-.quick-drops .upright scale > trough { min-width: 74px; border-radius: 37px; background: none; box-shadow: none; }
-.quick-drops .upright scale > trough > highlight { min-width: 74px; border-radius: 0 0 37px 37px; background-color: #ffffff; background-image: none; }
-.quick-drops .upright scale > trough > slider, .quick-drops .upright scale > trough > slider:hover, .quick-drops .upright scale > trough > slider:active { min-width: 74px; min-height: 2px; margin: 0; background: none; box-shadow: none; }
-.quick-drops .upright label { opacity: 0; }
-.quick-drops .upright button { background: none; box-shadow: none; -gtk-icon-size: 24px; color: #0a84ff; margin-bottom: 14px; }
-.quick-drops .upright button.of-volume { color: #00a7d6; }
-.quick-drops .upright button.of-brightness { color: #f0a800; }
-.quick-drops .upright button.of-microphone { color: #ff5b4d; }
-.quick-drops .cc-size { padding: 8px 12px; border-radius: 99px; background-color: var(--nx-fill); box-shadow: var(--nx-key); }
+/* The Control Center has no pane: every key is a piece of glass that hangs over the picture by itself, and the compositor bends each at its own
+   edge. "afloat" is there only while the compositor supplies the glass; without it the same keys lie on a pane like that of the menu. */
+.pane.afloat { box-shadow: none; border-radius: 0; background: none; }
+.pane.afloat > .glass { background: none; box-shadow: none; }
+.quick-float .cc-main { padding: 10px; }
+.quick-float .nx-tile, .quick-float .cc-section, .quick-float .cc-playing, .quick-float .cc-head > button { background-image: none; background-color: var(--nx-fill); box-shadow: var(--nx-raise); color: var(--nx-fg); }
+.afloat .nx-tile, .afloat .cc-section, .afloat .cc-playing, .afloat .cc-head > button, .afloat .near, .afloat .nx-tile.on { background-color: var(--nx-glass); background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.02) 60%, rgba(255, 255, 255, 0.08));
+  box-shadow: inset 0 1px 0 0 var(--nx-edge), inset 0 -1px 0 0 var(--nx-edge-soft), inset 0 0 0 1px var(--nx-edge-soft), 0 3px 9px var(--nx-shadow); }
+.afloat .nx-tile:hover, .afloat .cc-head > button:hover { background-color: var(--nx-glass-strong); }
+.afloat .near { margin: 10px; border-radius: 34px; }
+.afloat .near .cc-section { background-color: var(--nx-fill); }
+.quick-float .nx-tile.tile-isle { border-radius: 99px; padding: 8px 12px 8px 8px; min-height: 42px; }
+.quick-float .nx-tile.tile-orb { border-radius: 99px; padding: 8px; min-height: 42px; }
+.quick-float .tile-isle .tile-sign { min-width: 40px; min-height: 40px; border-radius: 99px; background-color: color-mix(in srgb, var(--nx-fg) 11%, transparent); transition: background-color 160ms ease; }
+.quick-float .tile-sign image { color: var(--nx-fg); -gtk-icon-size: 20px; }
+/* what is on: a white well with a blue sign in it. A round key turns white as a whole. */
+.quick-float .nx-tile.on .ts { color: var(--nx-dim); opacity: 1; }
+.quick-float .tile-isle.on .tile-sign { background-color: #ffffff; box-shadow: 0 1px 5px rgba(8, 20, 44, 0.16); }
+.quick-float .nx-tile.tile-orb.on { background-color: #ffffff; background-image: none; }
+.quick-float .nx-tile.on .tile-sign image { color: #0a7aff; }
+.quick-float .nx-tile.on.of-dark-mode .tile-sign image, .quick-float .nx-tile.on.of-focus .tile-sign image { color: #5e5ce6; }
+.quick-float .nx-tile.on.of-night-light .tile-sign image { color: #e07a00; }
+.quick-float .nx-tile.on.of-performance .tile-sign image { color: #1f9d49; }
+.quick-float .nx-tile.on.of-record .tile-sign image { color: #ff3b30; }
+.cc-playing { border-radius: 30px; padding: 10px 14px 5px; }
+.cc-cover { min-width: 34px; min-height: 34px; border-radius: 10px; color: var(--nx-dim); background-color: color-mix(in srgb, var(--nx-fg) 9%, transparent); }
+.cc-playing .tt { font-weight: 600; }
+.cc-playing button.cc-play { min-width: 32px; min-height: 32px; padding: 0; border-radius: 99px; -gtk-icon-size: 18px; }
+.quick-float .cc-section { border-radius: 28px; padding: 8px 14px 10px; }
+.quick-float .cc-size { border-radius: 99px; padding: 6px 10px; }
+.quick-float .cc-section button.circular { border-radius: 99px; }
+.quick-float .slider-end { color: var(--nx-fg); margin: 0 8px; -gtk-icon-size: 20px; }
+.quick-float .cc-section > box > button.circular:first-child { -gtk-icon-size: 14px; }
+.quick-float scale > trough { min-height: 7px; border-radius: 99px; background-color: color-mix(in srgb, var(--nx-fg) 16%, transparent); }
+.quick-float scale > trough > highlight { min-height: 7px; border-radius: 99px; background-image: none; background-color: #ffffff; box-shadow: 0 0 0 1px color-mix(in srgb, var(--nx-fg) 13%, transparent); }
+.quick-float .cc-head > button { min-width: 52px; min-height: 52px; padding: 0; border-radius: 99px; }
+.quick-float .cc-head > button.hub-account { padding: 0 14px 0 9px; }
 .hub-over { margin: 14px; }
 .hub-over .hub-banner { border-radius: 28px; background-color: color-mix(in srgb, var(--nx-popover) 74%, transparent); background-image: var(--nx-key-fill); box-shadow: inset 0 1px 0 0 var(--nx-edge), inset 0 0 0 1px var(--nx-edge-soft); }
 .hub-poster { border-radius: 36px; }

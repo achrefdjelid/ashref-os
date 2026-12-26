@@ -1,7 +1,7 @@
-# Status of Ashref OS 4.7.6
+# Status of Ashref OS 4.7.7
 
-    ashref-os-4.7.6-amd64.iso    1395236864 bytes
-    SHA-256  967e2c30facf9ed9e87f6d36980f72214265df09821a7265cc4de6ed9afe2c74
+    ashref-os-4.7.7-amd64.iso    1395247104 bytes
+    SHA-256  5b7269f0fa18b2399e5d72b650a0d00db973d9b7ccf281e384c3a4c94166002d
 
 ## Tested
 

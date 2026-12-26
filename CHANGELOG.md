@@ -2,6 +2,19 @@
 
 The newest version comes first.
 
+## 4.7.7 (26 December 2026)
+
+Ashref OS fits more kinds of computers, and stays light all day.
+
+### New
+- Starts on computers and virtual machines without 3D graphics.
+- The desktop comes back by itself if it ever stops.
+- Uses much less memory when you change templates and wallpapers.
+- Changing templates is steadier.
+- The widgets on the desktop use less of the processor.
+- Better care for computers with an NVIDIA card, with a button that leads to its own driver.
+- Tested in all eleven templates, light and dark, with every application.
+
 ## 4.7.6 (26 December 2026)
 
 A better dock, a better Files, and a smoother desktop.

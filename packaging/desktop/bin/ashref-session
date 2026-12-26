@@ -14,15 +14,29 @@ n=0; while ! ls /dev/dri/card* >/dev/null 2>&1 && [ "$n" -lt 32 ]; do sleep 0.25
 ls /dev/dri/card* >/dev/null 2>&1 || exec /usr/lib/ashref/no-display
 # A user manager left over from an earlier login may have closed its bus socket; make sure it listens again.
 systemctl --user start dbus.socket 2>/dev/null
-# Writes ~/.config/ashref/wayfire.ini and prints extra variables for machines without 3D acceleration.
-eval "$(PYTHONPATH=/usr/lib/ashref python3 -m ashref.session.prepare)"
-up="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/ashref-desktop-up"; rm -f "$up"    # written by ashref-session-start
-# ASHREF_COMPOSITOR_ENV is empty on accelerated graphics; ashref/session/prepare.py explains the software case.
-# shellcheck disable=SC2086
-systemd-cat -t wayfire env $ASHREF_COMPOSITOR_ENV wayfire -c "$HOME/.config/ashref/wayfire.ini"
-status=$?
-systemctl --user stop 'app-ashref-*.scope' ashref-session.target 2>/dev/null
-systemctl --user unset-environment XDG_DATA_DIRS WAYLAND_DISPLAY DISPLAY WAYFIRE_SOCKET GSK_RENDERER LIBGL_ALWAYS_SOFTWARE ASHREF_SAFE_GRAPHICS
+run="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"; up="$run/ashref-desktop-up"    # written by ashref-session-start
+state="${XDG_STATE_HOME:-$HOME/.local/state}/ashref"; back=0
+while :; do
+  # Writes ~/.config/ashref/wayfire.ini and prints extra variables for machines without 3D acceleration.
+  eval "$(PYTHONPATH=/usr/lib/ashref python3 -m ashref.session.prepare)"
+  rm -f "$up"; began=$(date +%s)
+  # ASHREF_COMPOSITOR_ENV is empty on accelerated graphics; ashref/session/prepare.py explains the software case.
+  # shellcheck disable=SC2086
+  systemd-cat -t wayfire env $ASHREF_COMPOSITOR_ENV wayfire -c "$HOME/.config/ashref/wayfire.ini"
+  status=$?
+  systemctl --user stop 'app-ashref-*.scope' ashref-session.target 2>/dev/null
+  systemctl --user unset-environment XDG_DATA_DIRS WAYLAND_DISPLAY DISPLAY WAYFIRE_SOCKET GSK_RENDERER LIBGL_ALWAYS_SOFTWARE ASHREF_SAFE_GRAPHICS
+  # A compositor that crashed (255) after the desktop was there comes back by itself, up to three times in a row. Not while the
+  # screen was locked: then only the login screen may let somebody in.
+  [ "$status" -eq 255 ] && [ -e "$up" ] && [ ! -e "$run/ashref-locked" ] || break
+  now=$(date +%s); [ $((now - began)) -gt 600 ] && back=0
+  back=$((back + 1)); [ "$back" -le 3 ] || break
+  mkdir -p "$state"
+  # The open NVIDIA driver gave up: ashref/session/prepare.py asks less of the card from now on, and the desktop says so.
+  if journalctl -q -t wayfire --since "@$((now - 20))" -o cat 2>/dev/null | grep -aq "^nouveau: kernel rejected pushbuf"; then : > "$state/card-failed"; fi
+  : > "$run/ashref-came-back"
+  unset GSK_RENDERER ASHREF_SAFE_GRAPHICS ASHREF_COMPOSITOR_ENV
+done
 # A compositor that failed before it showed anything would leave a black screen, and the login screen after it would
 # most likely fail the same way. Explain on a text console instead.
 if [ "$status" -ne 0 ] && [ ! -e "$up" ]; then exec /usr/lib/ashref/no-display crashed; fi

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import secrets
 import sqlite3
 import sys
@@ -29,7 +30,7 @@ gi.require_version("WebKit", "6.0")
 from gi.repository import WebKit  # noqa: E402
 
 from ..core import account, fileops, fonts, forms, liquid, spaces, startpage, theme, wfconfig  # noqa: E402
-from ..core import paths  # noqa: E402
+from ..core import glprobe, paths  # noqa: E402
 from ..core.ui import Adw, Gdk, Gio, GLib, Gtk, AshrefApp, Pango, box, button, fit, label  # noqa: E402
 
 HOME_PAGE = startpage.START
@@ -995,6 +996,8 @@ class Browser(AshrefApp):
 
 
 def main() -> int:
+    if "nouveau" in glprobe.drivers():           # pages drawn by several threads at once make this driver, and with it the page, fail
+        os.environ.setdefault("WEBKIT_SKIA_ENABLE_CPU_RENDERING", "1")
     return Browser().run(sys.argv)
 
 

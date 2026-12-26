@@ -721,7 +721,7 @@ class Session(Temp):
         self.assertEqual(exports(False, "Mesa Intel(R) UHD Graphics 620 (KBL GT2)"), [])
         # A 3D driver is present, but safe graphics was asked for: apps draw with the processor, the compositor is left alone.
         self.assertEqual(exports(True, "Mesa Intel(R) UHD Graphics 620 (KBL GT2)"), ["export GSK_RENDERER=cairo", "export ASHREF_SAFE_GRAPHICS=1"])
-        self.assertEqual(exports(False, "llvmpipe (LLVM 19.1.7, 256 bits)"), ["export GSK_RENDERER=cairo", "export ASHREF_COMPOSITOR_ENV=LP_NUM_THREADS=0"])
+        self.assertEqual(exports(False, "llvmpipe (LLVM 19.1.7, 256 bits)"), ["export GSK_RENDERER=cairo", "export ASHREF_COMPOSITOR_ENV='LP_NUM_THREADS=0'"])
         # Nothing here may reach the compositor as a Mesa or wlroots switch that forces software drawing: those crash it.
         for line in exports(True, "llvmpipe (LLVM 19.1.7, 256 bits)") + exports(True, "virgl"):
             self.assertNotRegex(line, "LIBGL_ALWAYS_SOFTWARE|MESA_LOADER_DRIVER_OVERRIDE")

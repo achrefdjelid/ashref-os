@@ -561,5 +561,11 @@ class Desktop(Gtk.Window):
         return glass.Tilt(pane, angle=0, radius=looks.of(self.shell.settings.get("appearance.template")).corners["bar"])
 
     def every(self, seconds: int, fn):
+        """Each widget at a moment of its own. Two that change in the same picture have everything between them drawn again as well, which
+        on a slow computer holds up the whole desktop for a moment."""
         fn()
-        self.timers.append(GLib.timeout_add_seconds(seconds, lambda: fn() or True))
+
+        def first(i):
+            self.timers[i] = GLib.timeout_add(seconds * 1000, lambda: fn() or True)
+            return False
+        self.timers.append(GLib.timeout_add(1 + len(self.timers) * 130 % 1000, first, len(self.timers)))

@@ -47,6 +47,19 @@ def maker_driver(sys_dir: str = "/sys") -> bool:
     return any(p.resolve().name == "nvidia" for p in Path(sys_dir).glob("class/drm/card[0-9]/device/driver"))
 
 
+def drivers(sys_dir: str = "/sys") -> set[str]:
+    """The kernel's display drivers at work here: {"i915"}, {"amdgpu", "nouveau"}..."""
+    from pathlib import Path
+    return {p.resolve().name for p in Path(sys_dir).glob("class/drm/card[0-9]/device/driver")}
+
+
+def hollow(sys_dir: str = "/sys") -> bool:
+    """Asked when Mesa draws on the processor: whether a driver offers a 3D device all the same. Mesa then asks that device for memory
+    it may not give, and the compositor needs src/soft. (The driver of QEMU's screen gives it.)"""
+    from pathlib import Path
+    return any((p / "device/driver").resolve().name != "virtio_gpu" for p in Path(sys_dir).glob("class/drm/renderD*"))
+
+
 def is_software(name: str) -> bool:
     return not name or any(s in name.lower() for s in SOFTWARE)
 

@@ -9,6 +9,8 @@ from pathlib import Path
 from ..core import glprobe, oldname, paths, sizes, wfconfig
 from ..core.config import Settings
 
+SOFT = Path("/usr/lib/ashref/ashref-soft.so")      # src/soft: the desktop on a computer whose 3D device cannot draw
+
 
 def system_keyboard() -> tuple[str, str]:
     """The layout chosen during installation, used as the default for new users."""
@@ -28,6 +30,18 @@ def safe_graphics() -> bool:
         return "ashref.safe" in Path("/proc/cmdline").read_text().split()
     except OSError:
         return False
+
+
+def spare_card() -> bool:
+    """Whether the open NVIDIA driver has already brought the desktop down on this computer (ashref-session leaves the mark). It does so
+    now and then with some cards, so as little as possible is asked of it, as in "safe graphics", until another driver is at work."""
+    mark = paths.STATE / "card-failed"
+    if not mark.exists():
+        return False
+    if "nouveau" in glprobe.drivers():
+        return True
+    mark.unlink(missing_ok=True)
+    return False
 
 
 def web_defaults() -> None:
@@ -66,7 +80,7 @@ def keep_model(s: Settings) -> None:
 
 
 def main() -> int:
-    safe = safe_graphics()
+    safe = safe_graphics() or spare_card()
     software = glprobe.is_software(glprobe.renderer())
     if software or safe:
         # GTK's OpenGL renderer on a software driver is slower than its CPU renderer.
@@ -76,7 +90,8 @@ def main() -> int:
         # drivers that copy the frame when it is shown (virtio-gpu, and the firmware framebuffer drivers) then
         # show half-drawn frames: windows keep stale areas for seconds. Without worker threads the compositor's
         # frame is complete before it is shown. Only the compositor gets this; apps keep their threads.
-        print("export ASHREF_COMPOSITOR_ENV=LP_NUM_THREADS=0")
+        extra = f" LD_PRELOAD={SOFT} MESA_LOADER_DRIVER_OVERRIDE=kms_swrast" if SOFT.is_file() and glprobe.hollow() else ""
+        print(f"export ASHREF_COMPOSITOR_ENV='LP_NUM_THREADS=0{extra}'")
     if safe:
         # "Safe graphics" keeps as much as possible away from the graphics card's 3D driver: applications draw with
         # the processor (ashref-session-start and ashref-app set LIBGL_ALWAYS_SOFTWARE for them) and the compositor

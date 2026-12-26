@@ -2,9 +2,10 @@
 the phone link, points out NVIDIA's driver once, and saves power when a battery runs low."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
-from ..core import ollama, sets
+from ..core import ollama, paths, sets
 from ..core.ui import Gio, GLib, run_async
 
 LOW, EMPTY = 10, 5                      # percent at which the battery is mentioned
@@ -33,6 +34,7 @@ class Extras:
             self.watches.append(watch)
         shell.status.connect("changed", lambda *_: self.power())
         self.phone()
+        GLib.timeout_add_seconds(3, self.came_back)
         GLib.timeout_add_seconds(6, self.offer_driver)
 
     # -- installed or fetched while nobody looked
@@ -73,6 +75,23 @@ class Extras:
         self.shell.unit("start" if there and self.shell.settings.get("phone.on") else "stop", "ashref-phone.service")
 
     # -- the driver
+    def came_back(self) -> bool:
+        """After a crash of the compositor (ashref-session): say what happened, and what helps."""
+        mark = Path(os.environ.get("XDG_RUNTIME_DIR", "/nonexistent")) / "ashref-came-back"
+        if not mark.exists():
+            return False
+        mark.unlink(missing_ok=True)
+
+        def tell(card):
+            post = self.shell.notifications.post
+            if card and card["driver"] == "nouveau" and (paths.STATE / "card-failed").exists():
+                more = " NVIDIA's own driver prevents it." if card["fits"] else ""
+                return post("The desktop started again", "The free driver of your NVIDIA card stopped. Effects are off now, which spares the card." + more, "ashref-chip-symbolic", 2,
+                            actions=(("Show the driver", lambda: self.shell.settings_page("driver")),) if card["fits"] else ())
+            post("The desktop started again", "It had stopped unexpectedly. Your files are safe; programs that were open have to be opened again.", "dialog-information-symbolic")
+        run_async(sets.nvidia_card, tell)
+        return False
+
     def offer_driver(self) -> bool:
         s = self.shell.settings
         if s.get("session.driver_offered") or Path("/run/live/medium").exists():

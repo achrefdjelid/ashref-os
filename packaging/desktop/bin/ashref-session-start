@@ -1,4 +1,5 @@
 #!/bin/sh
+unset LD_PRELOAD MESA_LOADER_DRIVER_OVERRIDE LP_NUM_THREADS     # meant for the compositor alone
 # Runs inside the compositor: hands the session environment to systemd and D-Bus, then starts the desktop services.
 [ -n "$ASHREF_SAFE_GRAPHICS" ] && export LIBGL_ALWAYS_SOFTWARE=1    # "safe graphics": see ashref/session/prepare.py
 : > "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/ashref-desktop-up"       # tells ashref-session the compositor got this far

@@ -48,7 +48,7 @@ install -Dm644 "$P/misc/ashref-languages.xml" "$D/usr/share/mime/packages/ashref
 [ -x "$WORK/llama/llama-server" ] || "$ROOT/build/engine.sh"
 cp -a "$WORK/llama" "$D/usr/lib/ashref/"        # the engine of the built-in assistant
 "$ROOT/build/steady.sh"; mkdir -p "$D/usr/lib/x86_64-linux-gnu/wayfire" "$D/usr/share/wayfire/metadata"
-install -m644 "$WORK"/steady/libashref-*.so "$D/usr/lib/x86_64-linux-gnu/wayfire/"; install -m755 "$WORK/steady/ashref-night" "$D/usr/lib/ashref/"; install -m644 "$ROOT"/src/wayfire/*.xml "$D/usr/share/wayfire/metadata/"
+install -m644 "$WORK"/steady/libashref-*.so "$D/usr/lib/x86_64-linux-gnu/wayfire/"; install -m755 "$WORK/steady/ashref-night" "$D/usr/lib/ashref/"; install -m644 "$WORK/steady/ashref-soft.so" "$D/usr/lib/ashref/"; install -m644 "$ROOT"/src/wayfire/*.xml "$D/usr/share/wayfire/metadata/"
 cp -r "$ROOT"/data/{css,looks,wallpapers,plugins,brand,store,styles,brave-pdf,share} "$D/usr/share/ashref/"; cp -r "$ROOT"/data/icons/{hicolor,Ashref*} "$D/usr/share/icons/"
 I="$(mktemp -d)"; mv "$D"/usr/share/icons/* "$I/"      # in a short folder: the library that reads SVG does not take long paths
 python3 "$ROOT/tools/icon_sizes.py" "$I"; mv "$I"/* "$D/usr/share/icons/"; rmdir "$I"

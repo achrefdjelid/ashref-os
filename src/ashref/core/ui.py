@@ -175,6 +175,20 @@ def box(*children, vertical=False, spacing=0, css: tuple = (), **props) -> Gtk.B
 _tidy = 0
 
 
+def thrifty() -> None:
+    """Pictures go straight back to the system when they are let go. Without this the C library keeps a store of its own for every
+    thread that ever read one: the shell held 30 MB more after each of the first eight wallpapers it had shown."""
+    try:
+        libc = ctypes.CDLL(None)
+        libc.mallopt(-3, 256 * 1024)                     # M_MMAP_THRESHOLD: fixed, it grows to 32 MB by itself otherwise
+        libc.mallopt(-8, 2)                              # M_ARENA_MAX
+    except AttributeError:
+        pass                                             # another C library than Debian's
+
+
+thrifty()
+
+
 def tidy() -> bool:
     """Give the memory of what was thrown away back to the system; the C library keeps it otherwise."""
     global _tidy
@@ -187,6 +201,10 @@ def tidy() -> bool:
     return False
 
 
+# Widgets whose children are GTK's own business. They let go of those themselves when they are freed; taken apart before, the children stay.
+WHOLE = (Gtk.Range, Gtk.Scrollbar, Gtk.Switch, Gtk.Entry, Gtk.SearchEntry, Gtk.PasswordEntry, Gtk.SpinButton, Gtk.Text, Gtk.ProgressBar, Gtk.LevelBar, Gtk.Spinner)
+
+
 def scrap(widget: Gtk.Widget) -> None:
     """Call this right before a window is destroyed, or a part taken out of one, that is never shown again.
 
@@ -196,7 +214,10 @@ def scrap(widget: Gtk.Widget) -> None:
     parts, todo = [], [widget]
     while todo:
         w = todo.pop()
-        parts.append(w)
+        if w.__gtype__.name not in ("GtkPopoverContent", "GtkScrollbar"):      # GTK's own, like the insides of a switch: only it can take them apart
+            parts.append(w)
+        if isinstance(w, WHOLE):
+            continue
         child = w.get_first_child()
         while child is not None:
             todo.append(child)

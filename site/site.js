@@ -61,6 +61,7 @@ function face() {
   root.style.setProperty('--wall', here(`site/walls/${look}-${scheme}.webp`));
   if ($('#shot').getAttribute('src') !== src) $('#shot').src = src;
   $('#askshot').src = `site/shots/ask-${scheme}.webp`;
+  $('#centershot').src = `site/shots/center-${scheme}.webp`;
   $('#facename').textContent = l[0]; $('#about').textContent = ar() ? l[2] : l[1];
   $$('#faces button,#ring button').forEach(b => b.setAttribute('aria-pressed', b.dataset.look === look));
 }

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Starts a sandbox whose program may show windows but not see the screen or type: ashref-fence NAME bwrap OPTIONS -- PROGRAM (ashref.core.fence).
+PYTHONPATH="/usr/lib/ashref${PYTHONPATH:+:$PYTHONPATH}" PYTHONDONTWRITEBYTECODE=1 exec python3 -m ashref.core.fence "$@"

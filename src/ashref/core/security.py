@@ -29,6 +29,10 @@ HARDENING = {
     "vm.unprivileged_userfaultfd": "0",
     "kernel.core_pattern": "|/bin/false",           # crashed programs leave no memory dump (it can hold passwords)
     "dev.tty.ldisc_autoload": "0",
+    "dev.tty.legacy_tiocsti": "0",                  # no program types into the terminal it was started from
+    "kernel.io_uring_disabled": "1",                # a way into the kernel with a long list of holes; programs do without it
+    "vm.mmap_rnd_bits": "32",                       # as many places in memory as the processor can choose from
+    "vm.mmap_rnd_compat_bits": "16",
     "fs.suid_dumpable": "0",
     "fs.protected_symlinks": "1",
     "fs.protected_hardlinks": "1",
@@ -54,7 +58,7 @@ HARDENING = {
     "net.ipv6.conf.default.accept_source_route": "0",
     "net.ipv6.conf.default.use_tempaddr": "2",      # changing IPv6 addresses, so a device is harder to follow
 }
-AT_LEAST = {"kernel.kptr_restrict", "kernel.unprivileged_bpf_disabled", "kernel.perf_event_paranoid", "kernel.yama.ptrace_scope"}
+AT_LEAST = {"kernel.io_uring_disabled", "kernel.kptr_restrict", "kernel.unprivileged_bpf_disabled", "kernel.perf_event_paranoid", "kernel.yama.ptrace_scope"}
 
 
 @dataclass(frozen=True)

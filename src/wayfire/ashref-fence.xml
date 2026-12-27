@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<wayfire>
+    <plugin name="ashref-fence">
+        <_short>Fence for sandboxed programs</_short>
+        <_long>Keeps pictures of the screen, the clipboard in the background and typing from programs in a sandbox</_long>
+        <category>Desktop</category>
+    </plugin>
+</wayfire>

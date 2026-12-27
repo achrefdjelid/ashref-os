@@ -82,7 +82,7 @@ class Floor(unittest.TestCase):
     def test_it_is_part_of_the_package(self):
         rules, build = (ROOT / "packaging/desktop/misc/60-ashref-power.rules").read_text(), (ROOT / "build/02-packages.sh").read_text()
         self.assertEqual(rules.count("/usr/lib/ashref/graphics-floor"), 2)
-        self.assertEqual(build.count("ashref-guard,graphics-floor,speakers,mend-formats"), 2)       # copied, and made a program
+        self.assertEqual(build.count("ashref-guard,ashref-fence,graphics-floor,speakers,mend-formats"), 2)       # copied, and made a program
 
 
 class Machine(unittest.TestCase):

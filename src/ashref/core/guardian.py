@@ -86,6 +86,10 @@ def parse_verify(text: str) -> list[dict]:
 WANTED = r"authentication failure|Consecutive login failures|COMMAND=|Executing command|apparmor=.DENIED|\[UFW BLOCK\]|New USB device found|new user: name|password changed for|not signed|BAD signature|NO_PUBKEY"
 
 
+# Programs that ask for a password with the rights of the person who sits there, so that their words don't come from root.
+ASKS = ("/usr/bin/gtklock", "/usr/lib/polkit-1/polkit-agent-helper-1")
+
+
 def event(entry: dict) -> dict | None:
     """One line of the journal as an event: {"time", "kind", "severity", "text", "count"}, or None when it is none."""
     text, ident = entry.get("MESSAGE"), entry.get("SYSLOG_IDENTIFIER") or entry.get("_COMM") or ""
@@ -96,7 +100,7 @@ def event(entry: dict) -> dict | None:
     except ValueError:
         when = 0
     kernel = entry.get("_TRANSPORT") in ("kernel", "audit")          # only the kernel can say what the kernel says
-    trusted = kernel or entry.get("_UID") == "0" or ident in ("sudo", "su", "unix_chkpwd")
+    trusted = kernel or entry.get("_UID") == "0" or ident in ("sudo", "su", "unix_chkpwd") or entry.get("_EXE") in ASKS and "pam_unix(" in text
 
     def made(kind, severity, words):
         return {"time": when, "kind": kind, "severity": severity, "text": words[:300], "count": 1}
@@ -115,7 +119,8 @@ def event(entry: dict) -> dict | None:
         return made("sign-in", "MEDIUM", "An account was paused after too many wrong passwords")
     if "authentication failure" in text:
         user = re.search(r"\buser=(\S+)", text)
-        return made("sign-in", "LOW", f"Wrong password{' for ' + user[1] if user else ''} ({ident or 'sign-in'})")
+        place = re.search(r"pam_unix\(([\w-]+):", text)
+        return made("sign-in", "LOW", f"Wrong password{' for ' + user[1] if user else ''} ({PLACES.get(place[1], place[1]) if place else ident or 'sign-in'})")
     if ident == "sudo" and "COMMAND=" in text:
         who, target = text.split(" : ")[0].strip(), (re.search(r"\bUSER=(\S+)", text) or [0, "root"])[1]
         if who == "root":                               # root that gives up its rights is nothing to tell
@@ -156,8 +161,45 @@ def gather(lines, most: int = 200) -> list[dict]:
 
 def events(days: int = 7) -> list[dict]:
     text = run(["journalctl", "--no-pager", "-q", "-o", "json", f"--since=-{days}d", "-n", "6000", "-g", WANTED,
-                "--output-fields=MESSAGE,SYSLOG_IDENTIFIER,_COMM,_TRANSPORT,_UID"], 90)
+                "--output-fields=MESSAGE,SYSLOG_IDENTIFIER,_COMM,_TRANSPORT,_UID,_EXE"], 90)
     return gather(text.splitlines())
+
+
+# -- somebody tries passwords ------------------------------------------------------------------------------------
+PLACES = {"gtklock": "lock screen", "greetd": "sign-in screen", "login": "text console", "polkit-1": "password window"}
+DOORS = ("gtklock", "greetd", "login")                  # where a stranger would stand; sudo and the password window are inside
+
+
+def parse_tries(lines, user: str) -> list[dict]:
+    """The wrong passwords for this account at the doors, from the journal: {"time", "place", "count"}, the oldest first."""
+    out = []
+    for line in lines:
+        try:
+            entry = json.loads(line)
+            text, when = entry["MESSAGE"], int(entry["__REALTIME_TIMESTAMP"]) // 1_000_000
+        except (ValueError, KeyError, TypeError):
+            continue
+        m = re.match(r"pam_unix\(([\w-]+):auth\): (?:(\d+) more )?authentication failures?;.*\buser=(\S+)\s*$", text) if isinstance(text, str) else None
+        if m and m[1] in DOORS and m[3] == user and (entry.get("_UID") == "0" or entry.get("_EXE") in ASKS):
+            out.append({"time": when, "place": m[1], "count": int(m[2] or 1)})
+    return sorted(out, key=lambda t: t["time"])
+
+
+def tries(user: str, since: int) -> list[dict]:
+    since = max(int(since), int(time.time()) - 30 * 86400)
+    return parse_tries(run(["journalctl", "--no-pager", "-q", "-o", "json", f"--since=@{since}", "-n", "2000", "-g", "authentication failure",
+                            "--output-fields=MESSAGE,_UID,_EXE"], 60).splitlines(), user)
+
+
+def strangers(found: list[dict], now: int, own: int = 120) -> tuple[str, str] | None:
+    """What to say about them, as (title, text). One or two just before the right password are the person's own slips: None."""
+    n = sum(t["count"] for t in found)
+    if not n or n < 3 and all(now - t["time"] <= own for t in found):
+        return None
+    last = found[-1]
+    when = time.strftime("%H:%M" if time.strftime("%F", time.localtime(now)) == time.strftime("%F", time.localtime(last["time"])) else "%-d %B, %H:%M", time.localtime(last["time"]))
+    return ("A wrong password was typed" if n == 1 else f"{n} wrong passwords were typed",
+            f"At the {PLACES[last['place']]}, {'' if n == 1 else 'the last one '}at {when}. If that wasn't you, somebody has tried to get in.")
 
 
 # -- the start of the computer -----------------------------------------------------------------------------------

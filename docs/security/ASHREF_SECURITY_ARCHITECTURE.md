@@ -7,10 +7,10 @@ How the parts that protect Ashref OS fit together.
 | Layer | What does the work | What Ashref OS adds |
 |---|---|---|
 | Firmware and start | Debian's signed shim, GRUB and kernel, when Secure Boot is on | Reads and shows the state. Never changes keys, firmware or loader by itself |
-| Kernel | Debian's kernel, its signed modules, lockdown together with Secure Boot | 35 settings from one table (`ashref.core.security.HARDENING`), compared with what is in force; rare protocols can't be loaded |
-| Accounts | PAM, sudo, polkit; root is locked | A pause after wrong passwords; a prompt of its own for administrator rights |
+| Kernel | Debian's kernel, its signed modules, lockdown together with Secure Boot | 39 settings from one table (`ashref.core.security.HARDENING`), compared with what is in force; rare protocols can't be loaded |
+| Accounts | PAM, sudo, polkit; root is locked | A pause after wrong passwords, and word of them to the person; well-known passwords are refused; a prompt of its own for administrator rights |
 | Privileged work | `ashrefd`, a small service on the system bus | The only part of the desktop that runs as root |
-| Applications | AppArmor (Debian's profiles), Flatpak's sandbox, WebKit's and Brave's sandboxes | `ashref-sandbox`, switches for camera, microphone and location |
+| Applications | AppArmor (Debian's profiles), Flatpak's sandbox, WebKit's and Brave's sandboxes | `ashref-fence` in the compositor: programs from a sandbox get windows and nothing else of the desktop; `ashref-sandbox`; switches for camera, microphone and location |
 | Network | ufw on nftables, incoming refused | Rules in Settings and the Security Center |
 | Software | apt with signatures, automatic security updates | A signed channel that can only bring packages named `ashref-*` |
 | Data | LUKS2, chosen in the installer; swap only in compressed memory | Vault (AES-256-GCM, scrypt), backups, snapshots before updates |
@@ -19,7 +19,7 @@ How the parts that protect Ashref OS fit together.
 
 Windows never run as root. They send a request to `ashrefd` (`org.ashrefos.System1`). For every method the service
 
-1. looks up the polkit action of the method; three harmless questions need none, an unknown method is refused,
+1. looks up the polkit action of the method; four harmless questions need none, an unknown method is refused,
 2. asks polkit about the *sender*, which answers for a person at the computer and refuses others,
 3. checks every value again, whatever the window checked,
 4. starts tools with a list of arguments, never through a shell,
@@ -41,7 +41,7 @@ Windows never run as root. They send a request to `ashrefd` (`org.ashrefos.Syste
 | Security updates | the updates page of Settings |
 | Vulnerabilities | a simulated `apt-get` run, and the age of apt's lists |
 | Privacy | the privacy page of Settings |
-| Events | the system's journal, only entries whose sender the journal itself vouches for |
+| Events | the system's journal, only entries whose sender the journal itself vouches for. Wrong passwords at the lock and sign-in screens are told to their owner by the desktop (`shell/tries.py`) |
 | System files | `dpkg --verify` |
 | Backup and recovery | snapshots kept by `ashrefd` |
 | Audit | all of the above and `InspectSystem` |

@@ -40,6 +40,7 @@ from .layer import Strut, afresh
 from .taskbar import GAP, Taskbar, dock_edge, thick
 from .tray import Tray
 from .recorder import Recorder
+from .tries import Tries
 from .updates import Updates
 from .weather import Weather
 from .windows import Windows
@@ -121,6 +122,7 @@ class Shell(Adw.Application):
         self.privacy = Privacy(self)
         self.extras = Extras(self)
         self.drives = Drives(self)
+        self.tries = Tries(self)
         self.panel("clipboard")
         self.reminders, self.reminder_timer = Reminders(), 0
         self.arm_reminders()

@@ -219,7 +219,8 @@ class Kernel(Section):
     WORDS = {"kernel.dmesg_restrict": "The kernel's log is for administrators", "kernel.kptr_restrict": "Kernel addresses are hidden", "kernel.yama.ptrace_scope": "A program can look only into programs it started",
              "kernel.kexec_load_disabled": "The running kernel can't be swapped", "kernel.unprivileged_bpf_disabled": "Only administrators load kernel filters", "kernel.perf_event_paranoid": "Measuring the kernel needs an administrator",
              "kernel.randomize_va_space": "Programs lie at another place in memory each time", "kernel.sysrq": "The emergency keys only save, unmount and restart", "vm.unprivileged_userfaultfd": "Page faults are not handed to programs",
-             "kernel.core_pattern": "Crashed programs leave no memory dump", "fs.suid_dumpable": "Nor do programs with special rights", "dev.tty.ldisc_autoload": "Old line drivers aren't loaded for anybody",
+             "kernel.core_pattern": "Crashed programs leave no memory dump", "fs.suid_dumpable": "Nor do programs with special rights", "dev.tty.legacy_tiocsti": "No program types into the terminal it was started from", "kernel.io_uring_disabled": "A way into the kernel that programs do without is closed",
+             "vm.mmap_rnd_bits": "Programs have as many places in memory as the processor allows", "vm.mmap_rnd_compat_bits": "So have programs of the old kind", "dev.tty.ldisc_autoload": "Old line drivers aren't loaded for anybody",
              "net.core.bpf_jit_harden": "Compiled kernel filters are hardened", "net.ipv4.tcp_syncookies": "Floods of connections are survived"}
 
     def build(self):

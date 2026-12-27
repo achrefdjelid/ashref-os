@@ -70,7 +70,7 @@ def render(settings, software: bool = False, extra: str = "", testing: bool = Fa
     bent = fx == "full" and bends()
     elastic = fx == "full" and g("motion.on") and g("appearance.elastic")
     cube = fx == "full" and motion.on(settings, "workspaces") and g("appearance.cube") and g("workspaces.count") >= 3  # a cube needs at least three faces
-    plugins = ("ashref-steady ashref-sharp autostart command decoration expo foreign-toplevel grid gtk-shell idle input-method-v1 ipc ipc-rules move place resize scale "
+    plugins = ("ashref-fence ashref-steady ashref-sharp autostart command decoration expo foreign-toplevel grid gtk-shell idle input-method-v1 ipc ipc-rules move place resize scale "
                "oswitch ashref-overview session-lock shortcuts-inhibit switcher vswitch wayfire-shell window-rules wm-actions xdg-activation zoom").split()
     plugins += (["animate"] if g("motion.on") else []) + (["ashref-glass"] if bent else ["blur"] if fx == "full" else []) + (["wobbly"] if elastic else [])
     plugins += (["cube"] if cube else []) + (["stipc"] if testing else [])

@@ -79,6 +79,7 @@ XML = f"""<node><interface name="{IFACE}">
   <method name="SetSensor"><arg type="s" direction="in"/><arg type="b" direction="in"/></method>
   <method name="InspectSystem"><arg type="s" direction="out"/></method>
   <method name="GetSecurityEvents"><arg type="i" direction="in"/><arg type="s" direction="out"/></method>
+  <method name="WrongPasswords"><arg type="x" direction="in"/><arg type="s" direction="out"/></method>
   <method name="CheckIntegrity"><arg type="s" direction="out"/></method>
   <method name="GetAuditLog"><arg type="i" direction="in"/><arg type="s" direction="out"/></method>
 </interface></node>"""
@@ -386,6 +387,10 @@ class Service:
     def GetSecurityEvents(self, uid, days):
         return json.dumps(guardian.events(max(1, min(days, 90))))
 
+    def WrongPasswords(self, uid, since):
+        """When wrong passwords were typed for the caller's own account at the lock and sign-in screens; nothing about anybody else's."""
+        return json.dumps(guardian.tries(pwd.getpwuid(uid).pw_name, since))
+
     def CheckIntegrity(self, uid):
         """Every file that came with a package, against the sums the package brought. Reads the whole system: takes a minute or more."""
         p = subprocess.run(["dpkg", "--verify"], capture_output=True, text=True, errors="replace", timeout=1800, env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8"})
@@ -400,9 +405,9 @@ class Service:
         return "[" + ",".join(l for l in lines if l.startswith("{")) + "]"
 
 
-OPEN = {"GetFirewall", "GetAutomaticUpdates", "ListSnapshots"}  # read-only and free of personal data
-ALONGSIDE = {"InspectSystem", "GetSecurityEvents", "CheckIntegrity", "CheckForUpdates", "SnapshotSize", "SnapshotChanges"}                # waits for the network, so other calls do not wait for it
-ROUTINE = {"InspectSystem", "GetSecurityEvents", "CheckIntegrity", "GetAuditLog", "CheckForUpdates", "SetLoginLook", "SnapshotSize", "SnapshotChanges"}   # changes nothing worth a line in the audit log
+OPEN = {"GetFirewall", "GetAutomaticUpdates", "ListSnapshots", "WrongPasswords"}  # read-only and free of the personal data of others
+ALONGSIDE = {"InspectSystem", "GetSecurityEvents", "WrongPasswords", "CheckIntegrity", "CheckForUpdates", "SnapshotSize", "SnapshotChanges"}                # waits for the network, so other calls do not wait for it
+ROUTINE = {"InspectSystem", "GetSecurityEvents", "WrongPasswords", "CheckIntegrity", "GetAuditLog", "CheckForUpdates", "SetLoginLook", "SnapshotSize", "SnapshotChanges"}   # changes nothing worth a line in the audit log
 
 # Before these the system is put into a snapshot, at most one an hour.
 WEIGHTY = {"SetFirewallEnabled": "the firewall", "AddFirewallRule": "the firewall", "DeleteFirewallRule": "the firewall", "SetAutomaticLogin": "the automatic sign-in",

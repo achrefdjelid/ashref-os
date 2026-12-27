@@ -2,6 +2,18 @@
 
 The newest version comes first.
 
+## 4.8.0 (27 December 2026)
+
+Better protected, from the screen to the kernel.
+
+### New
+- Applications in a sandbox get their windows and nothing else: they can't take pictures of your screen, follow in the background what you copy, or type for you. This covers applications from Flathub, applications you have set limits for, and everything started with ashref-sandbox.
+- The desktop tells you when wrong passwords were typed at the lock screen or the sign-in screen while you were away.
+- The Security Center lists wrong passwords from the lock screen and from the password window.
+- Passwords that everybody tries first can't be chosen any more, in Settings and while installing.
+- More protections of the kernel are switched on.
+- An update is safely on the drive the moment it says it is done.
+
 ## 4.7.9 (26 December 2026)
 
 A new Control Center for Liquid Glass, and smoother movements on laptops.

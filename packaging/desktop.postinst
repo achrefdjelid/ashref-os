@@ -15,7 +15,10 @@ mkdir -p /var/lib/ashref-greeter && chown _greetd:_greetd /var/lib/ashref-greete
 # The login manager's configuration. An update must not undo the choice of automatic login that was made in the
 # installer or in Settings, so the account named there is read first and written back.
 who=$(PYTHONPATH=/usr/lib/ashref python3 -c 'from ashref.core import autologin; print(autologin.current())' 2>/dev/null || true)
-install -Dm644 /usr/share/ashref/greetd.toml /etc/greetd/config.toml
+# In one step and only once it is on the drive: with an empty file there, after a power cut, no login screen would come up.
+install -Dm644 /usr/share/ashref/greetd.toml /etc/greetd/config.toml.dpkg-new
+sync /etc/greetd/config.toml.dpkg-new
+mv -f /etc/greetd/config.toml.dpkg-new /etc/greetd/config.toml
 if [ -n "$who" ] && id "$who" >/dev/null 2>&1; then
   PYTHONPATH=/usr/lib/ashref python3 -c 'import sys; from ashref.core import autologin; autologin.set_user(sys.argv[1])' "$who" \
     || echo "ashref-desktop: automatic login for $who was not kept" >&2
@@ -58,3 +61,5 @@ if [ -d /run/systemd/system ]; then
   systemctl try-restart ashrefd.service || true
   systemctl start --no-block ashref-extras.timer || true
 fi
+# What was written here is on the drive before the update counts as done: the battery may be empty a moment later.
+sync -f /etc || true

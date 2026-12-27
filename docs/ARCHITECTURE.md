@@ -244,7 +244,9 @@ What protects the system, and what does not:
 - **AppArmor** is enabled with Debian's profiles on an installed system; the live system loads none.
 - **Security Center** (`ashref.apps.security`, `ashref.core.guardian`) shows all of this, the events, and an audit. See [security](security/).
 - **Untrusted programs** can be started with `ashref-sandbox PROGRAM`: read-only system, a private home, no D-Bus,
-  no network unless asked for.
+  no network unless asked for. The compositor plugin `ashref-fence` hides the powerful Wayland protocols (pictures of the screen, clipboard
+  managers, virtual keyboards, layers, the screen lock) from every connection that comes from a sandbox; Flatpak marks its own,
+  `ashref-sandbox` and `ashref-guard` do it through `ashref.core.fence`.
 - **Secrets** (the assistant's API key) are stored in the login keyring through libsecret, not in settings files.
 - **Input validation**: user names, host names, ports and similar values are checked against strict patterns
   before they reach a tool, in the interface and again in the service; archives are extracted so that a hostile

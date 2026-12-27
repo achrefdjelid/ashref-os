@@ -113,6 +113,25 @@ out["dump_limit"] = subprocess.run(["sh", "-c", "ulimit -Hc"], capture_output=Tr
 print(json.dumps(out))
 '''
 
+# What the display offers to the program that asks. Runs inside a sandbox and outside.
+OFFERED = r'''#!/usr/bin/python3
+import os, socket, struct
+s = socket.socket(socket.AF_UNIX); s.settimeout(5)
+s.connect(os.environ["XDG_RUNTIME_DIR"] + "/" + os.environ["WAYLAND_DISPLAY"])
+s.sendall(struct.pack("=III", 1, 12 << 16 | 1, 2) + struct.pack("=III", 1, 12 << 16, 3))
+left, names, end = b"", [], False
+while not end:
+    left += s.recv(65536)
+    while len(left) >= 8:
+        who, word = struct.unpack("=II", left[:8])
+        if len(left) < word >> 16:
+            break
+        if who == 2:
+            names.append(left[16:16 + struct.unpack("=I", left[12:16])[0] - 1].decode())
+        end, left = end or who == 3, left[word >> 16:]
+print("OFFERED", *names)
+'''
+
 
 class Security:
     def __init__(self, vm: VM):
@@ -321,6 +340,44 @@ class Security:
         self.step("once released, the right password unlocks", self.vm.until, lambda: not locked(), 12, 0.4, "the lock screen to go")
         self.check("and unlocking clears the count", self.tally(USER) == 0, self.tally(USER))
 
+    def told(self) -> None:
+        """After the lock screen was tried seven times, the desktop says so."""
+        print("-- the person is told", flush=True)
+        seen = lambda: self.ush("journalctl --user -b -o cat | grep -c 'wrong passwords were typed'")  # noqa: E731
+        self.shot("told")
+        call = "from ashref.core import system\nprint(system.ashrefd('WrongPasswords', 'x', 1))"
+        mine = self.ush("PYTHONPATH=/usr/lib/ashref python3 - 2>&1 <<'PYEOF'\n" + call + "\nPYEOF")
+        try:
+            n = sum(t["count"] for t in json.loads(mine.splitlines()[-1]) if t["place"] == "gtklock")
+        except (ValueError, IndexError, KeyError):
+            n = mine[-300:]
+        self.check("the wrong passwords at the lock screen can be read by their owner", isinstance(n, int) and n >= 6, n)
+        other = self.vm.sh("runuser -u nobody -- env PYTHONPATH=/usr/lib/ashref python3 - 2>&1", stdin=call + "\n")[1].strip()
+        self.check("and by nobody else", other.splitlines()[-1:] == ["[]"], other[-300:])
+        self.step("and the desktop says it", self.vm.until, lambda: seen() not in ("", "0"), 15, 1, "the notification")
+
+    def inside(self) -> None:
+        """A program in a sandbox tries to look at the screen, read the clipboard and type."""
+        print("-- out of the sandbox", flush=True)
+        self.vm.sh("mkdir -p /usr/local/lib/probe; cat > /usr/local/lib/probe/offered; chmod 755 /usr/local/lib/probe/offered", stdin=OFFERED)
+        env = 'eval "$(systemctl --user show-environment | grep -E "^(WAYLAND_DISPLAY|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS)=" | sed "s/^/export /")"; cd; '
+        run = lambda c: self.ush(env + "timeout 20 " + c + " 2>&1; echo exit=$?")  # noqa: E731
+        powers = ("zwlr_screencopy_manager_v1", "zwlr_export_dmabuf_manager_v1", "zwp_virtual_keyboard_manager_v1", "zwlr_virtual_pointer_manager_v1", "zwlr_data_control_manager_v1", "zwlr_layer_shell_v1",
+                  "ext_session_lock_manager_v1", "zwlr_foreign_toplevel_manager_v1", "wp_security_context_manager_v1")
+        out, within = run("/usr/local/lib/probe/offered"), run("ashref-sandbox /usr/local/lib/probe/offered")
+        self.check("outside a sandbox the display offers everything (or this test proves nothing)", all(p in out for p in powers), out[-400:])
+        self.check("inside it offers windows", "OFFERED" in within and "xdg_wm_base" in within, within[-400:])
+        self.check("and none of the powers over the desktop", "OFFERED" in within and not [p for p in powers if p in within], within[-600:])
+        self.check("no picture of the screen from inside", "exit=0" not in run("ashref-sandbox grim /tmp/x.png") and "exit=0" in run("grim /tmp/outside.png"))
+        self.check("no typing from inside", "exit=0" not in run("ashref-sandbox wtype x"))
+        self.ush(env + "printf kept-secret | setsid wl-copy >/dev/null 2>&1; true")
+        # A window that is in use may paste, or nothing could be pasted into it; following the clipboard without one is what a spy would do.
+        got = run("timeout 3 ashref-sandbox wl-paste --watch cat")
+        self.check("no following of the clipboard from inside", "kept-secret" not in got and "kept-secret" in run("timeout 3 wl-paste --watch cat"), got[-200:])
+        self.check("the files of the person aren't there", "exit=0" not in run("ashref-sandbox cat .config/ashref/settings.json"))
+        self.check("nor the network", "exit=0" not in run("ashref-sandbox python3 -c 'import socket; socket.create_connection((\"10.0.2.2\", 1), 2)'"))
+        self.check("the desktop is still up", self.ush("systemctl --user is-active ashref-shell") == "active")
+
     def settings_page(self) -> None:
         print("-- Settings > Security", flush=True)
         self.ush("rm -f /tmp/app-settings.log")
@@ -375,6 +432,8 @@ class Security:
         self.vm.key("enter")
         self.step("once released, the right password starts the desktop", self.vm.until, lambda: self.ush("systemctl --user is-active ashref-shell") == "active", 40, 1, "the desktop")
         self.check("signing in clears the count", self.tally(USER) == 0, self.tally(USER))
+        self.step("the desktop tells of the tries at the login screen, too", self.vm.until,
+                  lambda: int(self.ush("journalctl --user -b -o cat | grep -c 'wrong passwords were typed'") or 0) >= 2, 20, 1, "the notification")
         failed = self.sh("systemctl --failed --no-legend")
         self.check("no failed services after all of this", failed == "", failed)
 
@@ -424,7 +483,7 @@ class Security:
         self.check("the protection stays when the Security Center is killed", "active" in self.sh("ufw status") and self.sh("sysctl -n kernel.yama.ptrace_scope") != "0")
 
     def run(self) -> int:
-        for section in (self.in_force, self.tried, self.guessing, self.lock_screen, self.settings_page, self.centre, self.login_screen):
+        for section in (self.in_force, self.tried, self.guessing, self.lock_screen, self.told, self.inside, self.settings_page, self.centre, self.login_screen):
             try:
                 section()
             except VMError as e:

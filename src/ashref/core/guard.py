@@ -15,7 +15,9 @@ The entry in the menu is replaced by a copy (in ~/.local/share/applications) tha
 hold wherever it is started from the desktop. A command typed in a terminal is not limited. Flatpak applications have a container
 already; for them its settings are changed instead.
 
-What this is not: a wall against software written to break out. An application can still see what others draw or copy.
+Its windows go through a door of their own (core/fence.py): it can't see the screen, follow the clipboard in the background or type in other windows,
+which would be a way around all four. What this is not: a wall against software written to break out. Old programs, those that use
+the X11 display, still see what other old programs draw and what is typed in them.
 """
 from __future__ import annotations
 
@@ -30,7 +32,7 @@ import time
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-from . import paths
+from . import fence, paths
 
 WHAT = ("camera", "microphone", "files", "internet")
 ALL = {"camera": True, "microphone": True, "files": "all", "internet": True}
@@ -238,9 +240,10 @@ def bus_rules(ident: str, rules: dict) -> list[str]:
     return out
 
 
-def container(ident: str, rules: dict, argv: list[str], env: dict, home: Path, run: Path, bus: Path, tmp: Path, root: Path = Path("/"), door: bool = True) -> list[str]:
+def container(ident: str, rules: dict, argv: list[str], env: dict, home: Path, run: Path, bus: Path, tmp: Path, root: Path = Path("/"), door: bool = True, screen: Path | None = None) -> list[str]:
     """The bwrap command. `bus`: the filtered message bus; `tmp`: the /tmp that all windows of this application share, because
-    programs find their running copy through a socket in there. `door`: whether the play-only door hides the microphones."""
+    programs find their running copy through a socket in there. `door`: whether the play-only door hides the microphones. `screen`: the
+    fenced socket of the display, see core/fence.py; without it the program gets the display as it is."""
     a = ["bwrap", "--ro-bind", "/", "/", "--proc", "/proc", "--unshare-pid", "--new-session", "--tmpfs", "/run", "--bind", str(tmp), "/tmp", "--tmpfs", "/var/tmp"]
     for p in ("/run/systemd/resolve", "/run/NetworkManager", "/run/udev", "/run/cups"):
         if (root / p[1:]).exists():
@@ -264,7 +267,7 @@ def container(ident: str, rules: dict, argv: list[str], env: dict, home: Path, r
     a += ["--perms", "0700", "--dir", str(run)]
     display = env.get("WAYLAND_DISPLAY", "")
     if display and (run / display).exists():
-        a += ["--ro-bind", str(run / display), str(run / display)]
+        a += ["--ro-bind", str(screen or run / display), str(run / display)]
     if rules["camera"] and rules["microphone"]:
         for s in ("pipewire-0", "pipewire-0-manager"):
             if (run / s).exists():
@@ -355,8 +358,15 @@ def main(argv: list[str]) -> int:
         if not Path("/proc", old.name[4:]).exists():
             old.unlink(missing_ok=True)
     bus = place / f"bus-{os.getpid()}"
+    fence.tidy(place)
     ready, theirs = os.pipe()
     subprocess.Popen(["xdg-dbus-proxy", f"--fd={theirs}", os.environ.get("DBUS_SESSION_BUS_ADDRESS") or f"unix:path={run}/bus", str(bus), *bus_rules(ident, rules)], pass_fds=(theirs,), start_new_session=True)
+    screen = place / f"wayland-{os.getpid()}"
+    try:                                              # the pipe tells the display, too, when all is over
+        fence.door(run / os.environ["WAYLAND_DISPLAY"], screen, ident, theirs)
+    except (KeyError, OSError) as e:                  # a desktop that was started before an update has no fence yet
+        print(f"ashref-guard: {ident} is not fenced off from the screen: {e}", file=sys.stderr)
+        screen = None
     os.close(theirs)
     if not os.read(ready, 1):                         # it writes a byte when it listens, and ends when we do
         print("ashref-guard: the message bus could not be filtered", file=sys.stderr)
@@ -366,7 +376,7 @@ def main(argv: list[str]) -> int:
     door = rules["microphone"] or door_is_shut(run)
     if not door:
         print(f"ashref-guard: the microphone can't be kept from {ident} otherwise, so it runs without sound", file=sys.stderr)
-    args = container(ident, rules, command, env, paths.HOME, run, bus, tmp, door=door)
+    args = container(ident, rules, command, env, paths.HOME, run, bus, tmp, door=door, screen=screen)
     args[1:1] = ["--sync-fd", str(ready)]
     os.execvp("bwrap", [*args, *command])
 

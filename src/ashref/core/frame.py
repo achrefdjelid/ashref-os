@@ -278,7 +278,7 @@ class Frame(Adw.Bin):
         side.add_top_bar(Adw.HeaderBar(title_widget=label(self.title, "heading", xalign=0.5)))
         view = Adw.ToolbarView(content=page)
         view.add_top_bar(header)
-        wide = self.wide + {"tray": 48, "bubbles": 30, "slabs": 34, "blocks": 40}.get(self.form, 0)      # large round signs and tabs that stick out leave less for the words
+        wide = self.wide + 12 + {"tray": 48, "bubbles": 30, "slabs": 34, "blocks": 40}.get(self.form, 0)      # large round signs and tabs that stick out leave less for the words
         self.split = Adw.NavigationSplitView(sidebar=Adw.NavigationPage(child=side, title=self.title), content=Adw.NavigationPage(child=view, title=self.title),
                                              min_sidebar_width=wide, max_sidebar_width=wide + 20, sidebar_width_fraction=0.2)
         self.split.set_show_content(True)

@@ -2,6 +2,21 @@
 
 The newest version comes first.
 
+## 4.9.0 (27 December 2026)
+
+Finer in every detail, in all templates and all applications.
+
+### New
+- Every text and every symbol of the desktop, Settings and all applications was measured in all eleven templates, by day and by night. Small explanations, words on coloured keys, marks and days of other months are now easy to read everywhere.
+- One way of moving for the whole system: menus, windows, keys and switches answer at once and come to rest softly.
+- One scale of sizes and weights for all texts, the same in every template.
+- Saved passwords can open without asking after a start: Settings, Power and lock, Password and lock. The grey window for the password then stays away.
+- The signs + − × ÷ = of the calculator are large and clear.
+- A window that is not in use keeps its title and keys readable.
+- A new symbol for fog, and symbols of the same size throughout.
+- The sidebar of Settings and the applications has a little more room for words.
+- The sign-in screen, the lock screen and the browser's first page follow the same rules.
+
 ## 4.8.0 (27 December 2026)
 
 Better protected, from the screen to the kernel.

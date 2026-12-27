@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import time
 
+EASE_OUT = "(0.23, 1, 0.32, 1)"          # answers at once and comes to rest gently: whatever appears, goes away or is pressed
+SETTLE = "(0.2, 1.2, 0.4, 1)"           # a little past the mark and back: only for the small signs that show a state
 PANEL, PANEL_OUT = 300, 200           # menus and the Control Center move as applications do: see "zoom" in wfconfig.py
 SPEEDS = (("slow", 1.7), ("normal", 1.0), ("fast", 0.6))     # how long a movement takes compared with normal
 
@@ -44,21 +46,21 @@ def css(settings) -> str:
     if not settings.get("motion.on"):
         return "* { transition: none; animation: none; }\n"
     t = lambda base: f"{ms(settings, base)}ms"  # noqa: E731
-    arrive = "cubic-bezier(0.16, 1, 0.3, 1)"
+    arrive = f"cubic-bezier{EASE_OUT}"
     out = []
     if on(settings, "notifications"):
         out.append(f".popup {{ transition: opacity {t(200)} ease-out, transform {t(300)} {arrive}; }}")
-        out.append(f".popup.leaving {{ transition: opacity {t(190)} ease-in, transform {t(210)} ease-in; }}")
+        out.append(f".popup.leaving {{ transition: opacity {t(160)} ease-out, transform {t(200)} {arrive}; }}")
     if on(settings, "panels"):
         out.append(f".nx-shaded {{ transition: background-color {t(240)} ease-out; }}")
     if on(settings, "bar_icons"):
-        out.append(f".task.fresh {{ animation: nx-arrive {t(320)} cubic-bezier(0.2, 1.4, 0.4, 1); }}")
-        out.append(f".task.leaving {{ opacity: 0; transform: scale(0.4); transition: opacity {t(160)} ease-in, transform {t(180)} ease-in; }}")
+        out.append(f".task.fresh {{ animation: nx-arrive {t(240)} {arrive}; }}")
+        out.append(f".task.leaving {{ opacity: 0; transform: scale(0.9); transition: opacity {t(150)} ease-out, transform {t(180)} {arrive}; }}")
     if on(settings, "desktop"):
-        out.append(f".nx-icon.fresh, .nx-widget.fresh {{ animation: nx-arrive {t(420)} {arrive}; }}")
+        out.append(f".nx-icon.fresh, .nx-widget.fresh {{ animation: nx-arrive {t(300)} {arrive}; }}")
     if not on(settings, "hover"):
         out.append("button, row, flowboxchild, gridview > child, .store-card, .task-face, .tile image, .chip { transition: none; }")
-    out.append("@keyframes nx-arrive { from { opacity: 0; transform: scale(0.55); } }")
+    out.append("@keyframes nx-arrive { from { opacity: 0; transform: scale(0.9); } }")
     return "\n".join(out) + "\n"
 
 

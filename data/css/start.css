@@ -10,7 +10,7 @@ header, form, nav, section { background: var(--sheet); border-radius: var(--nx-r
 header { display: flex; align-items: center; gap: 24px; padding: 20px 28px; }
 h1 { font-size: 25px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
 p { color: var(--nx-dim); }
-.clock { font-size: 58px; font-weight: 750; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.clock { font-size: 58px; font-weight: 700; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dial { display: none; width: 176px; height: 176px; border-radius: 50%; }
 .dial line { stroke: var(--nx-fg); stroke-width: 3; stroke-linecap: round; }
 .dial .m { opacity: 0.4; }
@@ -25,13 +25,15 @@ input { text-overflow: ellipsis; }
 input::placeholder { color: var(--nx-dim); opacity: 1; text-overflow: ellipsis; }
 nav { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; padding: 18px; }
 a { color: inherit; text-decoration: none; }
-.tile { display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 14px 8px; border-radius: var(--nx-r-item); text-align: center; transition: transform 160ms cubic-bezier(0.2, 1.4, 0.4, 1), background-color 140ms; }
+.tile { display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 14px 8px; border-radius: var(--nx-r-item); text-align: center; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms ease; }
 .tile:hover { background-color: var(--nx-fill); transform: translateY(-2px); }
+.tile:active, section a:active { transform: scale(0.97); }
+section a { transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
 a:focus-visible { outline: 3px solid var(--nx-accent-text); outline-offset: 1px; }
 .tile { min-width: 0; }
-.tile i { display: grid; place-items: center; width: 52px; height: 52px; flex: none; border-radius: 16px; font: 750 21px/1 var(--font), Quicksand, sans-serif; color: var(--nx-key-ink); background: var(--nx-key-fill), var(--nx-key-ground); box-shadow: var(--nx-key); }
+.tile i { display: grid; place-items: center; width: 52px; height: 52px; flex: none; border-radius: 16px; font: 700 21px/1 var(--font), Quicksand, sans-serif; color: var(--nx-key-ink); background: var(--nx-key-fill), var(--nx-key-ground); box-shadow: var(--nx-key); }
 .tile img { width: 26px; height: 26px; object-fit: contain; }
-.tile b { max-width: 100%; font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile b { max-width: 100%; font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 section { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 18px; }
 section span { color: var(--nx-dim); font-weight: 600; margin-right: 6px; }
 section a { display: flex; align-items: center; gap: 9px; padding: 7px 15px; border-radius: 99px; font-weight: 600; background: var(--nx-key-fill), var(--nx-key-ground); color: var(--nx-key-ink); box-shadow: var(--nx-key); }
@@ -71,7 +73,7 @@ section i { width: 10px; height: 10px; border-radius: 50%; }
 /* Haven: a large hello, and a card for each site like the devices of a home */
 .f-chips main { grid-template-columns: minmax(300px, 860px); gap: 16px; }
 .f-chips header { flex-direction: row-reverse; justify-content: space-between; padding: 22px 30px; }
-.f-chips h1 { font-size: 36px; font-weight: 750; }
+.f-chips h1 { font-size: 36px; font-weight: 700; }
 .f-chips .clock { font-size: 46px; font-weight: 600; }
 .f-chips nav { background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding: 0; gap: 14px; }
 .f-chips .tile { align-items: flex-start; text-align: left; gap: 20px; padding: 16px 16px 15px; border-radius: var(--nx-r-card); background: color-mix(in srgb, var(--nx-window) 90%, transparent); box-shadow: 0 8px 22px var(--nx-lift), inset 0 1px 0 var(--nx-edge-soft); }
@@ -170,4 +172,4 @@ section i { width: 10px; height: 10px; border-radius: 50%; }
 }
 @media (max-height: 720px) { .f-tray .dial, .f-lens .dial { width: 118px; height: 118px; } .f-tray header, .f-lens header { gap: 12px; } main { gap: 16px; padding: 18px 26px; } }
 @media (max-height: 560px) { .f-tray .dial, .f-lens .dial { width: 84px; height: 84px; } .f-bubbles header { width: 208px; height: 208px; } .f-bubbles .clock { font-size: 42px; } main { gap: 14px; padding: 18px 26px; } }
-@media (prefers-reduced-motion: reduce) { .tile { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .tile, section a { transition: none; } }

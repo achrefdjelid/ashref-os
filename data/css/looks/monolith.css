@@ -48,7 +48,8 @@
 .shelf-slab { padding: 0; }
 .store-card.card-slab { border-radius: 18px; }
 button.set-tab { border-radius: 14px; background-color: var(--nx-raised); box-shadow: var(--nx-key); }
-.nx-side button.side-place { padding: 11px 14px; border-radius: 14px; background-color: var(--nx-raised); box-shadow: var(--nx-raise); margin-bottom: 6px; font-weight: 650; }
+.nx-side button.side-place { padding: 11px 14px; border-radius: 14px; background-color: var(--nx-raised); box-shadow: var(--nx-raise); margin-bottom: 6px; font-weight: 600; }
 .nx-side button.side-place image { color: var(--nx-accent-text); }
 .nx-side button.side-place.on image { color: var(--nx-pick-icon); }
+.slab-tab image, row:selected .slab-tab image, row:selected .slab-tab { color: var(--nx-dim); }          /* the tab keeps its own ground when the slab is chosen */
 .nx-side .slab-tab { margin-bottom: 6px; }

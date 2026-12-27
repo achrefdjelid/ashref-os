@@ -18,20 +18,20 @@ scale highlight, progressbar progress { min-height: 5px; }
 .hub-stat .hub-under { color: var(--nx-dim); }
 .hub-stat .hub-name { font-weight: 500; color: var(--nx-dim); }
 .hub-sign { background-color: transparent; box-shadow: none; padding: 2px 0; }
-.hub-stat .hub-value { font-size: 1.45em; }
+.hub-stat .hub-value { font-size: 1.5em; }
 .cal-day { background-color: var(--nx-raised); box-shadow: var(--nx-key); }
 
 /* -- how it is built: a large title, rooms as chips, a card for every device, a bar at the foot */
 .chips button.strip-key { padding: 10px 22px; border-radius: 15px; background-color: var(--nx-fill); }
 .chips button.strip-key:checked { font-weight: 700; }
-.menu-rooms .menu-hello { font-size: 2.1em; font-weight: 750; }
+.menu-rooms .menu-hello { font-size: 2em; font-weight: 700; }
 .menu-rooms .menu-today { font-weight: 600; font-size: 0.92em; }
 .menu-rooms flowboxchild { margin: 5px; border-radius: 18px; background-color: var(--nx-raised); box-shadow: var(--nx-raise); }
 .menu-rooms flowboxchild:selected { background-color: var(--nx-raised); background-image: none; box-shadow: var(--nx-raise), inset 0 0 0 2px #f0a024; }
 .tile-device { padding: 15px 14px 13px; }
 .menu-bar { border-radius: 20px; background-color: var(--nx-raised); box-shadow: var(--nx-raise); }
 .nx-tile.tile-devices { padding: 11px 14px 10px; min-height: 70px; background-color: var(--nx-raised); box-shadow: var(--nx-raise); }
-.tile-devices .tt { font-weight: 450; font-size: 0.92em; color: var(--nx-dim); }
+.tile-devices .tt { font-weight: 500; font-size: 0.92em; color: var(--nx-dim); }
 .tile-devices .ts { font-weight: 700; font-size: 1.12em; color: var(--nx-fg); }
 .nx-tile.tile-devices.on { background-image: none; color: var(--nx-fg); box-shadow: var(--nx-raise); }
 .nx-tile.tile-devices.on .ts { color: var(--nx-fg); opacity: 1; }

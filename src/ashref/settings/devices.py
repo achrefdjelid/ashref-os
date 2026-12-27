@@ -13,7 +13,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from ..core import autologin, fileops, nets, radios, rates, security, system
+from ..core import autologin, fileops, keyring, nets, radios, rates, security, system
 from ..core.tone import test_tone
 from ..core.ui import Adw, Gio, GLib, Gtk, box, button, label, run_async
 from .widgets import Page, Rows, action, choice_row, duration_choices, info, note, secret_entry
@@ -703,6 +703,9 @@ class Lock(Page):
         self.auto = Adw.SwitchRow(title="Ask for the password after a start or restart", title_lines=0, subtitle_lines=0)
         self.auto.connect("notify::active", self.set_automatic)
         g.add(self.auto)
+        self.store = Adw.SwitchRow(title="Ask for the password when an application opens saved passwords", title_lines=0, subtitle_lines=0)
+        self.store.connect("notify::active", self.set_store)
+        g.add(self.store)
         g = self.group("While you are signed in", "Super + L locks the screen at any time, whatever is chosen here.")
         self.away = self.switch(g, "power.lock_on_sleep", "Ask for the password after sleep")
         self.combo(g, "power.lock_after", "Lock the screen after", duration_choices(TIMES), "Counted from your last key press. Never lets you go on without a password, also after the screen went off")
@@ -721,6 +724,12 @@ class Lock(Page):
         self.auto.set_subtitle(f"Now {chosen} is signed in by itself. Off signs you in instead" if chosen and chosen != me else
                                "Off takes you straight to the desktop. The password of an encrypted drive is still asked for: without it nothing can be read")
         self.ask.set_active(security.asks())
+        kept = keyring.state()
+        self.store.set_visible(bool(kept))
+        self.store.set_active(kept == "locked")
+        self.store.set_subtitle("After a start without a password, the first application that needs them brings up a grey window. Off stops that" if chosen == me and kept == "locked" else
+                                "They open together with your password at the login screen" if kept == "locked" else
+                                "They open by themselves, and whoever can read your home folder can read them. An encrypted drive protects them")
         self.loading = False
         self.tell()
 
@@ -735,6 +744,32 @@ class Lock(Page):
         self.now.set_title("You go straight in" if not when else "Your password is asked for")
         self.now.set_subtitle("No password after a restart, after sleep or after the screen went off. Anybody who can reach this computer can use it." if not when else
                               (", ".join(when[:-1]) + " and " + when[-1] if len(when) > 1 else when[0]).capitalize() + ".")
+
+    def set_store(self, row, _p):
+        if self.loading:
+            return
+        lock = row.get_active()
+        entry = secret_entry("Password")
+        d = Adw.AlertDialog(heading="Lock the saved passwords?" if lock else "Open saved passwords without asking?", extra_child=entry, close_response="cancel", default_response="go",
+                            body="Type the password you sign in with, so that both open together." if lock else
+                                 "Applications then find their passwords after a start, and the grey window stays away. The passwords are no longer encrypted: whoever can read your home folder, "
+                                 "for example from this drive in another computer, can read them. Type the password the grey window asks for.")
+        d.add_response("cancel", "Cancel")
+        d.add_response("go", "Lock" if lock else "Open without asking")
+        d.set_response_appearance("go", Adw.ResponseAppearance.SUGGESTED)
+        d.set_response_enabled("go", False)
+        entry.connect("changed", lambda e: d.set_response_enabled("go", bool(e.get_text())))
+        entry.connect("activate", lambda e: e.get_text() and (d.set_close_response("go"), d.close()))
+
+        def answered(_d, answer):
+            if answer != "go" or not (word := entry.get_text()):
+                self.shown()
+                return
+            self.run(lambda: keyring.change("", word) if lock else keyring.change(word, ""), what="This wasn't changed", after=self.shown,
+                     done=lambda _r: self.app.toast("Saved passwords are locked with your password" if lock else "The grey window won't come any more"))
+        d.connect("response", answered)
+        d.present(self.app.get_active_window())
+        entry.grab_focus()
 
     def set_automatic(self, row, _p):
         if self.loading:

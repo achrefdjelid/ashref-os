@@ -3,7 +3,7 @@ button.strip-key { padding: 8px 16px; min-height: 0; border-radius: 99px; font-w
 button.strip-key:hover { color: var(--nx-fg); background-color: var(--nx-fill); }
 button.strip-key:checked { color: var(--nx-pick-ink); background-image: var(--nx-pick-fill); box-shadow: var(--nx-pick-shadow); }
 .strip-line { min-width: 1px; margin: 9px 0; background-color: var(--nx-line); }
-.strip-stack button.strip-key { padding: 9px 6px; border-radius: var(--nx-r-item); font-size: 0.84em; }
+.strip-stack button.strip-key { padding: 9px 6px; border-radius: var(--nx-r-item); font-size: 0.86em; }
 .strip-icon button.strip-key { padding: 12px; }
 .strip image { -gtk-icon-size: 20px; }
 .nav-row { padding: 2px 18px 10px; }
@@ -17,18 +17,18 @@ button.strip-key:checked { color: var(--nx-pick-ink); background-image: var(--nx
 .nav-side .set-rail > row { min-height: 26px; }
 .nav-capsule .set-line, .nav-foot .set-line, .nav-bubbles .set-line { background: none; }
 .menu-body { padding: 18px; }
-.menu-hello { font-size: 1.7em; font-weight: 700; letter-spacing: -0.02em; }
+.menu-hello { font-size: 1.75em; font-weight: 700; letter-spacing: -0.02em; }
 .tile-row { padding: 9px 10px; }
-.w-hello { font-size: 1.55em; font-weight: 650; }
+.w-hello { font-size: 1.5em; font-weight: 600; }
 .clock-digits { font-size: 58px; font-weight: 700; }
 .clock-thin { font-size: 60px; font-weight: 300; }
 .clock-orb { font-size: 36px; }
-.flip { font-size: 46px; font-weight: 750; padding: 12px 4px; border-radius: 14px; }
+.flip { font-size: 46px; font-weight: 700; padding: 12px 4px; border-radius: 14px; }
 .pct-ticks { color: #2c3230; }
-.side-tiny { font-size: 0.70em; font-weight: 600; }
+.side-tiny { font-size: 0.8em; font-weight: 600; }
 .nx-tile .tile-sign { min-width: 22px; min-height: 22px; }
 .knob { min-width: 38px; min-height: 22px; border-radius: 99px; padding: 3px; background-color: var(--nx-fill-strong); }
-.knob-dot { min-width: 16px; min-height: 16px; border-radius: 99px; background-color: #ffffff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.34); transition: margin 170ms ease; }
+.knob-dot { min-width: 16px; min-height: 16px; border-radius: 99px; background-color: #ffffff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.34); transition: margin 200ms var(--nx-ease-out); }
 .nx-tile.on .knob { background-image: var(--nx-accent-fill); }
 .nx-tile.on .knob-dot { margin-left: 16px; }
 /* beside the words there is room for a narrow one only */
@@ -43,7 +43,7 @@ button.strip-key:checked { color: var(--nx-pick-ink); background-image: var(--nx
 .hub-change { margin: 14px; }
 .hub-block { padding: 22px; }
 .hub-orb { padding: 12px; border-radius: 28px; font-weight: 400; }
-.hub-orb .hub-value { font-size: 1.35em; }
+.hub-orb .hub-value { font-size: 1.3em; }
 .shelf-ball { padding: 16px; border-radius: 99px; }
 /* What scrolls is cut at its edges, and with it the shadows of the keys: they get room inside. A capsule or a dock round the row has its own. */
 .reel:not(.capsule):not(.foot) > scrolledwindow > viewport > .strip { padding: 11px 12px 14px; }
@@ -57,25 +57,25 @@ button.strip-key:checked { color: var(--nx-pick-ink); background-image: var(--nx
 .upright scale > trough > highlight { min-width: 60px; min-height: 0; border-radius: 0 0 30px 30px; box-shadow: none; }
 .upright scale > trough > slider, .upright scale > trough > slider:hover { min-width: 60px; min-height: 2px; margin: 0; border-radius: 0; background-color: transparent; background-image: none; box-shadow: none; transform: none; }
 .upright button { min-width: 38px; min-height: 38px; padding: 0; margin: 0 0 9px; border-radius: 99px; background-color: var(--nx-raised); background-image: none; color: var(--nx-fg); box-shadow: var(--nx-key); }
-.upright label { margin-top: 9px; padding: 1px 8px; border-radius: 99px; font-size: 0.80em; font-weight: 700; background-color: var(--nx-raised); color: var(--nx-fg); }
+.upright label { margin-top: 9px; padding: 1px 8px; border-radius: 99px; font-size: 0.8em; font-weight: 700; background-color: var(--nx-raised); color: var(--nx-fg); }
 .columns { padding: 6px 0 2px; }
 .nx-tile.tile-pad, .nx-tile.tile-lens { padding: 8px 2px; min-height: 76px; }
-.nx-tile.tile-pad .tt, .nx-tile.tile-lens .tt { font-size: 0.77em; }
+.nx-tile.tile-pad .tt, .nx-tile.tile-lens .tt { font-size: 0.8em; }
 .tile-dial .tile-sign { min-width: 40px; min-height: 40px; border-radius: 99px; }
 .nx-tile.tile-dial { padding: 8px 8px 8px 20px; border-radius: 99px; }
 .cc-now { padding: 18px 20px; border-radius: var(--nx-r-card); }
 .now-word { font-weight: 500; }
-.now-day { font-size: 1.55em; font-weight: 800; letter-spacing: -0.02em; }
-.now-time { font-size: 2.3em; font-weight: 800; font-feature-settings: "tnum"; letter-spacing: -0.03em; }
+.now-day { font-size: 1.5em; font-weight: 800; letter-spacing: -0.02em; }
+.now-time { font-size: 2.5em; font-weight: 800; font-feature-settings: "tnum"; letter-spacing: -0.03em; }
 .slab { padding: 11px 16px; border-radius: var(--nx-r-item); }
 .slab-tab { min-width: 20px; padding: 11px 4px; border-radius: 0 10px 10px 0; }
 .slab-pill { padding: 3px 13px; border-radius: 99px; font-size: 0.86em; font-weight: 600; }
-.slab-name { font-weight: 650; }
-.rooms-title { font-size: 1.9em; font-weight: 750; letter-spacing: -0.02em; }
+.slab-name { font-weight: 600; }
+.rooms-title { font-size: 2em; font-weight: 700; letter-spacing: -0.02em; }
 .chip-row { padding: 0 4px; }
 .pad-plate { padding: 14px 10px 10px; }
-.home-sky { color: #f0a024; }
-.home-date { font-weight: 600; font-size: 0.88em; letter-spacing: 0.04em; color: var(--nx-dim); }
+.home-sky { color: color-mix(in srgb, #f0a024 54%, var(--nx-fg)); }          /* a sun that can be seen by day and by night */
+.home-date { font-weight: 600; font-size: 0.86em; letter-spacing: 0.04em; color: var(--nx-dim); }
 .clock-home { font-size: 46px; font-weight: 700; }
 .clock-sunken, .clock-slab, .clock-lens, .clock-roman { font-size: 42px; font-weight: 800; }
 .w-sunken { padding: 16px 20px; border-radius: 30px; }
@@ -87,7 +87,7 @@ button.strip-key:checked { color: var(--nx-pick-ink); background-image: var(--nx
 .menu-bar, .menu-foot { padding: 8px 12px; border-radius: var(--nx-r-card); }
 .menu-wall { padding: 20px 14px 14px; }
 .stack-who .menu-hello { font-size: 1.5em; }
-.lens-words .menu-hello { font-size: 1.7em; font-weight: 850; }
+.lens-words .menu-hello { font-size: 1.75em; font-weight: 800; }
 .lens-plate { padding: 14px; border-radius: 38px; }
 .hub-tray { padding: 12px; border-radius: var(--nx-r-card); }
 .hub-frame { padding: 14px; border-radius: 44px; }

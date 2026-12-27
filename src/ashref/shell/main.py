@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import pwd
 import subprocess
 import sys
 import time
@@ -12,7 +13,7 @@ import psutil
 
 from . import layer  # noqa: F401  (must come first: loads the layer-shell library before GTK)
 from . import glass
-from ..core import account, brightness, focus, fonts, forms, glprobe, guard, iconset, localai, motion, paths, plugins, rates, recording, sizes, snapshots, system, ui, usage, wfconfig
+from ..core import account, autologin, brightness, focus, fonts, forms, glprobe, guard, iconset, keyring, localai, motion, paths, plugins, rates, recording, sizes, snapshots, system, ui, usage, wfconfig
 from ..core.reminders import Reminders
 from ..core.config import Settings
 from ..core.log import setup
@@ -123,6 +124,7 @@ class Shell(Adw.Application):
         self.extras = Extras(self)
         self.drives = Drives(self)
         self.tries = Tries(self)
+        GLib.timeout_add_seconds(90, self.tell_of_store)
         self.panel("clipboard")
         self.reminders, self.reminder_timer = Reminders(), 0
         self.arm_reminders()
@@ -176,6 +178,15 @@ class Shell(Adw.Application):
     def reminders_due(self):
         self.reminder_timer = 0
         self.arm_reminders()
+        return False
+
+    def tell_of_store(self):
+        """Once: with automatic sign-in the first application that opens saved passwords asks for the password after every start; Settings can stop it."""
+        told = paths.STATE / "store-told"
+        if not told.exists() and keyring.state() == "locked" and autologin.current() == pwd.getpwuid(os.getuid()).pw_name:
+            paths.atomic_write(told, "")
+            self.notifications.post("Asked for your password after every start?", "The grey window opens the saved passwords of your applications. Settings can stop it.",
+                                    "dialog-password-symbolic", 1, actions=(("Open Settings", lambda: subprocess.Popen(["ashref-settings", "--page", "lock"], start_new_session=True)),))
         return False
 
     def do_activate(self):

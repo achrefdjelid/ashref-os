@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from . import looks, paths
+from . import looks, motion, paths
 from .config import ACCENT_PAIRS, ACCENTS
 
 INK, PAPER = "#10202f", "#ffffff"
@@ -105,6 +105,9 @@ def material(effects: str, high_contrast: bool = False) -> str:
     return "solid" if high_contrast else "blur" if effects == "full" else "mica"
 
 
+GLOSS = 0.08                      # how much lighter the upper edge of a coloured key is
+
+
 def tokens(scheme: str = "dark", accent: str = "lagoon", high_contrast: bool = False, look: str = "ashref") -> dict[str, str]:
     t = dict(DARK if scheme == "dark" else LIGHT) | PANEL | HUES | looks.table(look, scheme)
     if high_contrast:
@@ -119,13 +122,13 @@ def tokens(scheme: str = "dark", accent: str = "lagoon", high_contrast: bool = F
         t |= {"lit": t["edge-soft"], "lift": "rgba(0,0,0,0)", "pill": t["fg"], "pill-low": t["fg"], "pill-ink": t["window"]}
     if high_contrast:
         t |= {"rail": "#000000", "rail-low": "#000000", "rail-fg": "#ffffff", "rail-dim": "#e0e0e0", "rail-line": "rgba(255,255,255,0.55)"}
-    if not high_contrast:                                  # small words have to be read easily: a third of the way to the colour of the others
-        t["dim"] = "#{:02x}{:02x}{:02x}".format(*(round(d + (f - d) * 0.34) for d, f in zip(_rgb(t["dim"]), _rgb(t["fg"]))))
+    if not high_contrast:                                  # small words have to be read easily: more than a third of the way to the colour of the others
+        t["dim"] = "#{:02x}{:02x}{:02x}".format(*(round(d + (f - d) * 0.38) for d, f in zip(_rgb(t["dim"]), _rgb(t["fg"]))))
     base = ACCENTS[accent]
     fill = base
     ink = max((INK, PAPER), key=lambda c: contrast(fill, c))
     away = PAPER if ink == INK else "#000000"
-    while contrast(fill, ink) < 4.6:
+    while min(contrast(fill, ink), contrast(_mix(fill, "#ffffff", GLOSS), ink)) < 4.6:      # the upper edge of a key is lighter, and the words stand on it too
         fill = _mix(fill, away, 0.05)
     partner = ACCENT_PAIRS[accent]
     while contrast(partner, ink) < 4.6:  # text sits on the whole blend, so its far end must carry it too
@@ -150,7 +153,7 @@ def css_variables(scheme="dark", accent="lagoon", high_contrast=False, material=
             "--nx-rail-fill": f"linear-gradient(to bottom, {t['rail']}, {t['rail-low']})",
             "--nx-pill-fill": f"linear-gradient(to bottom, {t['pill']}, {t['pill-low']})",
             "--nx-raise": f"inset 0 1px 0 0 {t['lit']}, 0 3px 9px {t['lift']}",      # what makes a card or a key stand out
-            "--nx-accent-fill": f"linear-gradient(to bottom, color-mix(in srgb, {t['accent']} 86%, white), {t['accent']})",
+            "--nx-accent-fill": f"linear-gradient(to bottom, {_mix(t['accent'], '#ffffff', GLOSS)}, {t['accent']})",
             "--nx-accent-blend": f"linear-gradient(135deg, {t['accent']}, {t['accent2']})"}
     # what a template may put in the place of a plain colour: the material of cards, keys and of what is chosen
     parts = {"key": "var(--nx-raise)", "key-fill": f"linear-gradient(to bottom, {t['sheen']}, rgba(255,255,255,0) 90%)", "key-ground": t["fill-strong"], "key-deep": t["fill-strong"], "key-ink": t["fg"],
@@ -164,6 +167,9 @@ def css_variables(scheme="dark", accent="lagoon", high_contrast=False, material=
     if not high_contrast:
         parts |= design.night_css if scheme == "dark" else design.day_css
     own |= {f"--nx-{k}": v for k, v in parts.items()} | {f"--nx-r-{k}": f"{v}px" for k, v in design.corners.items()}
+    own |= {"--nx-ease-out": f"cubic-bezier{motion.EASE_OUT}", "--nx-settle": f"cubic-bezier{motion.SETTLE}"}
+    # The toolkit shows the second line of a row, an explanation and the hint in a field at 55 % of the text's strength: too weak to read in half of the templates.
+    own["--dim-opacity"] = "92%" if high_contrast else "78%"
     see = app and material == "blur"
     clear = design.window_alpha
     win = rgba(t["window"], clear) if see else t["window"]
@@ -193,6 +199,6 @@ def cover(sheet: str, look: str = "ashref", accent: str = "") -> str:
     t = tokens("dark", accent, look=look)
     colors = {"pane": rgba(_mix(t["raised"], "#ffffff", 0.10), 0.80), "pane-low": rgba(t["window"], 0.86), "pane-lit": rgba(_mix(t["raised"], "#ffffff", 0.24), 0.92),
               "well": rgba(_mix(t["view"], "#000000", 0.30), 0.54), "note": rgba(_mix(t["view"], "#000000", 0.30), 0.80), "edge": t["edge-soft"], "ink": t["fg"],
-              "accent-text": t["accent-text"], "glow": rgba(t["accent-text"], 0.34), "key": _mix(t["accent"], "#ffffff", 0.10), "key-low": t["accent"], "key-ink": t["accent-ink"],
+              "accent-text": t["accent-text"], "glow": rgba(t["accent-text"], 0.34), "key": _mix(t["accent"], "#ffffff", GLOSS), "key-low": t["accent"], "key-ink": t["accent-ink"],
               "pill": t["pill"], "pill-low": t["pill-low"], "pill-ink": t["pill-ink"]}
     return re.sub(r"@([a-z-]+)@", lambda m: colors[m[1]], sheet)

@@ -8,7 +8,7 @@ window { background-size: cover; background-position: center; font-family: "Quic
 #input-field { min-width: 270px; min-height: 44px; border-radius: 22px; padding: 0 18px; background: @well@; color: @ink@; border: 1px solid @edge@; box-shadow: inset 0 2px 4px rgba(6, 15, 28, 0.36); }
 #input-field:focus { border-color: @accent-text@; box-shadow: inset 0 2px 4px rgba(6, 15, 28, 0.36), 0 0 0 4px @glow@; }
 #unlock-button { border-radius: 22px; min-height: 42px; padding: 0 24px; background-image: linear-gradient(to bottom, @key@, @key-low@); color: @key-ink@; font-weight: 600; border: none; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), 0 5px 14px rgba(6, 15, 28, 0.36); text-shadow: none; }
-#error-label, #warning-label { color: #ffd0cc; font-weight: 500; }
+#error-label, #warning-label { color: #ffe6e3; font-size: 15px; font-weight: 600; }
 /* What the system says while it checks the password, such as the pause after too many wrong ones. */
 #message-box { margin-top: 10px; }
 infobar, infobar.info, infobar.warning, infobar.error, infobar.question { background-color: @note@; background-image: none; border: 1px solid @edge@; border-radius: 14px; margin-bottom: 6px; box-shadow: 0 6px 18px rgba(6, 15, 28, 0.22); }

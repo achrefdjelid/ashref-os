@@ -4,7 +4,7 @@
   background-image: linear-gradient(118deg, var(--nx-sheen), rgba(255, 255, 255, 0) 22%, rgba(255, 255, 255, 0) 34%, var(--nx-sheen) 46%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, 0) 76%, var(--nx-sheen) 90%);
   box-shadow: inset 1px 1px 0 0 var(--nx-lit), inset -1px -1px 0 0 var(--nx-edge-low); }
 .pane.side-pane > .glass { background-image: var(--nx-rail-fill); }
-.set-title, .hub-hello, .rooms-title, .clock-now, .meter-value, .hub-value, .w-clock { font-weight: 850; letter-spacing: -0.035em; }
+.set-title, .hub-hello, .rooms-title, .clock-now, .meter-value, .hub-value, .w-clock { font-weight: 800; letter-spacing: -0.035em; }
 .task-face { border-radius: 14px; padding: 5px 7px; }
 .bar button.task.active .task-face { background-color: var(--nx-raised); box-shadow: var(--nx-key); }
 .nx-search, entry { border: none; border-radius: 16px; background-color: var(--nx-fill); box-shadow: var(--nx-sunk); }
@@ -40,7 +40,7 @@ progressbar > trough > progress, levelbar > trough > block.filled, scale > troug
 .nx-tile.tile-wells { border-radius: 99px; padding: 7px 14px 7px 7px; background-color: var(--nx-raised); box-shadow: var(--nx-key); }
 .tile-wells .tile-sign { min-width: 40px; min-height: 40px; border-radius: 99px; background-color: var(--nx-fill); box-shadow: var(--nx-sunk); }
 .nx-tile.tile-wells.on { background-image: var(--nx-tab-fill); color: var(--nx-tab-ink); }
-.nx-tile.tile-wells.on .ts { color: var(--nx-tab-ink); opacity: 0.88; }
+.nx-tile.tile-wells.on .ts { color: var(--nx-tab-ink); }
 .tile-wells.on .tile-sign { background-color: color-mix(in srgb, currentColor 15%, transparent); box-shadow: inset 2px 3px 5px rgba(0, 0, 0, 0.34); }
 .cc-section { background-color: var(--nx-raised); box-shadow: var(--nx-key); }
 .upright scale, .upright scale > trough { border-radius: 20px; }

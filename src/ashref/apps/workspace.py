@@ -131,12 +131,11 @@ class Workspace(AshrefApp):
             gauges.rounded(cr, 0, 0, w, h, w / 2 if round_ else w * 0.30)
             r, g, b = rgb(color)
             light = cairo.LinearGradient(0, 0, 0, h)
-            light.add_color_stop_rgb(0, *(c + (1 - c) * 0.22 for c in (r, g, b)))
+            light.add_color_stop_rgb(0, *(c + (1 - c) * 0.10 for c in (r, g, b)))
             light.add_color_stop_rgb(1, r, g, b)
             cr.set_source(light)
             cr.fill()
-        r, g, b = rgb(color)
-        dark = 0.299 * r + 0.587 * g + 0.114 * b > 0.60       # which ink can be read on it
+        dark = theme.contrast(theme._mix(color, "#ffffff", 0.10), "#ffffff") < 3       # which ink can be read on it
         over = Gtk.Overlay(child=Chart(self, size, size, plate), halign=CENTER, valign=CENTER)
         over.add_overlay(Gtk.Image(icon_name=space.sign, pixel_size=round(size * 0.46), halign=CENTER, valign=CENTER, css_classes=["ink-dark" if dark else "ink-light"]))
         return over

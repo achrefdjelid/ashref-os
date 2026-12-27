@@ -64,7 +64,8 @@ def orb(cr, w, h, at, fg, accent, other):
     r = min(w, h) / 2 - 3
     cx, cy = w / 2, h / 2
     g = cairo.RadialGradient(cx - r * 0.3, cy - r * 0.4, r * 0.1, cx, cy, r)
-    g.add_color_stop_rgba(0, 1, 1, 1, 0.80)
+    night = sum(fg[:3]) > 1.5                            # light words stand on it: less light inside the ball
+    g.add_color_stop_rgba(0, 1, 1, 1, 0.36 if night else 0.80)
     g.add_color_stop_rgba(0.75, *other, 0.20)
     g.add_color_stop_rgba(1, *accent, 0.46)
     cr.arc(cx, cy, r, 0, TAU)
@@ -80,8 +81,8 @@ def orb(cr, w, h, at, fg, accent, other):
     cr.line_to(cx - r, cy + r)
     cr.close_path()
     g = cairo.LinearGradient(0, top, 0, cy + r)
-    g.add_color_stop_rgba(0, *other, 0.62)
-    g.add_color_stop_rgba(1, *accent, 0.80)
+    g.add_color_stop_rgba(0, *other, 0.40 if night else 0.62)
+    g.add_color_stop_rgba(1, *accent, 0.62 if night else 0.80)
     cr.set_source(g)
     cr.fill()
     cr.restore()

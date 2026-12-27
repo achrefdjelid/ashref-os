@@ -219,6 +219,7 @@ def clock(desk) -> Gtk.Widget:
             gauges.orb(cr, w, h, 0.42, fg, accent, other)
         area = Drawing(desk.shell, 168, 168, round_face)
         redraw.append(area.queue_draw)
+        date.remove_css_class("dim")
         for w in (now, day, date):
             w.set_xalign(0.5)
         over = Gtk.Overlay(child=area, halign=C)

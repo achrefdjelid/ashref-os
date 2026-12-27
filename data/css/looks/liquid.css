@@ -26,7 +26,7 @@
 /* keys, fields, switches */
 button.strip-key, button.strip-key:hover, button.strip-key:checked, button.set-tab, button.set-tab:hover, button.set-tab:checked { background: none; box-shadow: none; }
 button.strip-key { color: var(--nx-fg); }
-button.strip-key:checked, button.set-tab:checked { color: var(--nx-pick-ink); font-weight: 650; }
+button.strip-key:checked, button.set-tab:checked { color: var(--nx-pick-ink); font-weight: 600; }
 .strip-line { min-width: 0; margin: 0; background: none; }
 /* the capsule is the view, not the row in it: so it is whole while the row is moved sideways, and ends above the page */
 .set-tabs-view { margin: 0 0 8px; border-radius: 24px; background-color: var(--nx-fill); box-shadow: inset 0 1px 0 0 var(--nx-edge-soft), inset 0 0 0 1px var(--nx-line); }
@@ -44,9 +44,9 @@ button.set-tab { border-radius: 99px; padding: 8px 16px; }
 button.pill, button.suggested-action, button.nx-go { border-radius: 99px; }
 button.suggested-action { background-image: var(--nx-tab-fill); color: var(--nx-tab-ink); box-shadow: var(--nx-press); }
 /* A switch: a channel of one colour and a solid white capsule in it, which turns to clear glass under the finger. */
-switch { min-width: 60px; min-height: 28px; border-radius: 99px; background-image: none; background-color: color-mix(in srgb, var(--nx-fg) 20%, transparent); box-shadow: none; transition: background-color 200ms ease; }
+switch { min-width: 60px; min-height: 28px; border-radius: 99px; background-image: none; background-color: color-mix(in srgb, var(--nx-fg) 20%, transparent); box-shadow: none; transition: background-color 150ms ease; }
 switch:checked { background-image: none; background-color: var(--nx-accent); box-shadow: none; }
-switch > slider { min-width: 38px; min-height: 24px; margin: 2px; border-radius: 99px; background-color: #ffffff; background-image: none; box-shadow: 0 1px 4px rgba(12, 28, 56, 0.22); transition: background-color 160ms ease, box-shadow 160ms ease; }
+switch > slider { min-width: 38px; min-height: 24px; margin: 2px; border-radius: 99px; background-color: #ffffff; background-image: none; box-shadow: 0 1px 4px rgba(12, 28, 56, 0.22); transition: background-color 150ms ease, box-shadow 150ms ease; }
 /* pressed it may shine, never grow: a slider that changes its size under the finger takes the tap away from the switch */
 switch:active > slider { background-color: rgba(255, 255, 255, 0.24); box-shadow: inset 0 1px 0 0 #ffffff, inset 0 -1px 0 0 rgba(255, 255, 255, 0.86), inset 0 0 0 1px rgba(255, 255, 255, 0.42), 0 3px 10px rgba(12, 28, 56, 0.28); }
 scale > trough > slider { min-width: 34px; min-height: 22px; border-radius: 99px; background-color: #ffffff; background-image: none; box-shadow: 0 1px 5px rgba(12, 28, 56, 0.28); }
@@ -91,7 +91,7 @@ window.csd.maximized, window.csd.tiled { box-shadow: none; }
 .nav-stream .rail-pane { background-image: none; background-color: transparent; color: var(--nx-fg); }
 .nav-stream .rail-pane entry { background-color: var(--nx-fill); color: var(--nx-fg); }
 .nav-stream .rail-pane .who { border-radius: 99px; background: var(--nx-fill); color: var(--nx-fg); }
-.menu-stream .nx-search { min-height: 52px; font-size: 1.14em; }
+.menu-stream .nx-search { min-height: 52px; font-size: 1.12em; }
 .menu-stream .menu-body { padding: 18px; }
 .menu-stream .hub-account { border-radius: 99px; background-color: var(--nx-fill); background-image: var(--nx-key-fill); box-shadow: var(--nx-key); }
 .menu-stream-side { padding: 6px; border-radius: 30px; background-color: var(--nx-fill); background-image: var(--nx-key-fill); box-shadow: var(--nx-raise); }
@@ -114,7 +114,7 @@ window.csd.maximized, window.csd.tiled { box-shadow: none; }
 .afloat .near .cc-section { background-color: var(--nx-fill); }
 .quick-float .nx-tile.tile-isle { border-radius: 99px; padding: 8px 12px 8px 8px; min-height: 42px; }
 .quick-float .nx-tile.tile-orb { border-radius: 99px; padding: 8px; min-height: 42px; }
-.quick-float .tile-isle .tile-sign { min-width: 40px; min-height: 40px; border-radius: 99px; background-color: color-mix(in srgb, var(--nx-fg) 11%, transparent); transition: background-color 160ms ease; }
+.quick-float .tile-isle .tile-sign { min-width: 40px; min-height: 40px; border-radius: 99px; background-color: color-mix(in srgb, var(--nx-fg) 11%, transparent); transition: background-color 150ms ease; }
 .quick-float .tile-sign image { color: var(--nx-fg); -gtk-icon-size: 20px; }
 /* what is on: a white well with a blue sign in it. A round key turns white as a whole. */
 .quick-float .nx-tile.on .ts { color: var(--nx-dim); opacity: 1; }

@@ -26,7 +26,7 @@ scale highlight, progressbar progress, levelbar block { min-height: 12px; }
 .calc-key:active, button.text-button:active:not(.flat) { box-shadow: var(--nx-sunk); transform: none; }
 
 /* -- how it is built: round keys on a sheet, thick capsules, a blue tray in a pale frame */
-.pads button.strip-key { padding: 6px 2px; font-size: 0.80em; }
+.pads button.strip-key { padding: 6px 2px; font-size: 0.8em; }
 .pads button.strip-key:hover { background-color: transparent; }
 .pads button.strip-key image { min-width: 24px; min-height: 24px; padding: 14px; margin-bottom: 3px; border-radius: 99px; background-color: var(--nx-raised); color: var(--nx-accent-text); box-shadow: var(--nx-key); }
 .pads button.strip-key:checked { color: var(--nx-fg); background-image: none; box-shadow: none; }
@@ -50,8 +50,8 @@ scale highlight, progressbar progress, levelbar block { min-height: 12px; }
 .upright scale > trough > highlight { background-image: linear-gradient(to bottom, #7f9bc8, #5a78a8); }
 .w-sunken { margin: -4px; border: 7px solid color-mix(in srgb, var(--nx-raised) 70%, white); color: #ffffff; background-image: linear-gradient(160deg, #4c6896, #54719f); box-shadow: inset 5px 5px 10px rgba(16, 34, 74, 0.50), var(--nx-raise); }
 .quick-capsules .w-sunken { margin: 0; padding: 12px 16px; }
-.quick-capsules .now-day { font-size: 1.15em; }
-.quick-capsules .now-time { font-size: 1.9em; }
+.quick-capsules .now-day { font-size: 1.12em; }
+.quick-capsules .now-time { font-size: 2em; }
 .hub-frame { background-color: var(--nx-raised); box-shadow: var(--nx-raise); }
 .shelf-pill { padding: 9px; border-radius: 99px; box-shadow: var(--nx-sunk); }
 .store-card.card-pill { border-radius: 99px; }

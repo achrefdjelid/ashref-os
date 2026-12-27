@@ -21,7 +21,7 @@ FRESH, OLD = 1800, 6 * 3600                    # seconds: when to ask again; whe
 MOST = 2_000_000
 
 # WMO code -> words, scene (core/sky.py), icon by day, icon by night
-_SUN, _FEW, _GREY, _FOG = ("weather-clear", "weather-clear-night"), ("weather-few-clouds", "weather-few-clouds-night"), ("weather-overcast",) * 2, ("weather-fog",) * 2
+_SUN, _FEW, _GREY, _FOG = ("weather-clear", "weather-clear-night"), ("weather-few-clouds", "weather-few-clouds-night"), ("weather-overcast",) * 2, ("ashref-fog",) * 2
 _DRIP, _RAIN, _SNOW, _STORM = ("weather-showers-scattered",) * 2, ("weather-showers",) * 2, ("weather-snow",) * 2, ("weather-storm",) * 2
 CODES = {0: ("Clear", "clear", _SUN), 1: ("Mostly clear", "few", _FEW), 2: ("Partly cloudy", "few", _FEW), 3: ("Overcast", "cloudy", _GREY), 45: ("Fog", "fog", _FOG), 48: ("Freezing fog", "fog", _FOG),
          51: ("Light drizzle", "rain", _DRIP), 53: ("Drizzle", "rain", _DRIP), 55: ("Heavy drizzle", "rain", _RAIN), 56: ("Freezing drizzle", "rain", _DRIP), 57: ("Freezing drizzle", "rain", _RAIN),

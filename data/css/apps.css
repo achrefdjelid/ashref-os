@@ -4,11 +4,11 @@ window.csd { background-image: var(--nx-window-fill); outline: 1px solid var(--n
 window.maximized, window.maximized > widget { border-radius: 0; }
 window.studio.maximized, window.studio.maximized > widget { border-radius: var(--nx-r-tile); }
 headerbar { min-height: 50px; box-shadow: none; border-bottom: none; }
-headerbar .title { font-weight: 650; }
+headerbar .title { font-weight: 600; }
 /* the toolkit's own window for choosing files: its keys keep clear of the round corners, its places have room for tall letters */
 window.filechooser headerbar { padding: 0 14px; }
 placessidebar row label { padding: 3px 0; }
-button, entry, .card, listview row, .navigation-sidebar row, row.activatable { transition: background 140ms ease, border-color 140ms ease, box-shadow 180ms ease, transform 140ms cubic-bezier(0.2, 1.4, 0.4, 1), filter 140ms ease; }
+button, entry, .card, listview row, .navigation-sidebar row, row.activatable { transition: background 150ms ease, border-color 150ms ease, box-shadow 150ms ease, transform 160ms var(--nx-ease-out), filter 150ms ease; }
 
 /* buttons have a lit upper edge and press in when clicked */
 button { border-radius: var(--nx-r-key); }
@@ -24,21 +24,21 @@ button.suggested-action { background-image: var(--nx-accent-fill); color: var(--
 button.suggested-action:hover { filter: brightness(1.09); }
 button.destructive-action { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 12px rgba(224, 60, 50, 0.3); }
 button.pill { padding-left: 26px; padding-right: 26px; }
-windowcontrols > button > image { transition: background 140ms ease, transform 160ms cubic-bezier(0.2, 1.5, 0.4, 1); }
-windowcontrols > button:hover > image { transform: scale(1.12); }
+windowcontrols > button > image { transition: background 150ms ease, transform 160ms var(--nx-ease-out); }
+windowcontrols > button:hover > image { transform: scale(1.06); }
 windowcontrols > button.close:hover > image { background: #f0564a; color: #ffffff; }
 
 /* fields glow in the accent colour while they have the keyboard */
 entry, searchbar entry, text.search, spinbutton { border-radius: var(--nx-r-row); }
 entry { background-color: var(--nx-fill); box-shadow: inset 0 1px 3px var(--nx-lift); }
 entry:focus-within { outline: 2px solid var(--nx-accent-text); outline-offset: -2px; box-shadow: 0 0 0 4px var(--nx-glow); }
-switch { transition: background 200ms ease; }
+switch { transition: background 150ms ease; }
 switch:checked { background-image: var(--nx-accent-fill); box-shadow: none; }
-switch > slider { box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); transition: all 220ms cubic-bezier(0.2, 1.4, 0.4, 1); }
+switch > slider { box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); transition: background-color 150ms ease, box-shadow 150ms ease; }
 scale highlight, progressbar > trough > progress, levelbar > trough > block.filled { background-image: var(--nx-accent-fill); }
 /* The toolkit turns the knob of a slider with marks by 45 degrees, to point at them; a knob that is not round then lies askew. */
-scale > trough > slider { transform: none; background: #ffffff; box-shadow: 0 1px 5px rgba(0, 0, 0, 0.42); transition: transform 160ms cubic-bezier(0.2, 1.5, 0.4, 1); }
-scale > trough > slider:hover { transform: scale(1.14); }
+scale > trough > slider { transform: none; background: #ffffff; box-shadow: 0 1px 5px rgba(0, 0, 0, 0.42); transition: transform 160ms var(--nx-ease-out); }
+scale > trough > slider:hover { transform: scale(1.08); }
 checkbutton > check:checked, checkbutton > radio:checked { background-image: var(--nx-accent-fill); box-shadow: none; }
 
 /* raised surfaces */
@@ -58,14 +58,14 @@ floating-sheet > sheet, bottom-sheet > sheet { background-color: var(--dialog-bg
 floating-sheet > sheet, window.dialog { border-radius: var(--nx-r-pane); }
 .mono { font-family: "JetBrains Mono", monospace; }
 .dim { color: var(--nx-dim); }
-.small { font-size: 0.9em; }
-.section { font-weight: 650; font-size: 0.86em; color: var(--nx-dim); }
-.big { font-size: 1.7em; font-weight: 700; letter-spacing: -0.02em; }
+.small { font-size: 0.92em; }
+.section { font-weight: 600; font-size: 0.86em; color: var(--nx-dim); }
+.big { font-size: 1.75em; font-weight: 700; letter-spacing: -0.02em; }
 .accent-fill { background-image: var(--nx-accent-fill); color: var(--nx-accent-ink); }
 .pathbar button { padding: 2px 9px; font-weight: 500; min-height: 28px; }
 .statusbar { padding: 6px 14px; border-top: 1px solid var(--nx-line); color: var(--nx-dim); font-size: 0.86em; }
 gridview.files { background: var(--nx-view); padding: 10px; }
-gridview.files > child { border-radius: var(--nx-r-tile); padding: 8px 4px; transition: background 130ms ease; }
+gridview.files > child { border-radius: var(--nx-r-tile); padding: 8px 4px; transition: background 150ms ease; }
 gridview.files > child:hover { background: var(--nx-fill); }
 gridview.files > child:selected { background: color-mix(in srgb, var(--nx-accent) 26%, transparent); color: var(--nx-fg); }
 .drop-target { box-shadow: inset 0 0 0 2px var(--nx-accent); }
@@ -75,11 +75,13 @@ gridview.files > child:selected { background: color-mix(in srgb, var(--nx-accent
 .calc-result { font-size: 40px; font-weight: 600; font-feature-settings: "tnum"; letter-spacing: -0.02em; min-height: 52px; }
 .calc-result.long { font-size: 30px; }
 .calc-result.longer { font-size: 22px; }
-.calc-input { font-size: 18px; background: none; border: none; outline: none; box-shadow: none; }
+.calc-input { font-size: 18px; background: none; border: none; outline: none; box-shadow: none; border-radius: var(--nx-r-item); }
+.calc-input:focus-within { outline: none; box-shadow: none; }          /* the only field of the window: the line for writing says enough */
 .calc-key { font-size: 18px; border-radius: var(--nx-r-item); min-height: 30px; padding-top: 4px; padding-bottom: 4px; font-weight: 500; background-color: var(--nx-fill); background-image: linear-gradient(to bottom, var(--nx-sheen), rgba(255, 255, 255, 0) 90%); border: none; box-shadow: var(--nx-raise); }
 .calc-key:hover { background-color: var(--nx-fill-strong); }
 .calc-key.fn { background-color: transparent; color: var(--nx-dim); }
 .calc-key.op { color: var(--nx-accent-text); }
+.calc-key.op, .calc-key.go { font-size: 28px; font-weight: 700; padding-top: 0; padding-bottom: 0; }          /* the signs are drawn small in the typeface, and they are pressed most */
 .calc-key.go { background-image: var(--nx-accent-fill); color: var(--nx-accent-ink); border-color: transparent; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36); }
 
 /* calendar */
@@ -87,9 +89,9 @@ gridview.files > child:selected { background: color-mix(in srgb, var(--nx-accent
 .cal-day:hover { background: var(--nx-fill-strong); }
 .cal-day.today .cal-num { background-image: var(--nx-accent-fill); color: var(--nx-accent-ink); border-radius: 99px; box-shadow: none; }
 .cal-day.picked { border-color: var(--nx-accent); }
-.cal-day.other { opacity: 0.45; background: transparent; box-shadow: none; }
-.cal-num { min-width: 24px; min-height: 24px; font-feature-settings: "tnum"; font-weight: 550; }
-.cal-chip { font-size: 0.78em; border-radius: 99px; padding: 1px 8px; background: color-mix(in srgb, var(--nx-accent) 26%, transparent); }
+.cal-day.other { opacity: 0.74; background: transparent; box-shadow: none; }
+.cal-num { min-width: 24px; min-height: 24px; font-feature-settings: "tnum"; font-weight: 600; }
+.cal-chip { font-size: 0.8em; border-radius: 99px; padding: 1px 8px; background: color-mix(in srgb, var(--nx-accent) 26%, transparent); }
 
 /* monitor */
 .pad-card { padding: 14px 16px; }
@@ -103,7 +105,7 @@ window.terminal.clear { background: none; }
 window.terminal.clear headerbar, window.terminal.clear tabbar .box, window.terminal.clear searchbar > revealer > box { background-color: var(--nx-window); }
 .editor { font-family: "JetBrains Mono", monospace; font-size: 11pt; }
 .stage { background: #090b0f; color: #f3f5f9; }
-.note-body { font-size: 1.08em; }
+.note-body { font-size: 1.06em; }
 .swatch { min-width: 34px; min-height: 34px; border-radius: 99px; padding: 0; border: none; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); }
 .swatch:hover { transform: scale(1.1); }
 .swatch:checked { outline: 2px solid var(--nx-fg); outline-offset: 2px; }
@@ -117,9 +119,9 @@ window.terminal.clear headerbar, window.terminal.clear tabbar .box, window.termi
 
 /* Settings > Security: the mark in front of each reading */
 .nx-state { min-width: 24px; min-height: 24px; border-radius: var(--nx-r-key); font-weight: 800; font-size: 12px; margin: 0 2px; }
-.nx-state.good { background: alpha(@success_color, 0.20); color: @success_color; }
-.nx-state.attention { background: alpha(@warning_color, 0.26); color: @warning_color; }
-.nx-state.info { background: alpha(currentColor, 0.10); color: alpha(currentColor, 0.65); font-style: italic; font-family: serif; font-size: 14px; }
+.nx-state.good { background: alpha(@success_color, 0.20); color: color-mix(in srgb, var(--success-color) 55%, var(--nx-fg)); }
+.nx-state.attention { background: alpha(@warning_color, 0.26); color: color-mix(in srgb, var(--warning-color) 55%, var(--nx-fg)); }
+.nx-state.info { background: alpha(currentColor, 0.10); color: alpha(currentColor, 0.85); font-style: italic; font-family: serif; font-size: 14px; }
 
 /* one of several: the chosen one carries the accent colour */
 .linked > button.toggle.text-button:checked:not(.flat):not(.suggested-action):not(.destructive-action):not(.link) { background-image: var(--nx-tab-fill); color: var(--nx-tab-ink); }
@@ -132,14 +134,14 @@ window.terminal.clear headerbar, window.terminal.clear tabbar .box, window.termi
 .rail-pane button.flat { color: var(--nx-rail-fg); }
 .set-rail, .rail-pane .navigation-sidebar { background: transparent; color: var(--nx-rail-fg); }
 .set-rail { padding: 0 8px; }
-.set-rail > row { padding: 10px 14px; margin: 2px 4px; border-radius: var(--nx-r-row); transition: background-color 130ms ease; }
+.set-rail > row { padding: 10px 14px; margin: 2px 4px; border-radius: var(--nx-r-row); transition: background-color 150ms ease; }
 .set-rail > row image, .rail-pane .navigation-sidebar row image { color: var(--nx-rail-dim); }
 .set-rail > row:hover, .rail-pane .navigation-sidebar row:hover { background-color: var(--nx-rail-hover); }
 .set-rail > row:selected, .rail-pane .navigation-sidebar row:selected { background-image: var(--nx-pick-fill); color: var(--nx-pick-ink); box-shadow: var(--nx-pick-shadow); }
 .set-rail > row:selected image, .rail-pane .navigation-sidebar row:selected image { color: var(--nx-pick-icon); }
 .set-rail > row:selected .dim, .rail-pane .navigation-sidebar row:selected .dim { color: var(--nx-pick-dim); }
 .set-area { font-weight: 600; }
-.set-title { font-size: 2.1em; font-weight: 750; letter-spacing: -0.02em; margin-top: 10px; }
+.set-title { font-size: 2em; font-weight: 700; letter-spacing: -0.02em; margin-top: 10px; }
 button.set-tab { border-radius: 99px; padding: 7px 16px; margin: 0 6px 6px 0; font-weight: 600; color: var(--nx-dim); background: var(--nx-fill); box-shadow: var(--nx-raise); }
 button.set-tab:hover { color: var(--nx-fg); background: var(--nx-fill-strong); }
 button.set-tab:checked { color: var(--nx-tab-ink); background-image: var(--nx-tab-fill); box-shadow: var(--nx-tab-shadow); }
@@ -157,24 +159,24 @@ preferencesgroup row .subtitle, preferencesgroup .description, preferencesgroup 
 preferencesgroup row .prefixes image { -gtk-icon-size: 22px; }
 .set-rail > row { font-size: 1.06em; }
 /* a large window: larger words and more air, in every application */
-window.roomy { font-size: 1.14em; }
+window.roomy { font-size: 1.12em; }
 window.roomy preferencespage list.boxed-list > row { padding: 9px 9px; }
 window.roomy button.set-tab { padding: 9px 20px; }
-preferencesgroup > box > box.header .heading { font-size: 1.06em; font-weight: 650; }
+preferencesgroup > box > box.header .heading { font-size: 1.06em; font-weight: 600; }
 .number { min-width: 28px; min-height: 28px; border-radius: 99px; background-image: var(--nx-accent-fill); color: var(--nx-accent-ink); font-weight: 700; }
 .arrangement { background: var(--nx-well); border: none; border-radius: var(--nx-r-card); }
 .try-pad { color: var(--nx-dim); }
 
 /* store */
 .badge { background-image: var(--nx-accent-fill); color: var(--nx-accent-ink); border-radius: 99px; padding: 2px 9px; font-size: 0.8em; font-weight: 700; }
-.store-card { transition: background-color 140ms ease, border-color 140ms ease, transform 160ms ease-out; background-color: var(--card-bg-color); border: none; border-radius: var(--nx-r-card); box-shadow: var(--nx-raise); }
+.store-card { transition: background-color 150ms ease, border-color 150ms ease, transform 160ms var(--nx-ease-out); background-color: var(--card-bg-color); border: none; border-radius: var(--nx-r-card); box-shadow: var(--nx-raise); }
 .store-card:hover { background-color: color-mix(in srgb, var(--card-bg-color) 82%, white); }
 .store-card:focus-visible { outline: 2px solid var(--nx-accent-text); outline-offset: -2px; }
 .store-card button { min-height: 30px; padding: 2px 12px; }
 .store-hero, .app-head { padding: 22px 28px; border-radius: var(--nx-r-pane); }
 .store-hero { box-shadow: none; }            /* the row of banners ends at their edge: a shadow would be cut off square */
 .store-hero .hero-line { font-size: 2em; font-weight: 800; letter-spacing: -0.03em; }
-.store-hero .hero-sub { opacity: 0.86; }
+.store-hero .hero-sub { opacity: 0.96; }
 .shot { border-radius: var(--nx-r-tile); background-color: var(--nx-well); }
 
 /* screenshot, clock, reader */
@@ -182,10 +184,10 @@ preferencesgroup > box > box.header .heading { font-size: 1.06em; font-weight: 6
 .shot-mode:checked { background-image: var(--nx-accent-fill); color: var(--nx-accent-ink); box-shadow: none; }
 .toolbar { padding: 6px; }
 .small-swatch { min-width: 20px; min-height: 20px; }
-.clock-now { font-size: 2.6em; font-weight: 700; font-feature-settings: "tnum"; letter-spacing: -0.02em; }
+.clock-now { font-size: 2.5em; font-weight: 700; font-feature-settings: "tnum"; letter-spacing: -0.02em; }
 .clock-count { font-size: 4.4em; font-weight: 700; font-feature-settings: "tnum"; letter-spacing: -0.03em; }
 .clock-place { font-size: 1.3em; font-weight: 600; font-feature-settings: "tnum"; }
-.clock-spin { font-size: 1.8em; font-weight: 700; font-feature-settings: "tnum"; }
+.clock-spin { font-size: 1.75em; font-weight: 700; font-feature-settings: "tnum"; }
 .desk { background-color: var(--nx-well); }
 .sheet { box-shadow: 0 3px 14px rgba(0, 0, 0, 0.35); }
 row spinbutton, row.spin spinbutton { background: none; border: none; box-shadow: none; }
@@ -213,25 +215,25 @@ button.sp-kind { padding: 18px 20px; font-weight: 400; }
 button.sp-thing { padding: 8px 10px; font-weight: 500; border-radius: var(--nx-r-row); }
 button.sp-off { min-width: 22px; min-height: 22px; padding: 3px; opacity: 0.55; }
 button.sp-off:hover, button.sp-off:focus-visible { opacity: 1; }
-.sp-clock { font-size: 2.5em; font-weight: 750; letter-spacing: -0.02em; }
+.sp-clock { font-size: 2.5em; font-weight: 700; letter-spacing: -0.02em; }
 .sp-task { padding: 3px 2px 3px 4px; }
 .struck { text-decoration: line-through; }
 .sp-paper { border-radius: 16px; background-color: var(--nx-fill); }
 textview.sp-note, textview.sp-note > text { background: none; color: var(--nx-fg); }
 .hub-banner { padding: 0 24px 0 26px; min-height: 126px; background-image: linear-gradient(to right, var(--nx-sheen), rgba(255, 255, 255, 0) 60%); }
-.hub-hello { font-size: 1.9em; font-weight: 750; letter-spacing: -0.02em; }
+.hub-hello { font-size: 2em; font-weight: 700; letter-spacing: -0.02em; }
 .hub-sub { color: var(--nx-dim); font-size: 1.06em; }
 .hub-act { padding: 9px 20px; border-radius: var(--nx-r-row); }
-.hub-stat { padding: 15px 17px; font-weight: 400; color: var(--nx-hue-ink); transition: transform 160ms ease-out, filter 140ms ease; }
+.hub-stat { padding: 15px 17px; font-weight: 400; color: var(--nx-hue-ink); transition: transform 160ms var(--nx-ease-out), filter 150ms ease; }
 .hub-stat:hover { transform: translateY(-2px); filter: brightness(1.04); }
 .hue-mint { background-image: linear-gradient(to bottom, color-mix(in srgb, var(--nx-mint) 80%, white), var(--nx-mint)); }
 .hue-ice { background-image: linear-gradient(to bottom, color-mix(in srgb, var(--nx-ice) 70%, white), var(--nx-ice)); }
 .hue-sky { background-image: linear-gradient(to bottom, color-mix(in srgb, var(--nx-sky) 80%, white), var(--nx-sky)); }
 .hue-lilac { background-image: linear-gradient(to bottom, color-mix(in srgb, var(--nx-lilac) 80%, white), var(--nx-lilac)); }
 .hub-sign { padding: 7px; border-radius: var(--nx-r-key); background-color: rgba(255, 255, 255, 0.36); box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.7), 0 2px 5px rgba(24, 42, 64, 0.16); }
-.hub-name { font-weight: 650; }
-.hub-value { font-size: 1.75em; font-weight: 750; letter-spacing: -0.02em; font-feature-settings: "tnum"; }
-.hub-under { font-size: 0.9em; color: var(--nx-dim); }
+.hub-name { font-weight: 600; }
+.hub-value { font-size: 1.75em; font-weight: 700; letter-spacing: -0.02em; font-feature-settings: "tnum"; }
+.hub-under { font-size: 0.92em; color: var(--nx-dim); }
 .hub-stat .hub-under { color: var(--nx-hue-dim); }
 .hub-card { padding: 16px 20px; }
 .hub-title { font-size: 1.12em; font-weight: 700; }
@@ -262,9 +264,9 @@ window.maximized .web-sheet:not(.bare) { margin-bottom: 9px; }
 .web-bar { padding: 0 2px; }
 .web-keys button, .web-row button.flat { min-width: 20px; min-height: 20px; }
 entry.address { min-height: 38px; padding: 0 14px; }
-.private-mark { padding: 4px 12px; border-radius: 99px; font-weight: 650; background-image: var(--nx-accent-fill); color: var(--nx-accent-ink); }
+.private-mark { padding: 4px 12px; border-radius: 99px; font-weight: 600; background-image: var(--nx-accent-fill); color: var(--nx-accent-ink); }
 .btabs { padding: 5px 4px 9px; }
-.btab { border-radius: var(--nx-r-key); color: var(--nx-dim); transition: background-color 150ms ease, box-shadow 180ms ease, color 150ms ease; }
+.btab { border-radius: var(--nx-r-key); color: var(--nx-dim); transition: background-color 150ms ease, box-shadow 150ms ease, color 150ms ease; }
 .btab:hover { background-color: var(--nx-fill); color: var(--nx-fg); }
 .btab.on { color: var(--nx-pick-ink); background-image: var(--nx-pick-fill); box-shadow: var(--nx-pick-shadow); }
 button.btab-press, button.btab-press:hover, button.btab-press:active { padding: 7px 6px 7px 12px; min-height: 22px; background: none; box-shadow: none; color: inherit; font-weight: 600; }
@@ -286,7 +288,7 @@ button.btab-off:hover, button.btab-off:focus-visible { opacity: 1; }
 .btabs-pads .btab.on { background-image: var(--nx-accent-fill); color: var(--nx-accent-ink); box-shadow: inset 4px 4px 8px rgba(16, 34, 74, 0.42), inset -3px -3px 6px rgba(255, 255, 255, 0.16); }
 .btabs-pads button.btab-press, .btabs-pads button.btab-press:hover { padding: 12px; min-width: 20px; }
 .btabs-chips .btab { border-radius: 14px; background-color: var(--nx-fill); }
-.web-large entry.address { min-height: 46px; padding: 0 20px; font-size: 1.05em; }
+.web-large entry.address { min-height: 46px; padding: 0 20px; font-size: 1.06em; }
 .btabs-slabs { padding: 4px 6px 12px; }
 .btabs-slabs .btab { border-radius: 12px; background-color: var(--nx-raised); color: var(--nx-fg); box-shadow: 3px 3px 0 0 color-mix(in srgb, var(--nx-raised) 66%, #0a0a18), 0 6px 12px var(--nx-lift); }
 .btabs-slabs .btab.on { color: var(--nx-pick-ink); box-shadow: 3px 3px 0 0 var(--nx-dim), 0 6px 12px var(--nx-lift); }
@@ -356,3 +358,14 @@ window.slides { background: #000000; }
 .slides-bar label, .slides-bar button, .slides-bar button image { color: #ffffff; }
 .slides-bar button { background: none; box-shadow: none; border: none; min-width: 38px; min-height: 38px; padding: 0; }
 .slides-bar button:hover { background-color: rgba(255, 255, 255, 0.16); }
+/* A window without the focus steps back, but its title and keys stay readable: the toolkit halves their strength. */
+headerbar:backdrop > windowhandle, toolbarview > .top-bar:backdrop > windowhandle, toolbarview > .bottom-bar:backdrop > windowhandle, tabbar .box:backdrop > scrolledwindow, tabbar .box:backdrop > .start-action, tabbar .box:backdrop > .end-action,
+searchbar > revealer > box:backdrop > *, actionbar > revealer > box:backdrop > *, banner > revealer > widget:backdrop > label, banner > revealer > widget:backdrop > button { filter: opacity(0.9); }
+toolbarview > .top-bar headerbar:backdrop > windowhandle, toolbarview > .bottom-bar headerbar:backdrop > windowhandle, toolbarview > .top-bar tabbar .box:backdrop > scrolledwindow, toolbarview > .bottom-bar tabbar .box:backdrop > scrolledwindow, tabbar.inline .box:backdrop > scrolledwindow,
+toolbarview > .top-bar tabbar .box:backdrop > .start-action, toolbarview > .bottom-bar tabbar .box:backdrop > .start-action, tabbar.inline .box:backdrop > .start-action, toolbarview > .top-bar tabbar .box:backdrop > .end-action, toolbarview > .bottom-bar tabbar .box:backdrop > .end-action,
+tabbar.inline .box:backdrop > .end-action, toolbarview > .top-bar searchbar > revealer > box:backdrop > *, toolbarview > .bottom-bar searchbar > revealer > box:backdrop > *, searchbar.inline > revealer > box:backdrop > *,
+toolbarview > .top-bar actionbar > revealer > box:backdrop > *, toolbarview > .bottom-bar actionbar > revealer > box:backdrop > * { filter: none; }
+.nav-search > entry > image { opacity: 0.88; color: inherit; }
+entry > text > placeholder { opacity: 0.86; }
+button.destructive-action:not(.flat):not(.memo-key) { color: color-mix(in srgb, var(--destructive-color) 70%, var(--nx-fg)); }
+avatar:not(.image) { background-image: var(--nx-accent-fill); color: var(--nx-accent-ink); }          /* the letters of a person without a picture, in the colour of the desktop */

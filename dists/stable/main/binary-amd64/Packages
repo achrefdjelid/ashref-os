@@ -1,5 +1,5 @@
 Package: ashref-branding
-Version: 5.0.0
+Version: 5.1.1
 Architecture: all
 Maintainer: Ashref OS <packages@ashref-os.invalid>
 Section: misc
@@ -8,36 +8,36 @@ Depends: ashref-desktop
 Conflicts: nexus-branding
 Replaces: nexus-branding
 Description: Ashref OS name, boot menu theme and recovery entry
-Filename: pool/main/a/ashref-branding/ashref-branding_5.0.0_all.deb
-Size: 1170982
-SHA256: 49621ba3bfd7715c3819bf7f0534f3895a0c7477423210eb302134f360b4a680
-SHA512: d5d60682f149d232a80a629dbed340832a942711ea6c6a7f795ec24410da56f478fa3907f0ca0ad29c0da6301c1c2398c7ffa9632a180d0a1fa0e65f4f97cb6b
+Filename: pool/main/a/ashref-branding/ashref-branding_5.1.1_all.deb
+Size: 1171012
+SHA256: 630d19216ab8d0b27e4322c5203f8d95935dc8e8b218c4b52d5b10e508739edb
+SHA512: dd1604c654c2dcded90fde5360f8a3afb743a354430ed76e2585f6ff434d14e8f14c70a9c7fd3301d7c4a9dbbc22b9a9463c5c4b9128600d2dc18d90c00a3cf7
 
 Package: ashref-desktop
-Version: 5.0.0
+Version: 5.1.1
 Architecture: amd64
 Maintainer: Ashref OS <packages@ashref-os.invalid>
 Section: misc
 Priority: optional
-Depends: python3, libglib2.0-bin, python3-gi, python3-gi-cairo, python3-psutil, python3-icalendar, python3-dateutil, gir1.2-gtk-4.0, gir1.2-adw-1, gir1.2-gtk4layershell-1.0, gir1.2-webkit-6.0, gir1.2-gtksource-5, gir1.2-vte-3.91, gir1.2-nm-1.0, gir1.2-packagekitglib-1.0, gir1.2-poppler-0.18, gir1.2-secret-1, gir1.2-polkit-1.0, wayfire, cage, greetd, gtklock, swayidle, wlr-randr, wl-clipboard, grim, slurp, wf-recorder, python3-cryptography, python3-nacl, libqrencode4, libjs-pdf, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, brightnessctl, ddcutil, wlsunset, pipewire-pulse, pulseaudio-utils, network-manager, bluez, upower, udisks2, eject, packagekit, ufw, polkitd, bubblewrap, xdg-dbus-proxy, flatpak, gir1.2-flatpak-1.0, wtype, wireplumber, libarchive-tools, 7zip, rsync, plymouth, fonts-quicksand, fonts-vazirmatn-variable, fonts-inter, fonts-roboto-unhinted, fonts-manrope, fonts-open-sans, fonts-jetbrains-mono, librsvg2-common, adwaita-icon-theme, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, systemd
+Depends: python3, libglib2.0-bin, python3-gi, python3-gi-cairo, python3-psutil, python3-icalendar, python3-dateutil, gir1.2-gtk-4.0, gir1.2-adw-1, gir1.2-gtk4layershell-1.0, gir1.2-webkit-6.0, gir1.2-gtksource-5, gir1.2-vte-3.91, gir1.2-nm-1.0, gir1.2-packagekitglib-1.0, gir1.2-poppler-0.18, gir1.2-secret-1, gir1.2-polkit-1.0, wayfire, cage, greetd, gtklock, swayidle, wlr-randr, wl-clipboard, grim, slurp, wf-recorder, python3-cryptography, python3-nacl, libqrencode4, libjs-pdf, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, brightnessctl, ddcutil, wlsunset, pipewire-pulse, pulseaudio-utils, network-manager, bluez, upower, udisks2, eject, packagekit, ufw, polkitd, bubblewrap, xdg-dbus-proxy, flatpak, gir1.2-flatpak-1.0, wtype, wireplumber, libarchive-tools, 7zip, rsync, plymouth, fonts-quicksand, fonts-vazirmatn-variable, fonts-droid-fallback, fonts-inter, fonts-roboto-unhinted, fonts-manrope, fonts-open-sans, fonts-jetbrains-mono, librsvg2-common, adwaita-icon-theme, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, systemd
 Conflicts: nexus-desktop
 Replaces: nexus-desktop
-Ashref-News: Your computer opens for you alone, and files open and save in a window of our own.
+Ashref-News: Everything moves as one: quicker, softer, and with music.
 Description: Ashref OS desktop shell, applications, login screen and system service
-Filename: pool/main/a/ashref-desktop/ashref-desktop_5.0.0_amd64.deb
-Size: 70967462
-SHA256: 7675b81f2ba14e29ab8bab2b9a2f8a1a9d504751283d6b40d07b9d45206cbc26
-SHA512: e07a3fa2ad8286890626950621de3a017771c15a6bd5be7755e26f2c09dfad42e7cd531f3a25a3634ae9c7360036c35c5e208f8f1523428fd02d2f9855f42f97
+Filename: pool/main/a/ashref-desktop/ashref-desktop_5.1.1_amd64.deb
+Size: 71494688
+SHA256: 0eca372dfe52201eedb8c9d380c0b09444c5b44210afc9a05284bf5021ece353
+SHA512: d409fab9013ebb3698746dc6bdf9a437713eb1812ee557be5cd412d312733219de52da1df9ebca77b3763d5b00f57e616a58418a713885bf8f7bb64e2face1f8
 
 Package: ashref-installer
-Version: 5.0.0
+Version: 5.1.1
 Architecture: all
 Maintainer: Ashref OS <packages@ashref-os.invalid>
 Section: misc
 Priority: optional
 Depends: calamares, squashfs-tools, ashref-desktop
 Description: Ashref OS installer configuration (live system only)
-Filename: pool/main/a/ashref-installer/ashref-installer_5.0.0_all.deb
-Size: 1516794
-SHA256: 410f81605dff0b91164d768064c64a990c816df91a1134b6f1f5e6392d4149c9
-SHA512: 4e2c1b8a312b63232ad428cccf8f43e0380550b36c8939ae32e385b59253ac65e89e883006f7807bf9481b65fe285d01a7709a1488cca1e3cd0a67cf5a838654
+Filename: pool/main/a/ashref-installer/ashref-installer_5.1.1_all.deb
+Size: 1516758
+SHA256: 08a89a50eb8656bd9cdd4ee8294c55c287347157100e420a864ba988702869f5
+SHA512: 0441955856e07a09ba87438da203e0db0a25dc2722afa406314014876dcb6aed877f1bd18c9f3c1443bc65ee684536f43c018fa6f60971f05a7de31c06dd51b9

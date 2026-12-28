@@ -2,7 +2,7 @@
 
 The newest version comes first.
 
-## 5.1.0 (28 December 2026)
+## 5.1.1 (28 December 2026)
 
 Everything moves as one: quicker, softer, and with music.
 
@@ -17,6 +17,7 @@ Everything moves as one: quicker, softer, and with music.
 - The lock screen is drawn by the graphics chip and follows softly while the cover grows and shrinks.
 - Every window wears our own title bar, in the look of your template: programs that bring none of their own have round keys, soft corners and a clear title now.
 - A window that fills half the screen, or all of it, comes loose at once when you pull it by its bar, however quick the hand is.
+- A window that becomes smaller leaves the desktop around it clean at once, also when its program takes a moment to answer.
 - The volume keys answer at once, also when one is held.
 - Laptops are quick without the charger too: the computer has its full speed while you use it, and rests as soon as you stop. Settings, Power and lock, Power.
 - The usual power mode comes back by itself once the battery is charged again, also when the computer was off meanwhile.

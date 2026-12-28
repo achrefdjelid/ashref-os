@@ -7,6 +7,10 @@
  * wlr_surface_node_t is led to a function of our own. That one lets Wayfire make its instance as ever and puts a second around it, which hands
  * on everything but the drawing. The entry is only touched when it holds what is expected; otherwise nothing is changed and the picture is as
  * soft as Wayfire makes it. The page of the table is writable for that moment only.
+ *
+ * The same place mends what stayed behind when a window became smaller. Wayfire waits a tenth of a second for a program to answer with its
+ * new size and then goes on without it, with the picture it still has. When the smaller picture came at last, only that much was drawn
+ * again: the rest of the large one stayed on the desktop, beside and below the window. Now the place of the former picture is drawn again too.
  */
 #include <cstring>
 #include <dlfcn.h>
@@ -24,6 +28,7 @@
 using namespace wf::scene;
 using make_t = void (*)(wlr_surface_node_t*, std::vector<render_instance_uptr>&, damage_callback, wf::output_t*);
 static make_t original = nullptr;
+static constexpr int EDGE = 96;     /* wider than the shadow of any program's own window */
 
 class sharp_instance_t : public render_instance_t
 {
@@ -89,8 +94,16 @@ class sharp_instance_t : public render_instance_t
 static void make(wlr_surface_node_t *node, std::vector<render_instance_uptr>& instances, damage_callback push, wf::output_t *shown_on)
 {
     /* Laid onto whole dots, the picture lies up to half a dot beside its logical box. */
-    auto wider = [push] (wf::region_t region)
+    auto wider = [push, node, former = node->get_bounding_box()] (wf::region_t region) mutable
     {
+        /* Another size: the former picture has to go. The edge of a window (its shadow) may have changed with it, which moves the picture. */
+        const auto now = node->get_bounding_box();
+        if ((now.width < former.width) || (now.height < former.height))
+        {
+            region |= wf::geometry_t{former.x - EDGE, former.y - EDGE, former.width + 2 * EDGE, former.height + 2 * EDGE};
+        }
+
+        former = now;
         for (auto& output : wf::get_core().output_layout->get_outputs())
         {
             if (!snap::whole(output->handle->scale))

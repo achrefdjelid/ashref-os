@@ -84,7 +84,7 @@ Settings never runs as root. When a change needs administrator rights it calls `
 4. runs the standard Debian tool (`ufw`, `useradd`, `chpasswd`, `apt-get` …) with an argument list, never a shell;
 5. appends who, what and the result to `/var/log/ashref/audit.log`. Passwords are never written.
 
-Methods: firewall on/off and rules, create/delete users, administrator rights, passwords, automatic login,
+Methods: firewall on/off and rules, create/delete users, administrator rights, passwords,
 automatic updates, checking for and installing a new Ashref OS version, package repair, reading the audit log. Polkit actions are in
 `packaging/desktop/polkit/org.ashrefos.system.policy`.
 
@@ -219,6 +219,9 @@ What protects the system, and what does not:
   the right password included (`pam_faillock`, settings in `/etc/security/ashref-faillock.conf`). It covers the
   login screen, the lock screen and administrator prompts; the count is kept on the drive, so a restart does not
   clear it, and an administrator can release an account at once. The login screen says how long is left.
+- **Always a password**: the sign-in screen comes at every start (only the live system, whose password is public, signs in by itself), and
+  `ashref-idle` locks before sleep and some seconds before the screen goes off, or after 15 minutes where the screen stays on. None of it is a
+  setting. The password typed at the sign-in screen also opens the store of saved passwords, so no window asks for that later.
 - **Lock screen**: a session-lock client. If it crashes the compositor keeps the screen blank instead of
   revealing the desktop.
 - **Disk encryption**: LUKS2 for the system partition, optional at installation. The passphrase is stretched with
@@ -410,7 +413,7 @@ Everything runs as an ordinary user inside user namespaces.
   memory, the medium check, and a deliberately damaged copy that the check has to reject.
 - **Installation tests** (`tests/vm/install.py`): click through the real installer, restart from the disk, log
   in at the login screen, exercise the system service (firewall, accounts, updates, audit log, refusals), use
-  recovery mode and start the safe-graphics entry. BIOS, UEFI with Secure Boot, encrypted and automatic-login
+  recovery mode and start the safe-graphics entry. BIOS, UEFI with Secure Boot and encrypted
   variants.
 - **Second drive** (`tests/vm/second_disk.py`): install on a USB drive in a computer whose internal drive holds a
   system, compare the internal drive bit for bit, and start the computer with either and both.

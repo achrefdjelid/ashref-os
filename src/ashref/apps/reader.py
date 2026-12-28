@@ -736,19 +736,13 @@ class Reader(AshrefApp):
     def save_copy(self):
         if self.doc is None:
             return
-        d = Gtk.FileDialog(title="Save a copy", initial_name=f"{self.path.stem} (copy).pdf", initial_folder=Gio.File.new_for_path(str(self.path.parent)))
-
-        def chosen(dialog, res):
-            try:
-                target = Path(dialog.save_finish(res).get_path())
-            except GLib.Error:
-                return                                  # nothing was chosen
+        def chosen(target):
             try:
                 self.write(target)
             except (GLib.Error, OSError) as e:
                 return self.error("The copy wasn't saved", e)
             self.toast(f"Saved as {target.name}")
-        d.save(self.get_active_window(), None, chosen)
+        self.pick_save(chosen, f"{self.path.stem} (copy).pdf", "Save a copy", self.path.parent)
 
     def ask_save(self, then):
         d = Adw.AlertDialog(heading="Keep the highlights?", body=f"{self.path.name} has highlights that aren't saved yet.", close_response="cancel", default_response="save")

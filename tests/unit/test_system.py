@@ -746,24 +746,13 @@ class AutomaticLogin(Temp):
     def test_shipped_file_always_shows_the_login_screen(self):
         self.assertEqual(autologin.current(self.path), "")
 
-    def test_set_replace_and_clear(self):
-        import tomllib
-        autologin.set_user("ada", self.path)
-        self.assertEqual(autologin.current(self.path), "ada")
-        autologin.set_user("grace", self.path)
-        data = tomllib.loads(Path(self.path).read_text())
-        self.assertEqual(data["initial_session"], {"command": autologin.SESSION, "user": "grace"})
-        self.assertEqual(data["default_session"]["user"], "_greetd")   # the login screen itself is untouched
-        self.assertEqual(Path(self.path).read_text().count("[initial_session]"), 1)
-        autologin.set_user("", self.path)
-        self.assertEqual(Path(self.path).read_text(), self.shipped)
-        self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o644)
-
-    def test_names_that_could_alter_the_file_are_refused(self):
-        for name in ('x"\ncommand = "/bin/sh', "Root", "a b", "a" * 33, "-x", "ada\n[terminal]"):
-            with self.assertRaises(ValueError, msg=name):
-                autologin.set_user(name, self.path)
-        self.assertEqual(Path(self.path).read_text(), self.shipped)
+    def test_only_the_live_system_signs_in_by_itself(self):
+        Path(self.path).write_text(self.shipped + '\n[initial_session]\ncommand = "/usr/bin/ashref-session"\nuser = "ada"\n')
+        self.assertEqual(autologin.current(self.path), "ada")         # what an earlier version left is seen, and an update takes it away
+        self.assertFalse(hasattr(autologin, "set_user"))
+        self.assertNotIn("AutomaticLogin", (ROOT / "src/ashref/daemon/ashrefd.py").read_text())
+        scripts = [p for p in (ROOT / "packaging").rglob("*") if p.is_file() and p.suffix not in (".gpg", ".png", ".svg") and "initial_session" in p.read_text(errors="replace")]
+        self.assertEqual([p.name for p in scripts], ["live-setup"])
 
     def test_unreadable_or_odd_files_mean_no_automatic_login(self):
         self.assertEqual(autologin.current(str(self.dir / "missing.toml")), "")
@@ -860,10 +849,10 @@ class Scripts(unittest.TestCase):
             line = line.split("#")[0].strip()
             if line.startswith("- ") and not line.startswith(("- show", "- exec")):
                 steps.add(line[2:].strip())
-        self.assertLessEqual({"ashrefboot", "ashreflogin"}, steps)
+        self.assertLessEqual({"ashrefboot"}, steps)
         ours = {p.name for p in (ROOT / "packaging/installer/root/usr/lib/ashref/calamares-modules").iterdir()}
         configured = {p.stem for p in (etc / "modules").glob("*.conf")}
-        self.assertLessEqual({"ashrefboot", "ashreflogin"}, ours)
+        self.assertLessEqual({"ashrefboot"}, ours)
         for module in ours:
             self.assertTrue((ROOT / "packaging/installer/root/usr/lib/ashref/calamares-modules" / module / "main.py").is_file(), module)
         no_settings_needed = {"summary", "localecfg", "networkcfg", "hwclock", "initramfscfg"} | ours

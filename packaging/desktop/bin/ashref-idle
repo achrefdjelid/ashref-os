@@ -1,14 +1,20 @@
 #!/bin/sh
-# Lock, suspend and shut down after inactivity, and lock before sleeping, each only where the settings ask for it.
-eval "$(PYTHONPATH=/usr/lib/ashref python3 -c 'from ashref.core.config import Settings
-s = Settings(); print("lock=%d sleep=%d wake=%d off=%d" % (s.get("power.lock_after"), s.get("power.suspend_after"), s.get("power.lock_on_sleep"), s.get("power.off_after")))')"
+# Lock, suspend and shut down after inactivity, and lock before sleeping.
+# The lock is not a choice: before the computer sleeps, when its lid is closed, and as the screen goes off. Only the live system, whose
+# password is public, stays open: somebody may be installing from it.
+eval "$(PYTHONPATH=/usr/lib/ashref python3 -c 'from ashref.core import security
+from ashref.core.config import Settings
+s = Settings(); print("lock=%d sleep=%d off=%d" % (security.locks_after(s), s.get("power.suspend_after"), s.get("power.off_after")))')"
+[ "${lock:-0}" -ge 30 ] || lock=900                # whatever happened above, there is a lock
+live=${ASHREF_LIVE-$([ -e /run/live/medium ] && echo 1)}
 # Neither while the screen is recorded.
 busy="PYTHONPATH=/usr/lib/ashref python3 -c 'import sys; from ashref.core import recording; sys.exit(not recording.state())' 2>/dev/null"
 set -- -w lock ashref-lock
-[ "$wake" = 1 ] && set -- "$@" before-sleep ashref-lock
-[ "$lock" -gt 0 ] && set -- "$@" timeout "$lock" "$busy || loginctl lock-session"
-[ "$sleep" -gt 0 ] && set -- "$@" timeout "$sleep" "$busy || systemctl suspend"
+# A few seconds ahead of the screen, so that the lock screen is there before it goes dark and is what comes up again.
+[ -n "$live" ] || set -- "$@" before-sleep ashref-lock timeout "$((lock - 5))" "$busy || ashref-lock"
+[ "${sleep:-0}" -gt 0 ] && set -- "$@" timeout "$sleep" "$busy || systemctl suspend"
 # A minute's notice first. Any key or movement starts the count again, so the second time is only reached by a computer nobody is at.
 tell="gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify 'Ashref OS' 0 system-shutdown-symbolic 'Shutting down in one minute' 'Press a key or move the pointer to stay.' '[]' '{}' 60000"
-[ "$off" -gt 0 ] && set -- "$@" timeout "$off" "$busy || $tell" timeout "$((off + 60))" "$busy || systemctl poweroff"
+[ "${off:-0}" -gt 0 ] && set -- "$@" timeout "$off" "$busy || $tell" timeout "$((off + 60))" "$busy || systemctl poweroff"
+[ -n "$ASHREF_SHOW" ] && { printf '%s\n' "$@"; exit; }        # for the tests
 exec swayidle "$@"

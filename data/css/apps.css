@@ -369,3 +369,11 @@ toolbarview > .top-bar actionbar > revealer > box:backdrop > *, toolbarview > .b
 entry > text > placeholder { opacity: 0.86; }
 button.destructive-action:not(.flat):not(.memo-key) { color: color-mix(in srgb, var(--destructive-color) 70%, var(--nx-fg)); }
 avatar:not(.image) { background-image: var(--nx-accent-fill); color: var(--nx-accent-ink); }          /* the letters of a person without a picture, in the colour of the desktop */
+
+/* the window for opening and saving files */
+.picker-foot { padding: 12px 16px 14px; border-top: 1px solid var(--nx-line); }
+.picker-foot > box > entry { min-height: 38px; }
+.picker-foot button { min-height: 36px; padding-left: 18px; padding-right: 18px; }
+columnview.picker-rows { background: var(--nx-view); }
+columnview.picker-rows > listview > row > cell { padding: 7px 10px; }
+columnview.picker-rows > header > button { padding: 6px 10px; color: var(--nx-dim); }

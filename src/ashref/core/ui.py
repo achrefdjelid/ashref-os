@@ -417,47 +417,14 @@ class AshrefApp(Adw.Application):
         if select:
             entry.select_region(*select)
 
-    @staticmethod
-    def dialog_failed(e: GLib.Error) -> bool:
-        """True for real file dialog errors; closing the dialog is not an error."""
-        return not (e.matches(Gtk.DialogError.quark(), Gtk.DialogError.DISMISSED)
-                    or e.matches(Gtk.DialogError.quark(), Gtk.DialogError.CANCELLED))
-
     def pick_open(self, run: Callable[[list[Path]], None], title="Open", patterns: tuple = (), multiple=False, folder=False):
-        d = Gtk.FileDialog(title=title)
-        if patterns:
-            f = Gtk.FileFilter(name="Supported files")
-            for p in patterns:
-                f.add_mime_type(p) if "/" in p else f.add_suffix(p)
-            store = Gio.ListStore.new(Gtk.FileFilter)
-            store.append(f)
-            store.append(Gtk.FileFilter(name="All files", patterns=["*"]))
-            d.set_filters(store)
+        """Choose files or a folder. `patterns` are kinds ("image/*") and endings ("pdf")."""
+        from ..apps import picker
+        rules = [(picker.MIME, p) if "/" in p else (picker.GLOB, f"*.{p}") for p in patterns]
+        picker.Picker(self, lambda got: got and run(got), picker.FOLDER if folder else picker.OPEN, title, multiple=multiple, parent=self.get_active_window(),
+                      filters=[("Files that fit", rules), ("All files", [(picker.GLOB, "*")])] if rules else [])
 
-        def done(dialog, res):
-            try:
-                if folder:
-                    got = [dialog.select_folder_finish(res)]
-                elif multiple:
-                    got = list(dialog.open_multiple_finish(res))
-                else:
-                    got = [dialog.open_finish(res)]
-            except GLib.Error as e:
-                if self.dialog_failed(e):
-                    self.error("Couldn't open the file", e)
-                return
-            run([Path(g.get_path()) for g in got if g.get_path()])
-        (d.select_folder if folder else d.open_multiple if multiple else d.open)(self.get_active_window(), None, done)
-
-    def pick_save(self, run: Callable[[Path], None], name: str, title="Save"):
-        d = Gtk.FileDialog(title=title, initial_name=name)
-
-        def done(dialog, res):
-            try:
-                got = dialog.save_finish(res)
-            except GLib.Error as e:
-                if self.dialog_failed(e):
-                    self.error("Couldn't save the file", e)
-                return
-            run(Path(got.get_path()))
-        d.save(self.get_active_window(), None, done)
+    def pick_save(self, run: Callable[[Path], None], name: str, title="Save as", folder: Path | None = None, closed: Callable[[], None] = lambda: None):
+        """Ask for the place and the name of a file that is to be written. A file that is there is only named after a question."""
+        from ..apps import picker
+        picker.Picker(self, lambda got: run(got[0]) if got else closed(), picker.SAVE, title, name=name, folder=folder, parent=self.get_active_window())

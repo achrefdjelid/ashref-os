@@ -52,7 +52,7 @@ def read_checks(settings) -> list[security.Check]:
         firewall = system.firewall()
     except Exception:                    # then the line says that the state isn't available
         firewall = None
-    return security.checks(settings.get("power.lock_after"), firewall)
+    return security.checks(security.locks_after(settings), firewall)
 
 
 def inspected() -> dict:
@@ -351,13 +351,13 @@ class Audit(Section):
         self.read(self.head, look, got, "Asking…")
 
     def keep(self):
-        folder = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOCUMENTS) or str(paths.HOME)
-        target = f"{folder}/Security audit {time.strftime('%Y-%m-%d %H.%M')}.md"
-        try:
-            paths.atomic_write(paths.Path(target), guardian.report(self.found, time.strftime("%d %B %Y, %H:%M"), system_version()))
-        except OSError as e:
-            return self.app.error("The report wasn't saved", e)
-        self.app.toast("Saved in Documents")
+        def chosen(target):
+            try:
+                paths.atomic_write(target, guardian.report(self.found, time.strftime("%d %B %Y, %H:%M"), system_version()))
+            except OSError as e:
+                return self.app.error("The report wasn't saved", e)
+            self.app.toast(f"Saved as {target.name}")
+        self.app.pick_save(chosen, f"Security audit {time.strftime('%Y-%m-%d %H.%M')}.md", "Save the report")
 
 
 def system_version() -> str:

@@ -25,7 +25,7 @@ DRIVES, SECOND = (740, 87), (740, 119)      # the list of drives on the Partitio
 
 class SecondDisk(Run):
     def __init__(self, base: Path):
-        super().__init__(argparse.Namespace(firmware="secureboot", encrypt=False, autologin=False, from_icon=False, fresh_nvram=False))
+        super().__init__(argparse.Namespace(firmware="secureboot", encrypt=False, from_icon=False, fresh_nvram=False))
         self.name, self.base = "second-disk", base
         self.vm = VM(self.name)
         self.disk, self.internal = WORK / "vm/second-disk-usb.qcow2", WORK / "vm/second-disk-internal.qcow2"

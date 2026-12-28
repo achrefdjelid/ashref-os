@@ -219,7 +219,7 @@ def make_tools(shell) -> list[ai.Tool]:
             firewall = system.firewall()
         except Exception:               # the system service is not reachable: the reading says so
             firewall = None
-        return security.as_text(security.checks(on_main(lambda: shell.settings.get("power.lock_after")), firewall))
+        return security.as_text(security.checks(on_main(lambda: security.locks_after(shell.settings)), firewall))
 
     def look_at_screen() -> ai.Picture:
         """The screen as it is now, made smaller so it costs less to send."""

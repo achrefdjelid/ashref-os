@@ -1,0 +1,6 @@
+#!/bin/sh
+# The window for files, for programs that ask the desktop portal: see ashref/session/files.py. The session bus starts it.
+unset LP_NUM_THREADS LD_PRELOAD MESA_LOADER_DRIVER_OVERRIDE
+[ -n "$ASHREF_SAFE_GRAPHICS" ] && export LIBGL_ALWAYS_SOFTWARE=1
+export GDK_DEBUG="${GDK_DEBUG:+$GDK_DEBUG,}no-portals"         # it is what the portal asks, and must not ask back
+PYTHONPATH=/usr/lib/ashref exec python3 -m ashref.session.files

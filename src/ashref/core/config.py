@@ -192,8 +192,6 @@ SCHEMA: dict[str, Opt] = {
     "terminal.copy_select": Opt(False),
     "terminal.bell": Opt(False),
     "terminal.ask_close": Opt(True),
-    "power.lock_after": Opt(0, lo=0, hi=18000),
-    "power.lock_on_sleep": Opt(False),       # ask for the password when the computer wakes up
     "power.screen_off_after": Opt(900, lo=0, hi=18000),
     "power.suspend_after": Opt(0, lo=0, hi=18000),
     "power.off_after": Opt(0, lo=0, hi=43200),            # shut down after that long without a key press; 0 is never
@@ -216,6 +214,7 @@ SCHEMA: dict[str, Opt] = {
     "clipboard.told": Opt(False),
     "clipboard.limit": Opt(50, lo=5, hi=500),
     "privacy.apps": Opt({}),                 # desktop id -> what is switched off for it (core/guard.py)
+    "share.folder": Opt(""),                 # where files from the phone are put; empty: Downloads
     "share.encrypt": Opt(True),              # Quick Share encrypts in the page itself, with the key in its address
     "privacy.sign": Opt(True),               # a sign in the bar while the camera or a microphone is in use
     "privacy.muted": Opt([]),                # microphones that were muted because they are switched off for everybody

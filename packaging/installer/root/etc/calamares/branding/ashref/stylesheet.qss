@@ -64,3 +64,6 @@ QMenu::item:selected { background-color: #fbe3b9; }
 QTabWidget::pane { border: none; }
 QTabBar::tab { background: transparent; color: #50545e; padding: 8px 16px; }
 QTabBar::tab:selected { color: #15171c; border-bottom: 3px solid #f0a024; }
+
+/* Ashref OS always asks for the password, so the page about the account does not offer to sign in without one. */
+#checkBoxDoAutoLogin, #checkBoxDoAutoLogin::indicator { max-width: 0; max-height: 0; min-width: 0; min-height: 0; width: 0; height: 0; margin: 0; padding: 0; border: none; spacing: 0; color: transparent; background: transparent; font-size: 1px; }

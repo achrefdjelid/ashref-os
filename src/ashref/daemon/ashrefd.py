@@ -22,7 +22,7 @@ import gi
 gi.require_version("Polkit", "1.0")
 from gi.repository import Gio, GLib, Polkit  # noqa: E402
 
-from ..core import autologin, guardian, looks, makers, security, sensors, sets, snapshots, updates, validate  # noqa: E402
+from ..core import guardian, looks, makers, security, sensors, sets, snapshots, updates, validate  # noqa: E402
 from ..core.config import ACCENTS  # noqa: E402
 from ..core.log import setup  # noqa: E402
 
@@ -57,7 +57,6 @@ XML = f"""<node><interface name="{IFACE}">
   <method name="DeleteUser"><arg type="s" direction="in"/><arg type="b" direction="in"/></method>
   <method name="SetAdministrator"><arg type="s" direction="in"/><arg type="b" direction="in"/></method>
   <method name="SetPassword"><arg type="s" direction="in"/><arg type="s" direction="in"/></method>
-  <method name="SetAutomaticLogin"><arg type="s" direction="in"/></method>
   <method name="GetAutomaticUpdates"><arg type="b" direction="out"/></method>
   <method name="SetAutomaticUpdates"><arg type="b" direction="in"/></method>
   <method name="CheckForUpdates"/>
@@ -224,15 +223,6 @@ class Service:
             run(["faillock", "--conf", security.FAILLOCK_CONF, "--user", name, "--reset"])
         except (Failure, OSError, subprocess.TimeoutExpired) as e:
             log.info("the count of wrong passwords for %s was not cleared: %s", name, e)
-
-    def SetAutomaticLogin(self, uid, name):
-        """Log `name` in without a password when the computer starts; "" always shows the login screen."""
-        if name:
-            self._regular(name)
-        try:
-            autologin.set_user(name)
-        except (OSError, ValueError) as e:
-            raise Failure(f"The login screen's settings couldn't be changed: {e}") from None
 
     # -- updates and repair
     def GetAutomaticUpdates(self, uid):
@@ -410,7 +400,7 @@ ALONGSIDE = {"InspectSystem", "GetSecurityEvents", "WrongPasswords", "CheckInteg
 ROUTINE = {"InspectSystem", "GetSecurityEvents", "WrongPasswords", "CheckIntegrity", "GetAuditLog", "CheckForUpdates", "SetLoginLook", "SnapshotSize", "SnapshotChanges"}   # changes nothing worth a line in the audit log
 
 # Before these the system is put into a snapshot, at most one an hour.
-WEIGHTY = {"SetFirewallEnabled": "the firewall", "AddFirewallRule": "the firewall", "DeleteFirewallRule": "the firewall", "SetAutomaticLogin": "the automatic sign-in",
+WEIGHTY = {"SetFirewallEnabled": "the firewall", "AddFirewallRule": "the firewall", "DeleteFirewallRule": "the firewall",
            "SetAutomaticUpdates": "the updates", "SetAutomaticVersions": "the updates", "SetAskPassword": "when the password is asked for", "RepairPackages": "the packages (repair)"}
 
 

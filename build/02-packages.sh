@@ -36,6 +36,12 @@ install -Dm644 "$P/sound/60-ashref-play-only-pulse.conf" "$D/usr/share/pipewire/
 install -Dm644 "$P/sound/60-ashref-play-only-wireplumber.conf" "$D/usr/share/wireplumber/wireplumber.conf.d/60-ashref-play-only.conf"
 install -Dm644 "$P/sound/60-ashref-vm.conf" "$D/usr/share/wireplumber/wireplumber.conf.d/60-ashref-vm.conf"
 install -Dm644 "$P/sound/play-only.lua" "$D/usr/share/wireplumber/scripts/ashref/play-only.lua"
+install -Dm644 "$P/misc/logind-ashref.conf" "$D/usr/lib/systemd/logind.conf.d/60-ashref.conf"
+# The window for opening and saving files, for every program that asks the portal; and browsers ask where a download goes.
+install -Dm644 "$P/portal/ashref.portal" "$D/usr/share/xdg-desktop-portal/portals/ashref.portal"
+install -Dm644 "$P/portal/org.freedesktop.impl.portal.desktop.ashref.service" "$D/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.ashref.service"
+for b in brave chromium opt/chrome opt/edge; do install -Dm644 "$P/portal/downloads-chromium.json" "$D/etc/$b/policies/managed/60-ashref-downloads.json"; done
+install -Dm644 "$P/portal/downloads-firefox.json" "$D/etc/firefox/policies/policies.json"
 cp "$P/misc/ashref-portals.conf" "$D/usr/share/xdg-desktop-portal/"; cp "$P/misc/mimeapps.list" "$D/usr/share/applications/ashref-mimeapps.list"
 cp "$ROOT"/data/applications/*.desktop "$D/usr/share/applications/"
 mkdir -p "$D/usr/share/ashref/overrides/applications"; cp "$P"/overrides/*.desktop "$D/usr/share/ashref/overrides/applications/"   # come before the entries of the same name
@@ -75,6 +81,7 @@ cp "$P/misc/52ashref-upgrades" "$P/misc/60ashref-snapshots" "$D/etc/apt/apt.conf
 # postinst puts it there only while the package is not installed yet.
 mkdir -p "$D/etc/apt/sources.list.d"; cp "$P/misc/brave-browser-release.sources" "$D/etc/apt/sources.list.d/"; cp "$P/misc/brave-browser-archive-keyring.gpg" "$D/usr/share/ashref/"
 printf '/etc/apt/apt.conf.d/52ashref-upgrades\n/etc/apt/apt.conf.d/60ashref-snapshots\n/etc/apt/preferences.d/ashref\n/etc/apt/sources.list.d/brave-browser-release.sources\n/etc/systemd/user.conf.d/61-ashref-stop.conf\n' > "$D/DEBIAN/conffiles"
+printf '/etc/%s/policies/managed/60-ashref-downloads.json\n' brave chromium opt/chrome opt/edge >> "$D/DEBIAN/conffiles"; echo /etc/firefox/policies/policies.json >> "$D/DEBIAN/conffiles"
 # Protection that is part of the system and therefore reaches installed computers with an update: kernel settings
 # (one table in ashref.core.security writes the file and reads back which are in force), no memory dumps of crashed
 # programs, and a pause after repeated wrong passwords (applied by pam-auth-update in the package's postinst).

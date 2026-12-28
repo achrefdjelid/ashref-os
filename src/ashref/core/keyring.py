@@ -1,8 +1,8 @@
 """The store in which applications keep their passwords (the login keyring), and whether it opens by itself.
 
-It is locked with the account's password and opens when that is typed at the login screen. With automatic sign-in nobody types it,
-so the first application that needs the store brings up a grey window that asks for it, after every start. A store without a
-password opens by itself; its file is then readable for whoever can read the home folder. Nothing here is done without being asked for.
+It is locked with the account's password and opens together with the session when that is typed at the sign-in screen. If the two passwords
+differ (a new one was set in the recovery system, or by a version before 5.0), the store stays shut, and the first application that needs
+it brings up a grey window after every start. `change` makes them the same again.
 """
 from __future__ import annotations
 
@@ -35,6 +35,20 @@ def state(where: Path | None = None) -> str:
     except OSError:
         return ""
     return "locked" if head.startswith(LOCKED) else "open" if head.startswith(PLAIN) else ""
+
+
+def shut() -> bool:
+    """Whether the store is locked at this moment. In a session it should be open."""
+    from gi.repository import Gio, GLib
+    if not state():
+        return False
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+        store = bus.call_sync(NAME, ROOT, SERVICE, "ReadAlias", GLib.Variant("(s)", ("default",)), None, Gio.DBusCallFlags.NONE, 5000, None).unpack()[0]
+        return store != "/" and bus.call_sync(NAME, store, "org.freedesktop.DBus.Properties", "Get", GLib.Variant("(ss)", ("org.freedesktop.Secret.Collection", "Locked")),
+                                              None, Gio.DBusCallFlags.NONE, 5000, None).unpack()[0]
+    except GLib.Error:
+        return False
 
 
 def change(old: str, new: str, bus=None) -> None:

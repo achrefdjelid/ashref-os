@@ -432,14 +432,11 @@ class Phone(Page):
         self.run(work, lambda _r: GLib.timeout_add(600, self.refresh) and None)
 
     def send(self, d):
-        def chosen(dialog, result):
-            try:
-                files = [f.get_uri() for f in dialog.open_multiple_finish(result)]
-            except GLib.Error:
-                return
+        def chosen(paths):
+            files = [p.as_uri() for p in paths]
             self.act(lambda: phone.send(d["id"], files))
             self.app.toast(f"Sending {len(files)} file{'s' if len(files) != 1 else ''} to {d['name']}")
-        Gtk.FileDialog(title=f"Send to {d['name']}").open_multiple(self.app.get_active_window(), None, chosen)
+        self.app.pick_open(chosen, f"Send to {d['name']}", multiple=True)
 
 
 PAGES = {"developer": Developer, "driver": Driver, "phone": Phone}

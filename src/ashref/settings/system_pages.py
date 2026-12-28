@@ -13,7 +13,7 @@ import pwd
 import subprocess
 from pathlib import Path
 
-from ..core import fileops, glprobe, openers, paths, security, system, updates, validate
+from ..core import fileops, glprobe, keyring, openers, paths, security, system, updates, validate
 from ..core.backup import Backup, BackupError
 from ..core.picture import Picture
 from ..core.ui import Adw, Gdk, Gio, GLib, Gtk, box, button, label, run_async
@@ -97,6 +97,8 @@ class Users(Page):
 
     def change_password(self, u):
         pw1, pw2 = Adw.PasswordEntryRow(title="New password"), Adw.PasswordEntryRow(title="New password again")
+        mine = u.pw_uid == os.getuid() and keyring.state() == "locked"          # the saved passwords open with it, so they have to move along
+        old = Adw.PasswordEntryRow(title="Password until now")
         def go():
             try:
                 validate.password(pw1.get_text(), u.pw_name)
@@ -104,9 +106,20 @@ class Users(Page):
                     raise ValueError("The two passwords are different.")
             except ValueError as e:
                 return self.app.error("The password wasn't changed", e)
-            p = pw1.get_text()
-            self.run(lambda: system.ashrefd("SetPassword", "ss", u.pw_name, p), lambda _r: self.app.toast("Password changed"), "The password wasn't changed")
-        self.form(f"New password for {u.pw_name}", [("", pw1), ("", pw2)], "Change", go,
+            p, before = pw1.get_text(), old.get_text()
+            if mine and not before:
+                return self.app.error("The password wasn't changed", "Type the password you have used until now as well.")
+
+            def work():
+                system.ashrefd("SetPassword", "ss", u.pw_name, p)
+                if mine:
+                    try:
+                        keyring.change(before, p)
+                    except Exception:          # the account has its new password already; Password and lock offers to bring the store along
+                        return "Password changed. Your saved passwords still open with the one before: see Password and lock"
+                return "Password changed"
+            self.run(work, lambda said: self.app.toast(said), "The password wasn't changed")
+        self.form(f"New password for {u.pw_name}", [*([("", old)] if mine else []), ("", pw1), ("", pw2)], "Change", go,
                   "At least 8 characters. " + ("You will be asked for your current password." if u.pw_uid == os.getuid()
                                                else "You will be asked for an administrator's password."))
 
@@ -133,7 +146,7 @@ class Security(Page):
         self.rules = Rows(g)
         action(self.group("More"), "Security Center", "Events, confined programs, the system's files, and an audit", "Open", lambda: subprocess.Popen(["ashref-app", "security"]))
         g = self.group("Password")
-        action(g, "When your password is asked for", "After a start, after sleep, and before changes to the system", "Password and lock", lambda: self.app.open_page("lock"))
+        action(g, "When your password is asked for", "After every start, after sleep, and when the screen went off", "Password and lock", lambda: self.app.open_page("lock"))
         g = self.group("Always in place")
         info(g, "Web content", "Runs in WebKit's sandbox (bubblewrap), separated from your files", False)
         info(g, "Software sources", "Packages are installed only when their signature matches the keys of their archive", False)
@@ -160,7 +173,7 @@ class Security(Page):
         self.loading = False
 
     def show_state(self):
-        lock_after = self.settings.get("power.lock_after")
+        lock_after = security.locks_after(self.settings)
 
         def read():
             try:

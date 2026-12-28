@@ -243,10 +243,9 @@ class Progress(Temp):
 
 
 class Quiet(unittest.TestCase):
-    def test_nothing_locks_or_sleeps_by_itself(self):
-        for key in ("power.lock_after", "power.suspend_after"):
-            self.assertEqual(config.SCHEMA[key].default, 0, key)
-        self.assertFalse(config.SCHEMA["power.lock_on_sleep"].default)
+    def test_nothing_sleeps_by_itself_and_the_lock_is_no_choice(self):
+        self.assertEqual(config.SCHEMA["power.suspend_after"].default, 0)
+        self.assertFalse([key for key in config.SCHEMA if "lock_" in key and key.startswith("power.")])
         self.assertFalse(config.SCHEMA["bar.tips"].default)
 
 

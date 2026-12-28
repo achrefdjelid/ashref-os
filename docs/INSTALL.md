@@ -101,8 +101,8 @@ Start **Install Ashref OS** from the desktop. It needs no internet connection.
      anything, when that partition is missing, and says so.
    - Swap: memory is compressed in RAM (zram), so no swap partition is made unless you ask for a small one.
 5. **Users**: your name, a login name, the computer's name and a password. This account can administer the computer.
-   The `root` account has no password and cannot log in. *Log in automatically* skips the login screen at start-up
-   only; it can be changed later in Settings > Users.
+   The `root` account has no password and cannot log in. The password is asked for at every start, after
+   sleep and when the screen went off; that is part of the system and can't be switched off.
 6. **Summary**, then **Install**. Nothing is written before you confirm. Copying takes one to five minutes.
 7. **Restart**, and remove the stick when the screen goes dark.
 

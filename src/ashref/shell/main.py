@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import os
-import pwd
 import subprocess
 import sys
 import time
@@ -13,7 +12,7 @@ import psutil
 
 from . import layer  # noqa: F401  (must come first: loads the layer-shell library before GTK)
 from . import glass
-from ..core import account, autologin, brightness, focus, fonts, forms, glprobe, guard, iconset, keyring, localai, motion, paths, plugins, rates, recording, sizes, snapshots, system, ui, usage, wfconfig
+from ..core import account, brightness, focus, fonts, forms, glprobe, guard, iconset, keyring, localai, motion, paths, plugins, rates, recording, sizes, snapshots, system, ui, usage, wfconfig
 from ..core.reminders import Reminders
 from ..core.config import Settings
 from ..core.log import setup
@@ -181,12 +180,13 @@ class Shell(Adw.Application):
         return False
 
     def tell_of_store(self):
-        """Once: with automatic sign-in the first application that opens saved passwords asks for the password after every start; Settings can stop it."""
-        told = paths.STATE / "store-told"
-        if not told.exists() and keyring.state() == "locked" and autologin.current() == pwd.getpwuid(os.getuid()).pw_name:
-            paths.atomic_write(told, "")
-            self.notifications.post("Asked for your password after every start?", "The grey window opens the saved passwords of your applications. Settings can stop it.",
-                                    "dialog-password-symbolic", 1, actions=(("Open Settings", lambda: subprocess.Popen(["ashref-settings", "--page", "lock"], start_new_session=True)),))
+        """The saved passwords open with the one typed at the sign-in screen. If they didn't, theirs is another one, and that can be put right once and for all."""
+        def said(shut):
+            if shut:
+                self.notifications.post("Your saved passwords have another password", "That is why a grey window asks for it after a start. Settings makes the two the same.",
+                                        "dialog-password-symbolic", 1, actions=(("Open Settings", lambda: subprocess.Popen(["ashref-settings", "--page", "lock"], start_new_session=True)),))
+        if not Path("/run/live/medium").exists():
+            ui.run_async(keyring.shut, said, lambda _e: None)
         return False
 
     def do_activate(self):

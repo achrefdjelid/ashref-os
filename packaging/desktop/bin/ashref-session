@@ -3,7 +3,8 @@
 [ -r /etc/profile ] && . /etc/profile
 [ -r "$HOME/.profile" ] && . "$HOME/.profile"
 export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=ASHREF XDG_SESSION_DESKTOP=ashref DESKTOP_SESSION=ashref
-export QT_QPA_PLATFORM="wayland;xcb" MOZ_ENABLE_WAYLAND=1 ELECTRON_OZONE_PLATFORM_HINT=auto WLR_RENDERER_ALLOW_SOFTWARE=1
+# GTK 3 and Qt programs ask for the desktop's own window for files (ashref.apps.picker).
+export GTK_USE_PORTAL=1 QT_QPA_PLATFORMTHEME=xdgdesktopportal QT_QPA_PLATFORM="wayland;xcb" MOZ_ENABLE_WAYLAND=1 ELECTRON_OZONE_PLATFORM_HINT=auto WLR_RENDERER_ALLOW_SOFTWARE=1
 # Menu entries in this folder replace those of the same name that a package brings (Brave, with options that suit this desktop).
 export XDG_DATA_DIRS="/usr/share/ashref/overrides:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 # Applications from Flathub live in the home folder.

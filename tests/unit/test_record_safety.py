@@ -147,10 +147,10 @@ class Rest(Temp):
         """The commands swayidle gets are run with a stand-in for python, which says whether the screen is recorded."""
         b = self.dir / "bin"
         b.mkdir()
-        for name, text in (("swayidle", 'for a in "$@"; do echo "$a"; done'), ("python3", 'case "$*" in *recording*) exit "$NOT";; esac; echo "lock=5 sleep=9 wake=0"'), ("loginctl", "echo locked"), ("systemctl", "echo asleep")):
+        for name, text in (("swayidle", 'for a in "$@"; do echo "$a"; done'), ("python3", 'case "$*" in *recording*) exit "$NOT";; esac; echo "lock=300 sleep=900 off=0"'), ("ashref-lock", "echo locked"), ("systemctl", "echo asleep")):
             (b / name).write_text(f"#!/bin/sh\n{text}\n")
             (b / name).chmod(0o755)
-        env = os.environ | {"PATH": f"{b}:{os.environ['PATH']}"}
+        env = os.environ | {"PATH": f"{b}:{os.environ['PATH']}", "ASHREF_LIVE": ""}
         lines = subprocess.run(["sh", str(ROOT / "packaging/desktop/bin/ashref-idle")], env=env, capture_output=True, text=True).stdout.splitlines()
         commands = [lines[i + 2] for i, a in enumerate(lines) if a == "timeout"]
         self.assertEqual(len(commands), 2)

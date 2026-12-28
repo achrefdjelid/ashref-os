@@ -732,14 +732,16 @@ class BrowserWindow(Adw.ApplicationWindow):
         v = self.view
         if not v or not v.get_uri():
             return
-        name = fileops.unique(Path(GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD) or Path.home()) / ((v.get_title() or "page")[:80].replace("/", "-") + ".mhtml"))
-        def done(view, res):
-            try:
-                view.save_to_file_finish(res)
-                self.toast(f"Saved {name.name} in Downloads")
-            except GLib.Error as e:
-                self.app.error("Couldn't save the page", e)
-        v.save_to_file(Gio.File.new_for_path(str(name)), WebKit.SaveMode.MHTML, None, done)
+
+        def chosen(target):
+            def done(view, res):
+                try:
+                    view.save_to_file_finish(res)
+                    self.toast(f"Saved {target.name}")
+                except GLib.Error as e:
+                    self.app.error("Couldn't save the page", e)
+            v.save_to_file(Gio.File.new_for_path(str(target)), WebKit.SaveMode.MHTML, None, done)
+        self.app.pick_save(chosen, (v.get_title() or "page")[:80].replace("/", "-").lstrip(".") + ".mhtml", "Save the page")
 
     def view_source(self):
         v = self.view
@@ -832,10 +834,14 @@ class BrowserWindow(Adw.ApplicationWindow):
             folder = Path(GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD) or Path.home() / "Downloads")
             folder.mkdir(parents=True, exist_ok=True)
             safe = Path(suggested or "download").name.lstrip(".") or "download"   # never let a site choose the folder or create a hidden file
-            target = fileops.unique(folder / safe)
-            dl.set_allow_overwrite(False)
-            dl.set_destination(str(target))
-            name.set_label(target.name)
+            name.set_label(safe)
+            state.set_label("Where to?")
+
+            def chosen(target):
+                dl.set_allow_overwrite(True)               # the window has asked where there is such a file already
+                dl.set_destination(str(target))
+                name.set_label(target.name)
+            self.app.pick_save(chosen, fileops.unique(folder / safe).name, "Save the download", closed=dl.cancel)
             origin = dl.get_web_view()
             if origin is not None and not getattr(origin, "shown", False) and self.tabs.get_page(origin) is not None:
                 self.start_page(origin)                    # a tab opened for a download has no page of its own to show

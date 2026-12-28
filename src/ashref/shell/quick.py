@@ -243,7 +243,7 @@ class Quick(Overlay):
                          button("zoom-out-symbolic", tip="Smaller (Super + −)", click=lambda: self.resize_all("size-down"), css=("flat", "circular")), self.percent,
                          button("zoom-in-symbolic", tip="Larger (Super + +)", click=lambda: self.resize_all("size-up"), css=("flat", "circular")), spacing=6, css=("cc-section", "cc-size")))
         self.light_rows: dict[str, tuple] = {}
-        self.battery = label(self.beneath(), ("small", "dim"), hexpand=True)
+        self.battery = label(self.beneath(), ("small", "dim"), hexpand=True, ellipsize=Pango.EllipsizeMode.END)
         self.head = box(spacing=10, css=("cc-head",))
         self.playing = Playing() if form == "float" else None
         self.now, self.day = label("", "now-time"), label("", "now-day")
@@ -259,9 +259,10 @@ class Quick(Overlay):
         self.near = {"wifi": Networks(self), "bluetooth": Devices(self)}
         for name, w in self.near.items():
             self.pages.add_named(w, name)
-        self.scroll = Gtk.ScrolledWindow(child=self.pages, propagate_natural_height=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        # Its width is settled when it opens. It must not follow what is in it: the time that is left, a network or a song come seconds later, and it grew while it was looked at.
+        self.scroll = Gtk.ScrolledWindow(child=self.pages, propagate_natural_height=True, hscrollbar_policy=Gtk.PolicyType.EXTERNAL)
         self.card.append(self.scroll)
-        self.card.set_size_request(404 if stands else 392, -1)
+        self.wide = 404 if stands or form == "float" else 392
         self.hook = shell.status, shell.status.connect("changed", lambda *_: self.is_open() and self.load())
         self.off = s.on_change(lambda *_: self.is_open() and self.load())
 
@@ -382,6 +383,7 @@ class Quick(Overlay):
             n = self.across
             self.grid.attach(t, i % n, i // n, n - i % n if n < 4 and i == len(tiles) - 1 else 1, 1)
         self.load()
+        self.scroll.set_size_request(max(self.wide, self.pages.measure(Gtk.Orientation.HORIZONTAL, -1)[0]), -1)
         ui.run_async(lambda: system.audio("source"), self.load_mic)
 
     def resize_all(self, action: str):

@@ -93,6 +93,7 @@ class Stage(Gtk.Overlay):
         super().__init__()
         self.card, self.grow, self.still = None, True, None
         self.ended = lambda: None        # called when the card has gone for good
+        self.first = None                # called once the card has its place and its picture is taken: only then does it set off
         self.rise = False                # a page that fills the screen comes up from below instead
         self.glide = motion.Glide(self, self.step)
 
@@ -104,7 +105,9 @@ class Stage(Gtk.Overlay):
         self.queue_draw()
 
     def play(self, goal: float, length: float, grow: bool) -> None:
-        self.grow, self.still = grow, None
+        self.grow = grow
+        if not goal:
+            self.still = None            # on its way out it is shown as it looks now, on its way in as it was drawn just before
         self.glide.to(goal, length, motion.circle if goal else motion.leave)
 
     def picture(self):
@@ -113,7 +116,9 @@ class Stage(Gtk.Overlay):
         renderer = self.get_native().get_renderer()
         if not ok or renderer is None or at.get_width() < 1:
             return None
-        room, sharp = 48, self.get_native().get_surface().get_scale()
+        # A surface that has just come is told only later that its display has a scale such as 150 %, and begins with 200 %.
+        screen = getattr(self.get_root(), "monitor", None)
+        room, sharp = 48, screen.get_scale() if screen is not None and screen.is_valid() else self.get_native().get_surface().get_scale()
         area = Graphene.Rect().init(at.get_x() - room, at.get_y() - room, at.get_width() + 2 * room, at.get_height() + 2 * room)
         part = Gtk.Snapshot()
         part.scale(sharp, sharp)
@@ -131,10 +136,38 @@ class Stage(Gtk.Overlay):
             Gtk.Overlay.do_snapshot(self, snapshot)
             return
         if at <= 0 or self.card is None:
+            if self.first and self.card is not None:
+                # The picture takes longer than a frame. Taken on the way, as it was before, the card leapt over the first part of its movement.
+                self.still = self.picture()
+                if self.still:
+                    go, self.first = self.first, None
+                    self.after(1, go)
+            if self.still:
+                self.moving(snapshot, 0.004)              # not to be seen; the first drawing of a picture this large takes several frames' time
             return
         self.still = self.still or self.picture()
-        if not self.still:
-            return
+        if self.still:
+            self.moving(snapshot, at)
+
+    def after(self, frames: int, go) -> None:
+        left = [frames]
+
+        def step(*_):
+            left[0] -= 1
+            self.queue_draw()
+            return left[0] >= 0 or bool(go() and False)
+        self.add_tick_callback(step)
+
+    def rehearse(self) -> None:
+        """Draw it out of sight as it moves, too: the graphics card has made the programs for both by the time they are needed."""
+        if self.still:
+            part = Gtk.Snapshot()
+            self.moving(part, 0.5)
+            if node := part.to_node():
+                self.get_native().get_renderer().render_texture(node, None)
+        self.still = None
+
+    def moving(self, snapshot: Gtk.Snapshot, at: float) -> None:
         texture, place = self.still
         if self.rise:
             snapshot.push_opacity(min(1.0, at * 1.5))
@@ -224,18 +257,12 @@ class Overlay(Gtk.Window):
         self.realize()
         self.get_surface().set_input_region(cairo.Region())
         self.present()
-        frames = [0]
 
-        def drawn(*_):
-            if not self.aside:
-                return False
-            frames[0] += 1
-            if frames[0] < 3:                             # by then everything has its place
-                return True
-            self.root.picture()
-            GLib.idle_add(lambda: self.aside and self.gone())
-            return False
-        self.card.add_tick_callback(drawn)
+        def drawn():
+            self.root.rehearse()
+            return self.aside and self.gone()
+        self.root.first = drawn                           # by then everything has its place: a card that is not laid out yet gives an empty picture
+        self.root.queue_draw()
         return True
 
     def open_panel(self, monitor=None) -> None:
@@ -251,7 +278,14 @@ class Overlay(Gtk.Window):
         self.shell.panel_shown(self, True)
         self.root.glide.stop()
         self.root.glide.at = 0.0
-        self.card.add_tick_callback(lambda *_: self.lit(True) or False)
+        self.root.first = self.set_off
+        self.root.queue_draw()
+        GLib.timeout_add(400, lambda: self.root.first == self.set_off and self.set_off() and False)       # should no picture come at all
+
+    def set_off(self) -> None:
+        self.root.first = None
+        if self.is_open():
+            self.lit(True)
 
     def lit(self, on: bool) -> None:
         """In or out, with the movement and the length that applications have."""
@@ -296,7 +330,7 @@ class Overlay(Gtk.Window):
         return False
 
     def gone(self) -> bool:
-        self.leaving, self.aside = 0, False
+        self.leaving, self.aside, self.root.first = 0, False, None
         self.set_visible(False)
         self.remove_css_class("shown")
         self.root.glide.stop()

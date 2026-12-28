@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Install Ashref OS from the ISO onto an empty virtual drive, then start the installed system and check it.
 
-    tests/vm/install.py install [--firmware bios|uefi|secureboot] [--encrypt] [--autologin]
-    tests/vm/install.py verify  [--firmware ...] [--encrypt] [--autologin] [--fresh-nvram]
+    tests/vm/install.py install [--firmware bios|uefi|secureboot] [--encrypt]
+    tests/vm/install.py verify  [--firmware ...] [--encrypt] [--fresh-nvram]
     tests/vm/install.py recovery [--firmware ...] [--encrypt]
-    tests/vm/install.py safe     [--firmware ...] [--encrypt] [--autologin]
+    tests/vm/install.py safe     [--firmware ...] [--encrypt]
     tests/vm/install.py all     ...
 
 `install` boots the ISO the way a computer would (firmware, boot menu, live session), opens the installer (from the
@@ -74,7 +74,7 @@ def account() -> dict[str, str]:
 class Run:
     def __init__(self, a):
         self.a = a
-        self.name = f"install-{a.firmware}" + ("-enc" if a.encrypt else "") + ("-auto" if a.autologin else "")
+        self.name = f"install-{a.firmware}" + ("-enc" if a.encrypt else "")
         self.vm = VM(self.name)
         self.disk = WORK / "vm" / f"{self.name}.qcow2"
         self.uefi = a.firmware != "bios"
@@ -228,8 +228,7 @@ class Run:
         self.field(HOST, "ashref-test")
         self.field(PASSWORD, self.acct["TEST_PASSWORD"])
         self.field(PASSWORD_AGAIN, self.acct["TEST_PASSWORD"])
-        if self.a.autologin:
-            self.tap(AUTOLOGIN)
+        self.tap(AUTOLOGIN)                          # where the page had its box for signing in without a password: there is none to tick
         self.shot("users")
         for page in ("developer", "designer"):
             self.goto(page)
@@ -339,43 +338,32 @@ class Run:
                 self.check("Secure Boot is enforcing", self.sh("od -An -tu1 -j4 -N1 /sys/firmware/efi/efivars/SecureBoot-*") == "1")
                 self.check("the kernel is locked down", "[integrity]" in self.sh("cat /sys/kernel/security/lockdown") or "[confidentiality]" in self.sh("cat /sys/kernel/security/lockdown"))
         self.check("keyboard layout chosen in the installer was saved", 'XKBLAYOUT="' in self.sh("cat /etc/default/keyboard"))
-        # The switch in Settings > Users uses this service method; root may call it without the administrator prompt.
-        call = "busctl call org.ashrefos.System1 /org/ashrefos/System1 org.ashrefos.System1 SetAutomaticLogin s "
-        auto = lambda: self.sh("python3 -c 'import sys; sys.path.insert(0, \"/usr/lib/ashref\"); from ashref.core import autologin; print(autologin.current())'")  # noqa: E731
-        self.check("the installer's automatic-login choice was applied", auto() == (user if a.autologin else ""), auto())
-        self.sh(call + ("''" if a.autologin else user))
-        self.check("automatic login can be switched " + ("off" if a.autologin else "on"), auto() == ("" if a.autologin else user), auto())
-        refused = self.sh(call + "root")
-        self.check("automatic login is refused for an account that is not a person's", "failed" in refused and auto() == ("" if a.autologin else user), refused)
-        self.sh(call + (user if a.autologin else "''"))
-        self.check("automatic login can be switched back", auto() == (user if a.autologin else ""), auto())
+        auto = self.sh("python3 -c 'import sys; sys.path.insert(0, \"/usr/lib/ashref\"); from ashref.core import autologin; print(autologin.current())'")
+        self.check("nobody is signed in without a password", auto == "", auto)
         self.check("the login manager's settings are still valid", self.sh("python3 -c 'import tomllib; d = tomllib.load(open(\"/etc/greetd/config.toml\", \"rb\")); print(d[\"default_session\"][\"user\"])'") == "_greetd")
         self.system_service(user)
 
         active = self.session
-        if a.autologin:
-            self.vm.until(active, 60, 1, "the automatic login")
-            self.check("the account was logged in automatically", True)
-        else:
-            self.vm.until(self.greeter, 60, 1, "the login screen")
-            up = float(self.sh("systemctl show greetd -p ActiveEnterTimestampMonotonic --value") or 0) / 1e6
-            print(f"login screen started {up:.1f} s after the kernel started", flush=True)
-            time.sleep(4)
-            self.shot("greeter")
-            self.check("nobody is logged in before the password is entered", self.sh(f"loginctl list-sessions --no-legend | grep -c ' {user} '") == "0")
-            self.vm.type("wrong-" + self.acct["TEST_PASSWORD"][:3])
-            self.vm.key("enter")
-            time.sleep(4)
-            self.shot("greeter-wrong")
-            self.check("a wrong password is refused", self.sh(f"loginctl list-sessions --no-legend | grep -c ' {user} '") == "0")
-            self.vm.type(self.acct["TEST_PASSWORD"])
-            self.vm.key("enter")
-            self.vm.until(active, 60, 1, "the desktop after login")
-            self.check("login with the right password starts the desktop", True)
+        self.vm.until(self.greeter, 60, 1, "the login screen")
+        up = float(self.sh("systemctl show greetd -p ActiveEnterTimestampMonotonic --value") or 0) / 1e6
+        print(f"login screen started {up:.1f} s after the kernel started", flush=True)
+        time.sleep(4)
+        self.shot("greeter")
+        self.check("nobody is logged in before the password is entered", self.sh(f"loginctl list-sessions --no-legend | grep -c ' {user} '") == "0")
+        self.vm.type("wrong-" + self.acct["TEST_PASSWORD"][:3])
+        self.vm.key("enter")
+        time.sleep(4)
+        self.shot("greeter-wrong")
+        self.check("a wrong password is refused", self.sh(f"loginctl list-sessions --no-legend | grep -c ' {user} '") == "0")
+        self.vm.type(self.acct["TEST_PASSWORD"])
+        self.vm.key("enter")
+        self.vm.until(active, 60, 1, "the desktop after login")
+        self.check("login with the right password starts the desktop", True)
         time.sleep(5)
         self.shot("desktop")
         failed = self.vm.ush("systemctl --user --failed --no-legend", user=user)[1].strip()
         self.check("no failed services in the session", failed == "", failed)
+        self.password_rules(user)
         self.check("the desktop has no installer icon", self.sh(f"ls /home/{user}/Desktop 2>/dev/null | grep -c Installer") == "0")
         self.check("sudo asks for the password", "password is required" in self.vm.ush("sudo -n true", user=user)[1])
         denied = self.vm.ush("pkcheck --action-id org.ashrefos.system.users --process $$ 2>&1; echo rc=$?", user=user)[1]
@@ -392,6 +380,50 @@ class Run:
         self.check("the system powers off cleanly", not self.vm.running())
         print(f"verify stage took {time.time() - t:.0f} s", flush=True)
 
+
+    def password_rules(self, user: str) -> None:
+        """The password: it opens the saved ones on the way in, and is asked for after sleep and when the screen goes off."""
+        mine = lambda c, **kw: self.vm.ush(c, user=user, **kw)[1].strip()  # noqa: E731
+        shut = mine("PYTHONPATH=/usr/lib/ashref python3 -c 'from ashref.core import keyring; print(keyring.state(), keyring.shut())'")
+        self.check("the saved passwords were opened by signing in", shut == "locked False", shut)
+        away = lambda: mine("pgrep -c gtklock") not in ("", "0")  # noqa: E731
+
+        def back(what):
+            time.sleep(2)
+            self.vm.key("shift")
+            time.sleep(1.5)
+            self.shot("locked-" + what)
+            self.vm.type(self.acct["TEST_PASSWORD"])
+            self.vm.key("enter")
+            self.vm.until(lambda: not away(), 20, 0.5, "the lock screen to go")
+        # The desktop asks the portal while it starts, and the portal waits for each of its parts: a slow one holds up everything.
+        slow = mine("systemctl --user show xdg-desktop-portal -p ActiveEnterTimestampMonotonic -p InactiveExitTimestampMonotonic --value | sort -n | paste -sd' '").split()
+        took = (int(slow[1]) - int(slow[0])) / 1e6 if len(slow) == 2 else 99
+        self.check("nothing holds up the desktop as it starts", took < 3, f"{took:.1f} s")
+        idle = mine("tr '\\0' ' ' < /proc/$(pgrep -u $(id -u) -x swayidle)/cmdline")
+        self.check("it locks before sleep and before the screen goes off", "before-sleep ashref-lock" in idle and "timeout 895" in idle, idle)
+        mine("PYTHONPATH=/usr/lib/ashref python3 -c 'from ashref.core.config import Settings; Settings().set(\"power.screen_off_after\", 60)'")
+        time.sleep(3)
+        self.vm.key("shift")
+        time.sleep(48)
+        self.check("not before its time", not away())
+        self.vm.until(away, 20, 0.5, "the lock screen, before the screen goes off")
+        self.check("the screen is locked as it goes off", True)
+        back("away")
+        mine("PYTHONPATH=/usr/lib/ashref python3 -c 'from ashref.core.config import Settings; Settings().set(\"power.screen_off_after\", 900)'")
+        lid = self.sh("busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager HandleLidSwitch HandleLidSwitchDocked HandleLidSwitchExternalPower | tr '\\n' ' '")
+        self.check("closing the lid means sleep, or the lock with a second display", lid.split() == ["s", '"suspend"', "s", '"lock"', "s", '"suspend"'], lid)
+        # Sleep as laptops of today do it. The machine's own firmware doesn't come back from sleep, so the kernel wakes up by itself after five seconds.
+        self.sh("echo s2idle > /sys/power/mem_sleep; echo freezer > /sys/power/pm_test; systemd-run --on-active=1 systemctl suspend")
+        time.sleep(12)
+        self.vm.until(lambda: self.sh("journalctl -b -t systemd-sleep -o cat | grep -c 'returned from sleep'") not in ("", "0"), 40, 1, "the computer to wake up")
+        when = lambda c: float(re.search(r"\[ *([\d.]+)\]", c + " [0]")[1])  # noqa: E731
+        locked = when(mine("journalctl --user -b -u ashref-lock -o short-monotonic --no-pager | grep 'Started' | tail -1"))
+        slept = when(self.sh("journalctl -b -k -o short-monotonic --no-pager | grep 'suspend entry' | tail -1"))
+        self.check("the lock was there before the computer slept", 0 < locked < slept, (locked, slept))
+        self.check("after sleep the screen is locked", away())
+        back("sleep")
+        self.check("the right password opens it", not away())
 
     # -- stage 3
     def boot_menu(self, downs: int) -> None:
@@ -483,12 +515,7 @@ class Run:
                 return True
             except VMError:
                 return False
-        if self.a.autologin:
-            if self.check("safe graphics: the desktop comes up", reached("the desktop", self.session)):
-                env = self.vm.ush("systemctl --user show-environment", user=self.acct["TEST_LOGIN"])[1]
-                self.check("safe graphics: apps are told to draw with the processor", "LIBGL_ALWAYS_SOFTWARE=1" in env)
-        else:
-            self.check("safe graphics: the login screen comes up", reached("the login screen", self.greeter))
+        self.check("safe graphics: the login screen comes up", reached("the login screen", self.greeter))
         time.sleep(2)
         self.shot("safe")
         self.vm.until(lambda: self.sh("systemctl is-system-running") in ("running", "degraded"), 60, 2, "start-up to finish")
@@ -562,10 +589,8 @@ class Run:
         if self.a.encrypt:
             self.unlock("unlock-after-recovery")
         self.vm.wait(180)
-        # A normal start: the login screen, or the desktop where the account logs in automatically.
-        up = self.session if self.a.autologin else self.greeter
-        self.vm.until(lambda: "ashref-recovery" not in self.sh("cat /proc/cmdline") and up(), 90, 2, "a normal start after recovery")
-        self.check("restarting from recovery returns to " + ("the desktop" if self.a.autologin else "the login screen"), True)
+        self.vm.until(lambda: "ashref-recovery" not in self.sh("cat /proc/cmdline") and self.greeter(), 90, 2, "a normal start after recovery")
+        self.check("restarting from recovery returns to the login screen", True)
         self.vm.stop()
         print(f"recovery stage took {time.time() - t:.0f} s", flush=True)
 
@@ -575,7 +600,6 @@ def main() -> int:
     p.add_argument("stage", choices=("install", "verify", "recovery", "safe", "all"))
     p.add_argument("--firmware", choices=("bios", "uefi", "secureboot"), default="bios")
     p.add_argument("--encrypt", action="store_true", help="encrypt the system drive")
-    p.add_argument("--autologin", action="store_true", help="tick 'log in automatically' in the installer")
     p.add_argument("--from-icon", action="store_true", help="install: start the installer from the desktop icon instead of the Welcome window")
     p.add_argument("--fresh-nvram", action="store_true", help="verify: start with empty firmware settings (tests the fallback boot path)")
     a = p.parse_args()

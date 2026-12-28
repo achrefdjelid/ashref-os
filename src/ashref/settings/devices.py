@@ -7,13 +7,12 @@ from __future__ import annotations
 
 import json
 import os
-import pwd
 import stat
 import subprocess
 import time
 from pathlib import Path
 
-from ..core import autologin, fileops, keyring, nets, radios, rates, security, system
+from ..core import fileops, keyring, nets, radios, rates, security, system
 from ..core.tone import test_tone
 from ..core.ui import Adw, Gio, GLib, Gtk, box, button, label, run_async
 from .widgets import Page, Rows, action, choice_row, duration_choices, info, note, secret_entry
@@ -682,7 +681,7 @@ class Sleep(Page):
     """What the computer does by itself while nobody uses it."""
     def build(self):
         g = self.group("Screen", "Times are counted from your last key press or pointer movement. A film that plays keeps the computer awake.")
-        self.combo(g, "power.screen_off_after", "Turn the screen off after", duration_choices(TIMES), "Never keeps it on. The computer goes on working behind a dark screen")
+        self.combo(g, "power.screen_off_after", "Turn the screen off after", duration_choices(TIMES), "Your password is asked for when it comes on again. The computer goes on working behind a dark screen")
         g = self.group("Computer")
         row = self.combo(g, "power.suspend_after", "Put it to sleep after", duration_choices(TIMES), "Everything stays open and is there again within seconds")
         if not system.can("Suspend"):
@@ -690,98 +689,87 @@ class Sleep(Page):
             row.set_subtitle("This computer reports that it can't sleep")
         self.combo(g, "power.off_after", "Shut it down after", duration_choices([900, 1800, 3600, 7200, 10800, 18000, 28800, 43200, 0]),
                    "A message comes a minute before, and any key or movement stops it. Save your work: whatever is open is closed")
-        action(self.group(), "Whether your password is asked for afterwards", "", "Password and lock", lambda: self.app.open_page("lock"))
+        action(self.group(), "When your password is asked for", "", "Password and lock", lambda: self.app.open_page("lock"))
 
 
 class Lock(Page):
-    """Every occasion on which the password can be asked for, each with a switch of its own."""
+    """When the password is asked for. That is the same on every computer and not a choice; what can be put right here is the store of passwords."""
     def build(self):
         self.loading = True
-        g = self.group("Now")
-        self.now = note(g, "", "", "dialog-password-symbolic")
-        g = self.group("When the computer starts")
-        self.auto = Adw.SwitchRow(title="Ask for the password after a start or restart", title_lines=0, subtitle_lines=0)
-        self.auto.connect("notify::active", self.set_automatic)
-        g.add(self.auto)
-        self.store = Adw.SwitchRow(title="Ask for the password when an application opens saved passwords", title_lines=0, subtitle_lines=0)
-        self.store.connect("notify::active", self.set_store)
-        g.add(self.store)
-        g = self.group("While you are signed in", "Super + L locks the screen at any time, whatever is chosen here.")
-        self.away = self.switch(g, "power.lock_on_sleep", "Ask for the password after sleep")
-        self.combo(g, "power.lock_after", "Lock the screen after", duration_choices(TIMES), "Counted from your last key press. Never lets you go on without a password, also after the screen went off")
+        g = self.group("Your password is always asked for", "This protects what is on this computer when somebody else opens it. It can't be switched off.")
+        for icon, title, text in (("system-shutdown-symbolic", "After every start and restart", "The sign-in screen comes before the desktop"),
+                                  ("weather-clear-night-symbolic", "After sleep, and when the lid was closed", "The screen is locked before the computer goes to sleep")):
+            note(g, title, text, icon)
+        self.away = note(g, "", "", "video-display-symbolic")
+        action(self.group(), "When the screen goes off", "The lock follows it", "Screen and sleep", lambda: self.app.open_page("sleep"))
+        self.store = self.group("Saved passwords")
+        self.kept, _b = action(self.store, "", "", "Put right…", self.mend)
         g = self.group("Changes to the system")
         self.ask = Adw.SwitchRow(title="Ask for the password before changes", title_lines=0, subtitle_lines=0,
                                  subtitle="Updates, software, firewall, network and clock. Accounts, passwords and programs that run as root always ask.")
         self.ask.connect("notify::active", self.toggle_ask)
         g.add(self.ask)
-        action(self.group(), "Your password", "", "Change…", lambda: self.app.open_page("account"))
-        self.settings.on_change(lambda key, _v: key.startswith("power.lock") and self.tell())
+        action(self.group("Your password", "Super + L locks the screen at any time."), "Change your password", "", "Change…", lambda: self.app.open_page("account"))
+        self.settings.on_change(lambda key, _v: key == "power.screen_off_after" and self.tell())
 
     def shown(self):
         self.loading = True
-        me, chosen = pwd.getpwuid(os.getuid()).pw_name, autologin.current()
-        self.auto.set_active(chosen != me)
-        self.auto.set_subtitle(f"Now {chosen} is signed in by itself. Off signs you in instead" if chosen and chosen != me else
-                               "Off takes you straight to the desktop. The password of an encrypted drive is still asked for: without it nothing can be read")
         self.ask.set_active(security.asks())
-        kept = keyring.state()
-        self.store.set_visible(bool(kept))
-        self.store.set_active(kept == "locked")
-        self.store.set_subtitle("After a start without a password, the first application that needs them brings up a grey window. Off stops that" if chosen == me and kept == "locked" else
-                                "They open together with your password at the login screen" if kept == "locked" else
-                                "They open by themselves, and whoever can read your home folder can read them. An encrypted drive protects them")
         self.loading = False
         self.tell()
+        self.store.set_visible(False)
+        plain = keyring.state() == "open"
+
+        def seen(shut):
+            self.store.set_visible(plain or shut)
+            self.kept.set_title("They aren't protected" if plain else "They have another password than you")
+            self.kept.set_subtitle("Whoever can read your home folder can read them. Locked with your password they open by themselves when you sign in" if plain else
+                                   "That is why a grey window asks for it after a start. With the same password they open by themselves when you sign in")
+        run_async(keyring.shut, seen, lambda _e: seen(False))
 
     def tell(self):
-        s, when = self.settings, []
-        if self.auto.get_active():
-            when.append("after a start")
-        if s.get("power.lock_on_sleep"):
-            when.append("after sleep")
-        if s.get("power.lock_after"):
-            when.append(f"after {round(s.get('power.lock_after') / 60)} minutes away")
-        self.now.set_title("You go straight in" if not when else "Your password is asked for")
-        self.now.set_subtitle("No password after a restart, after sleep or after the screen went off. Anybody who can reach this computer can use it." if not when else
-                              (", ".join(when[:-1]) + " and " + when[-1] if len(when) > 1 else when[0]).capitalize() + ".")
+        after = security.locks_after(self.settings)
+        if self.settings.get("power.screen_off_after"):
+            self.away.set_title("When the screen went off by itself")
+            self.away.set_subtitle(f"After {spell(after)} without use. A film that plays keeps the screen on")
+        else:
+            self.away.set_title(f"After {spell(after)} without use")
+            self.away.set_subtitle("The screen stays on, as you chose. A film that plays holds the lock off")
 
-    def set_store(self, row, _p):
-        if self.loading:
-            return
-        lock = row.get_active()
-        entry = secret_entry("Password")
-        d = Adw.AlertDialog(heading="Lock the saved passwords?" if lock else "Open saved passwords without asking?", extra_child=entry, close_response="cancel", default_response="go",
-                            body="Type the password you sign in with, so that both open together." if lock else
-                                 "Applications then find their passwords after a start, and the grey window stays away. The passwords are no longer encrypted: whoever can read your home folder, "
-                                 "for example from this drive in another computer, can read them. Type the password the grey window asks for.")
+    def mend(self):
+        """Give the store the password of the account, so that both open together."""
+        plain = keyring.state() == "open"
+        old, new = Adw.PasswordEntryRow(title="Password the grey window asks for"), Adw.PasswordEntryRow(title="Password you sign in with")
+        g = Adw.PreferencesGroup()
+        for row in ([] if plain else [old]) + [new]:
+            g.add(row)
+        d = Adw.AlertDialog(heading="Open saved passwords when you sign in", extra_child=g, close_response="cancel", default_response="go",
+                            body="They are locked with the password you sign in with. No window asks for it any more.")
         d.add_response("cancel", "Cancel")
-        d.add_response("go", "Lock" if lock else "Open without asking")
+        d.add_response("go", "Put right")
         d.set_response_appearance("go", Adw.ResponseAppearance.SUGGESTED)
-        d.set_response_enabled("go", False)
-        entry.connect("changed", lambda e: d.set_response_enabled("go", bool(e.get_text())))
-        entry.connect("activate", lambda e: e.get_text() and (d.set_close_response("go"), d.close()))
+        ready = lambda *_: d.set_response_enabled("go", bool(new.get_text() and (plain or old.get_text())))  # noqa: E731
+        old.connect("changed", ready)
+        new.connect("changed", ready)
+        ready()
 
         def answered(_d, answer):
-            if answer != "go" or not (word := entry.get_text()):
-                self.shown()
-                return
-            self.run(lambda: keyring.change("", word) if lock else keyring.change(word, ""), what="This wasn't changed", after=self.shown,
-                     done=lambda _r: self.app.toast("Saved passwords are locked with your password" if lock else "The grey window won't come any more"))
+            if answer == "go":
+                before, after = "" if plain else old.get_text(), new.get_text()
+                self.run(lambda: keyring.change(before, after), what="This wasn't changed", after=self.shown,
+                         done=lambda _r: self.app.toast("Done. They open with you from the next start on"))
         d.connect("response", answered)
         d.present(self.app.get_active_window())
-        entry.grab_focus()
-
-    def set_automatic(self, row, _p):
-        if self.loading:
-            return
-        name = "" if row.get_active() else pwd.getpwuid(os.getuid()).pw_name
-        self.run(lambda: system.ashrefd("SetAutomaticLogin", "s", name), what="This wasn't changed", after=self.shown,
-                 done=lambda _r: self.app.toast("You will go straight to the desktop" if name else "Your password will be asked for after a start"))
 
     def toggle_ask(self, row, _p):
         if not self.loading:
             on = row.get_active()
             self.run(lambda: system.ashrefd("SetAskPassword", "b", on), what="The setting wasn't changed", after=self.shown)
+
+
+def spell(seconds: int) -> str:
+    n = round(seconds / 60)
+    return f"{n} minute{'' if n == 1 else 's'}" if n < 60 or n % 60 else f"{n // 60} hour{'' if n == 60 else 's'}"
 
 
 # ----------------------------------------------------------------------------------------------------------- storage

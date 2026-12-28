@@ -63,7 +63,9 @@ class Share(AshrefApp):
             Adw.Application.do_shutdown(self)
 
     def build(self):
-        folder = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD) or str(Path.home() / "Downloads")
+        folder = self.settings.get("share.folder")
+        if not folder or not Path(folder).is_dir():
+            folder = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD) or str(Path.home() / "Downloads")
         self.pending, self.where, self.dead = 0, "", False
         self.asked, self.opening, self.seen, self.gone = 0, False, False, False      # questions to the firewall; whether its service was there, and went away
         self.share = share.Share(Path(folder), GLib.get_host_name(), theme.of(self.settings)["accent"], lambda: GLib.idle_add(self.soon), lambda what: GLib.idle_add(self.arrived, what),
@@ -81,8 +83,10 @@ class Share(AshrefApp):
         self.offers = Adw.PreferencesGroup(title="For the phone", description="Drop files on this window, or choose them")
         self.offers.set_header_suffix(box(button("edit-paste-symbolic", tip="Offer the text of the clipboard", css=("flat",), click=self.paste), add := button(label="Add files", css=("suggested-action",), click=self.pick), spacing=6))
         self.moves = Adw.PreferencesGroup(title="On the way", visible=False)
-        self.got = Adw.PreferencesGroup(title="From the phone", description=f"Files are put into {Path(folder).name}")
-        self.got.set_header_suffix(button("folder-open-symbolic", tip="Open the folder", css=("flat",), click=lambda: Gtk.FileLauncher.new(Gio.File.new_for_path(folder)).launch(self.get_active_window(), None, None)))
+        self.got = Adw.PreferencesGroup(title="From the phone")
+        self.got.set_header_suffix(box(button("folder-open-symbolic", tip="Open the folder", css=("flat",), click=lambda: Gtk.FileLauncher.new(Gio.File.new_for_path(str(self.share.folder))).launch(self.get_active_window(), None, None)),
+                                       button(label="Save to…", click=self.pick_folder), spacing=6))
+        self.where_to()
         self.rows: dict[Adw.PreferencesGroup, list] = {self.offers: [], self.moves: [], self.got: []}
         self.set_rows(self.got, [Adw.ActionRow(title="Nothing yet", css_classes=["dim"])])
         note = Adw.PreferencesGroup()
@@ -236,12 +240,18 @@ class Share(AshrefApp):
             self.toast("A folder can't be offered as it is. Compress it in Files first")
 
     def pick(self):
-        def done(d, result):
-            try:
-                self.put([Path(f.get_path()) for f in d.open_multiple_finish(result) if f.get_path()])
-            except GLib.Error:
-                pass
-        Gtk.FileDialog(title="Files for the phone").open_multiple(self.get_active_window(), None, done)
+        self.pick_open(self.put, "Files for the phone", multiple=True)
+
+    def pick_folder(self):
+        """Where what comes from the phone is put, from the next file on. Kept for the next time."""
+        def chosen(got):
+            self.settings.set("share.folder", str(got[0]))
+            self.share.folder = got[0]
+            self.where_to()
+        self.pick_open(chosen, "Save what comes from the phone in", folder=True)
+
+    def where_to(self):
+        self.got.set_description(f"Files are put into {self.share.folder.name or 'Computer'}")
 
     def paste(self):
         def done(board, result):

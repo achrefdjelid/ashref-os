@@ -211,7 +211,7 @@ class Security:
         self.check("the desktop account's count exists, owned by the account and closed to others", mine.split()[:1] == [USER] and mine.endswith("0"), mine)
         dump = self.sh("sysctl -n kernel.core_pattern fs.suid_dumpable | tr '\\n' ' '; systemctl show -p DefaultLimitCORE --value; grep 'Max core' /proc/$(pgrep -u " + USER + " -f '[a]shref[.]shell[.]main' | head -1)/limits")
         self.check("memory dumps are off for the system, its services and the desktop", dump.split()[:3] == ["|/bin/false", "0", "0"] and dump.split()[-3:-1] == ["0", "0"], dump)
-        seen = self.facts("from ashref.core.config import Settings\nfound = security.checks(Settings().get('power.lock_after'), None)\n"
+        seen = self.facts("from ashref.core.config import Settings\nfound = security.checks(security.locks_after(Settings()), None)\n"
                           "print(json.dumps({c.key: [c.state, c.text] for c in found}))", user=True)
         self.check("the desktop user's security check reports the same", seen.get("lockout", [""])[0] == "good" and "After 6 wrong passwords" in seen.get("lockout", ["", ""])[1]
                    and seen.get("kernel", [""])[0] == "good" and seen.get("apparmor", [""])[0] == ("info" if self.sh("test -d /run/live && echo y") else "good"), seen)

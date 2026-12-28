@@ -110,10 +110,10 @@ class Guardian(unittest.TestCase):
             self.assertEqual([(k, f.severity) for k, f in found.items() if f.status == "open"], [(key, severity)])
             self.assertTrue(found[key].impact and found[key].remedy and found[key].evidence)
 
-    def test_what_the_person_chose_is_not_called_a_fault_and_not_hidden(self):
+    def test_a_sign_in_without_password_is_a_finding(self):
         from ashref.core import security
         f = self.audit([security.Check("account", "Automatic sign-in", security.ATTENTION, "On for a")])["autologin"]
-        self.assertEqual((f.status, f.severity), ("by choice", "LOW"))
+        self.assertEqual(f.status, "open")                    # signing in by itself is no choice any more
 
     def test_facts_from_files(self):
         import tempfile
@@ -178,11 +178,24 @@ class Idle(unittest.TestCase):
             (Path(tmp) / "swayidle").write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
             (Path(tmp) / "swayidle").chmod(0o755)
             script = (ROOT / "packaging/desktop/bin/ashref-idle").read_text().replace("/usr/lib/ashref", str(ROOT / "src"))
-            env = dict(os.environ, PATH=f"{tmp}:{os.environ['PATH']}", XDG_CONFIG_HOME=tmp)
+            env = dict(os.environ, PATH=f"{tmp}:{os.environ['PATH']}", XDG_CONFIG_HOME=tmp, ASHREF_LIVE="")
             return subprocess.run(["sh", "-c", script], env=env, capture_output=True, text=True, check=True).stdout
 
-    def test_nothing_happens_by_itself_unless_chosen(self):
-        self.assertEqual(self.line().split(), ["-w", "lock", "ashref-lock"])
+    def test_it_locks_before_sleep_and_with_the_screen_whatever_is_chosen(self):
+        for chosen, seconds in (({}, 895), ({"screen_off_after": 300}, 295), ({"screen_off_after": 60}, 55), ({"screen_off_after": 0}, 895), ({"lock_after": 0, "lock_on_sleep": False}, 895)):
+            out = self.line(**chosen).splitlines()
+            self.assertEqual(out[:7], ["-w", "lock", "ashref-lock", "before-sleep", "ashref-lock", "timeout", str(seconds)], chosen)
+            self.assertTrue(out[7].endswith("|| ashref-lock") and len(out) == 8, out)
+
+    def test_a_broken_start_still_locks(self):
+        text = (ROOT / "packaging/desktop/bin/ashref-idle").read_text().replace("/usr/lib/ashref", "/nowhere")
+        out = subprocess.run(["sh", "-c", text], env=dict(__import__("os").environ, ASHREF_SHOW="1", ASHREF_LIVE="", PYTHONPATH="/nowhere"), capture_output=True, text=True).stdout.split("\n")
+        self.assertEqual(out[3:7], ["before-sleep", "ashref-lock", "timeout", "895"])
+
+    def test_the_live_system_stays_open(self):
+        import os
+        out = subprocess.run(["sh", str(ROOT / "packaging/desktop/bin/ashref-idle")], env=dict(os.environ, ASHREF_SHOW="1", ASHREF_LIVE="1"), capture_output=True, text=True).stdout.split("\n")
+        self.assertEqual(out[:-1], ["-w", "lock", "ashref-lock"])
 
     def test_shutting_down_gives_a_minute(self):
         out = self.line(off_after=1800)

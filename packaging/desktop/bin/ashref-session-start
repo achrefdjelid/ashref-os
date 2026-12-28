@@ -5,7 +5,7 @@ unset LD_PRELOAD MESA_LOADER_DRIVER_OVERRIDE LP_NUM_THREADS     # meant for the 
 : > "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/ashref-desktop-up"       # tells ashref-session the compositor got this far
 # PATH: Debian installs games in /usr/games, and an application whose program is not found is left out of every menu.
 dbus-update-activation-environment --systemd PATH XDG_DATA_DIRS WAYLAND_DISPLAY DISPLAY WAYFIRE_SOCKET XDG_CURRENT_DESKTOP XDG_SESSION_TYPE \
-  XDG_SESSION_DESKTOP XDG_SESSION_ID QT_QPA_PLATFORM MOZ_ENABLE_WAYLAND ELECTRON_OZONE_PLATFORM_HINT GSK_RENDERER ASHREF_TEST \
+  XDG_SESSION_DESKTOP XDG_SESSION_ID GTK_USE_PORTAL QT_QPA_PLATFORMTHEME QT_QPA_PLATFORM MOZ_ENABLE_WAYLAND ELECTRON_OZONE_PLATFORM_HINT GSK_RENDERER ASHREF_TEST \
   LIBGL_ALWAYS_SOFTWARE ASHREF_SAFE_GRAPHICS
 systemctl --user reset-failed 2>/dev/null
 exec systemctl --user start ashref-session.target

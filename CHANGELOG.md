@@ -2,6 +2,21 @@
 
 The newest version comes first.
 
+## 5.0.0 (28 December 2026)
+
+Your computer opens for you alone, and files open and save in a window of our own.
+
+### New
+- Your password is asked for at every start and restart, when the lid was closed, after sleep, and when the screen went off. This holds for every account and is part of the system.
+- Saved passwords open together with you when you sign in. No other window asks for them.
+- A new password for your account now goes for your saved passwords as well.
+- A window of our own for opening and saving files, in the look of the template you use. All applications and browsers show it: with your places, what you used last, search, large pictures or a list, and new folders.
+- Every download asks where it is to be saved: in the browser of the system, Brave, Chrome, Edge and Firefox. A file with the same name is replaced only after a question, or both are kept.
+- Quick Share lets you choose the folder for what comes from your phone.
+- The Control Center, the menu, the page of all applications, the messages and the clipboard open smoothly from the first time on, in all eleven templates.
+- The Control Center keeps its size while it is open.
+- The security report is saved where you want it.
+
 ## 4.9.0 (27 December 2026)
 
 Finer in every detail, in all templates and all applications.

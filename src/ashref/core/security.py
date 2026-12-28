@@ -187,6 +187,14 @@ def asks(root: Path = Path("/")) -> bool:
     return (root / ASKED).exists()
 
 
+AWAY = 900          # a screen that never goes off is locked all the same after so many seconds without use
+
+
+def locks_after(settings) -> int:
+    """Seconds without use until the password is asked for. Not a choice: it goes with the screen, and has a limit where that stays on."""
+    return settings.get("power.screen_off_after") or AWAY
+
+
 def checks(lock_after: int | None = None, firewall: dict | None = None, root: Path = Path("/")) -> list[Check]:
     """`lock_after` is the user's idle-lock setting in seconds; `firewall` the reading from the system service."""
     out: list[Check] = []

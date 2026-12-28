@@ -337,8 +337,8 @@ def audit(seen: dict, checks: list[security.Check], start: dict, packages: list[
     reached = [f"{e['program'] or 'a program'} ({e['proto']} {e['port']})" for e in seen["listening"] if e["reach"] == "network"]
     ask("listening", "MEDIUM", reached and off("firewall"), "Programs that wait for the network", "Network", listed(reached) or "None", "They can be reached while the firewall is off.", "Turn the firewall on, or close the programs.")
     ask("restart", "MEDIUM", seen["reboot"], "A restart is due", "Updates", "An update waits for it" if seen["reboot"] else "None", "The old, faulty version keeps running until then.", "Restart when it suits you.")
-    ask("autologin", "LOW", off("account"), "Signing in without a password", "Accounts", line("account"), "Who starts the computer has your session.", "Turn automatic sign-in off in Settings, Password and lock.", ACCEPTED)
-    ask("lock", "LOW", off("lock"), "Screen lock", "Accounts", line("lock"), "Who sits down at your open session can use it.", "Choose a time in Settings, Password and lock.", ACCEPTED)
+    ask("autologin", "LOW", off("account"), "Signing in without a password", "Accounts", line("account"), "Who starts the computer has your session.", "Take [initial_session] out of /etc/greetd/config.toml. Installing the update of Ashref OS does it, too.")
+    ask("lock", "LOW", off("lock"), "Screen lock", "Accounts", line("lock"), "Who sits down at your open session can use it.", "Restart. If it stays, reinstall the package ashref-desktop.")
     ask("root", "LOW", not seen["root_locked"], "Signing in as root", "Accounts", "Locked" if seen["root_locked"] else "Possible", "A well-known name to guess the password of.", "sudo passwd -l root")
     if start["unsigned_modules"] is not None:
         ask("modules", "INFORMATIONAL", start["unsigned_modules"], "Drivers without a signature", "Kernel", "At least one is loaded" if start["unsigned_modules"] else "None is loaded",

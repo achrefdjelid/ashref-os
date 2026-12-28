@@ -1102,11 +1102,17 @@ echo '<!doctype html><title>Second page</title>second' > second.html; setsid -f 
 
     def downloads_and_dialogs(self, home: str) -> None:
         # A link to something the browser cannot show is saved, under the name it has on the server.
-        self.ush("rm -f ~/Downloads/bundle*.zip; cd ~/qa && setsid -f python3 -m http.server 8123 --bind 127.0.0.1 >/dev/null 2>&1 </dev/null")
+        self.ush("rm -f ~/Downloads/bundle*.zip ~/.local/state/ashref/picker.json; cd ~/qa && setsid -f python3 -m http.server 8123 --bind 127.0.0.1 >/dev/null 2>&1 </dev/null")
         try:
             self.vm.until(lambda: "200" in self.ush("curl -sI http://127.0.0.1:8123/bundle.zip | head -1"), 10, 0.5, "the test web server")
             self.vm.app("browser", "http://127.0.0.1:8123/bundle.zip")
             self.wait_view("browser", 25)
+            asked = lambda: len([v for v in self.views() if "browser" in v["app-id"].lower()]) == 2  # noqa: E731
+            self.step("the browser asks where a download is to be saved", self.vm.until, asked, 15, 0.5, "the window for the place")
+            time.sleep(1.2)
+            self.shot("download-asks")
+            self.check("nothing is in Downloads before the answer", self.ush("ls ~/Downloads | grep -c bundle") == "0")
+            self.vm.key("enter")
             self.step("browser saves a download in Downloads", self.vm.until,
                       lambda: self.ush("cmp -s ~/qa/bundle.zip ~/Downloads/bundle.zip && echo same") == "same", 15, 0.5, "the downloaded file")
             self.step("the tab a download started in shows the start page", self.vm.until,
@@ -1116,12 +1122,12 @@ echo '<!doctype html><title>Second page</title>second' > second.html; setsid -f 
         self.ush("pkill -f '[h]ttp.server 8123'; true")
         self.vm.quit_apps()
         self.wait_gone("browser", 10)
-        # A file chooser is GTK's own, runs inside the application and shares the application's taskbar entry.
+        # The window for files runs inside the application and shares the application's taskbar entry.
         self.vm.app("editor", f"{home}/qa/notes.txt")
         self.wait_view("editor", 20)
         time.sleep(1.0)
         env = self.ush("tr '\\0' '\\n' < /proc/$(pgrep -f '[a]shref[.]apps[.]editor' | head -1)/environ | grep '^GDK_DEBUG='")
-        self.check("applications use the built-in file chooser", "no-portals" in env, env)
+        self.check("applications open the window for files themselves", "no-portals" in env, env)
         self.vm.key("ctrl+o")
         try:
             self.vm.until(lambda: len([v for v in self.views() if "editor" in v["app-id"].lower()]) == 2, 10, 0.5, "the file chooser")
@@ -1137,6 +1143,33 @@ echo '<!doctype html><title>Second page</title>second' > second.html; setsid -f 
         got = self.ush("test -f /usr/share/themes/Ashref-dark/gtk-3.0/gtk.css && gsettings get org.gnome.desktop.interface gtk-theme")
         self.check("GTK 3 programs are given the theme that matches the scheme", got == f"'{want}'", got)
 
+    def portal(self) -> None:
+        """Another program asks the desktop for a file to save, as browsers do, and gets the system's own window."""
+        self.close_all()
+        self.ush("rm -rf ~/qa-save; mkdir ~/qa-save")
+        ask = """
+import gi, os, sys
+from gi.repository import Gio, GLib
+b = Gio.bus_get_sync(Gio.BusType.SESSION); loop = GLib.MainLoop(); V = GLib.Variant
+def answer(_c, _s, _p, _i, _m, v): print(v.unpack(), flush=True); loop.quit()
+b.signal_subscribe('org.freedesktop.portal.Desktop', 'org.freedesktop.portal.Request', 'Response', None, None, 0, answer)
+b.call_sync('org.freedesktop.portal.Desktop', '/org/freedesktop/portal/desktop', 'org.freedesktop.portal.FileChooser', 'SaveFile',
+            V('(ssa{sv})', ('', 'Save a picture', {'current_name': V('s', 'first.txt'), 'current_folder': V('ay', os.path.expanduser('~/qa-save').encode() + b'\\0')})), None, 0, 20000, None)
+GLib.timeout_add_seconds(40, loop.quit); loop.run()
+"""
+        self.vm.sh("cat > /tmp/ask.py; chmod 644 /tmp/ask.py", stdin=ask)
+        self.ush("setsid -f python3 /tmp/ask.py > /tmp/ask.out 2>&1 < /dev/null")
+        w = self.step("another program's question opens the system's own window", self.wait_view, "org.ashrefos.Files", 20)
+        time.sleep(1.5)
+        self.shot("portal")
+        self.check("it has the program's title", bool(w) and w["title"] == "Save a picture", w)
+        self.vm.type("second")                             # over the name, whose ending stays
+        self.vm.key("enter")
+        time.sleep(1.5)
+        out = self.ush("cat /tmp/ask.out")
+        self.check("the name that was typed comes back to the program", "qa-save/second.txt" in out and out.startswith("(0,"), out)
+        self.check("and the window is gone", self.view("org.ashrefos.Files") is None)
+
     def files(self) -> None:
         self.close_all()
         # The unit tests, including the ones that need the desktop's libraries and are skipped on a build machine.
@@ -1149,6 +1182,7 @@ echo '<!doctype html><title>Second page</title>second' > second.html; setsid -f 
         out = self.vm.ush("cd /tmp/qa-src && ASHREF_IN_IMAGE=1 python3 -m unittest discover -s tests/unit 2>&1 | tail -4", user=USER, timeout=120)[1]
         ran = re.search(r"Ran (\d+) tests", out)
         self.check(f"unit tests pass inside the system ({ran.group(1) if ran else '?'} tests)", "OK" in out.splitlines()[-1] and "skipped" not in out.splitlines()[-1], out[-300:])
+        self.portal()
         # Files, with mouse and keyboard.
         self.ush("rm -rf ~/qa-files; mkdir -p ~/qa-files; printf 'keep me' > ~/qa-files/report.txt; gio trash --empty")
         home = self.ush("echo $HOME")
@@ -1458,7 +1492,8 @@ echo '<!doctype html><title>Second page</title>second' > second.html; setsid -f 
         self.check("a click beside the windows leaves the overview, each window where it was", {v["app-id"]: tuple(v["geometry"].values()) for v in self.views()} == before, (before, names()))
         self.close_all()
         # the four questions about passwords and power
-        self.check("no password after the display was off, and none after sleep", self.setting("power.lock_after") in (0, None), self.setting("power.lock_after"))
+        idle = self.ush("ASHREF_SHOW=1 ashref-idle")
+        self.check("the live system, whose password is public, does not lock by itself", "timeout" not in idle and "before-sleep" not in idle, idle)
         # sound comes out; in VirtualBox it did not until something else had opened the chip once
         out = self.ush("python3 -c \"import wave;w=wave.open('/tmp/t.wav','w');w.setparams((1,2,48000,0,'NONE',''));w.writeframes(b'\\x00\\x10'*48000)\"; (timeout 8 paplay /tmp/t.wav && echo played) & sleep 0.6; grep -h state /proc/asound/card*/pcm*p/sub*/status; wait")
         self.check("a sound is played to its end", "RUNNING" in out and out.endswith("played"), out)

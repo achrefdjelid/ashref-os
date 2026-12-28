@@ -433,21 +433,9 @@ class Vault(AshrefApp):
         self.confirm(f"Delete “{e['title']}”?", "It is taken out of the vault.", "Delete", go)
 
     def choose(self, title: str, done, pattern: str = "", save: str = ""):
-        dialog = Gtk.FileDialog(title=title, initial_name=save or None)
-        if pattern:
-            f = Gtk.FileFilter(name=pattern)
-            f.add_pattern(pattern)
-            dialog.set_filters(Gio.ListStore.new(Gtk.FileFilter))
-            dialog.get_filters().append(f)
-            dialog.get_filters().append(Gtk.FileFilter(name="All files", patterns=["*"]))       # an old vault from the trash is called vault.json
-
-        def answered(d, result):
-            try:
-                found = (d.save_finish if save else d.open_finish)(result)
-            except GLib.Error:
-                return
-            done(Path(found.get_path()))
-        (dialog.save if save else dialog.open)(self.get_active_window(), None, answered)
+        if save:
+            return self.pick_save(done, save, title)
+        self.pick_open(lambda got: done(got[0]), title, patterns=(pattern.removeprefix("*."),) if pattern else ())        # "All files" is offered, too: an old vault from the trash is called vault.json
 
     def bring_csv(self):
         def ask():

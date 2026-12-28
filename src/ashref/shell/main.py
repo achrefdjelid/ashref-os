@@ -12,7 +12,7 @@ import psutil
 
 from . import layer  # noqa: F401  (must come first: loads the layer-shell library before GTK)
 from . import glass
-from ..core import account, brightness, focus, fonts, forms, glprobe, guard, iconset, keyring, localai, motion, paths, plugins, rates, recording, sizes, snapshots, system, ui, usage, wfconfig
+from ..core import account, brightness, focus, fonts, forms, glprobe, guard, iconset, keyring, liner, localai, motion, paths, playing, plugins, rates, recording, sizes, snapshots, system, ui, usage, wfconfig
 from ..core.reminders import Reminders
 from ..core.config import Settings
 from ..core.log import setup
@@ -50,6 +50,9 @@ XML = f"""<node><interface name="{BUS}">
   <method name="Do"><arg type="s" direction="in"/></method>
   <method name="ClipboardChanged"/>
   <method name="State"><arg type="s" direction="out"/></method>
+  <method name="Cover"><arg type="s" direction="in"/><arg type="s" direction="out"/></method>
+  <method name="Words"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="d" direction="in"/><arg type="s" direction="out"/></method>
+  <method name="Volume"><arg type="s" direction="in"/><arg type="i" direction="out"/><arg type="b" direction="out"/></method>
 </interface></node>"""
 PANELS = {"launcher": Launcher, "apps": Apps, "quick": Quick, "center": Center, "clipboard": Clipboard, "assistant": Assistant,
           "power-menu": PowerMenu, "shortcuts": Shortcuts}
@@ -89,6 +92,7 @@ class Shell(Adw.Application):
         self.dimmed = self.settings.get("display.dim")
         self.styler = ui.Styler(self.settings, ["shell.css", "forms.css"], software=self.software)
         ui.smooth(self, self.settings)
+        motion.menus()
         self.apply_look()
         self.windows, self.status, self.tray = Windows(), Status(), Tray()
         self.plugins = plugins.Host()
@@ -96,6 +100,9 @@ class Shell(Adw.Application):
         self.notifications = Notifications(self)
         self.updates = Updates(self)
         self.weather = Weather(self)
+        self.aim, self.aimed, self.sent, self.sending = (0, False), 0.0, None, False       # the volume the keys have asked for
+        self.radio = playing.Radio(None, lambda: self.settings.get("music.online"), ui.run_async)                      # what is played, for the desktop and the Control Center
+        self.radio.start()
         self.recorder = Recorder(self)
         self.osd = Osd(self)
         self.agent = Agent(self)
@@ -442,6 +449,7 @@ class Shell(Adw.Application):
             self.calm_displays()
         if key.startswith("power."):
             self.unit("restart", "ashref-idle.service")
+            self.extras.power()
         if key.startswith("search."):
             self.unit("restart", "ashref-indexer.service")
         if key == "clipboard.limit":
@@ -530,6 +538,32 @@ class Shell(Adw.Application):
         elif method == "ClipboardChanged":
             inv.return_value(None)
             self.read_clipboard()
+        elif method == "Volume":                           # for the lock screen: "" asks, "=30" sets, "mute" turns it off and on
+            def work(what=params.unpack()[0]):
+                a = system.audio()
+                if a is None or not what:
+                    return a
+                if what == "mute":
+                    system.set_mute(not a["muted"])
+                    return a | {"muted": not a["muted"]}
+                level = min(100, max(0, int(what.removeprefix("="))))
+                system.set_volume(level)
+                if a["muted"]:
+                    system.set_mute(False)
+                return a | {"volume": level, "muted": False}
+
+            def done(a):
+                inv.return_value(GLib.Variant("(ib)", (a["volume"], a["muted"]) if a else (-1, False)))
+                if a:
+                    self.status.audio = a
+                    self.status.emit("changed")
+            ui.run_async(work, done, lambda _e: done(None))
+        elif method in ("Cover", "Words"):                 # for the lock screen, which never goes to the internet itself
+            answer = lambda text="": inv.return_value(GLib.Variant("(s)", (text,)))          # noqa: E731
+            if self.settings.get("music.online"):
+                ui.run_async(lambda: getattr(liner, method.lower())(*params.unpack()), answer, lambda _e: answer())
+            else:
+                answer(liner.kept_cover(params.unpack()[0]) if method == "Cover" else "")
         else:
             inv.return_value(GLib.Variant("(s)", (json.dumps(self.state()),)))
 
@@ -702,6 +736,50 @@ class Shell(Adw.Application):
             self.log.warning("unknown action %r", action)
 
     def change_volume(self, action):
+        """The keys for the sound. What is heard is shown at once and set after that: a key that is held comes faster than the sound system
+        answers, so only the newest value is sent on, and no step is lost."""
+        a = self.status.audio
+        if action == "mic-mute" or a is None:
+            return self.change_slowly(action)
+        now = time.monotonic()
+        level, muted = self.aim if now - self.aimed < 1 else (a["volume"], a["muted"])
+        if action == "volume-mute":
+            muted = not muted
+        else:
+            level = min(100, max(0, level + (5 if action == "volume-up" else -5)))
+            muted = muted and action != "volume-up"
+        self.aim, self.aimed = (level, muted), now
+        self.status.audio = a | {"volume": level, "muted": muted}
+        self.status.emit("changed")
+        self.osd.flash(self.status.volume_icon(), 0 if muted else level, "Muted" if muted else None)
+        self.send_volume()
+
+    def send_volume(self):
+        if self.sending:
+            return
+        self.sending, aim, had = True, self.aim, self.sent
+
+        def work():
+            if had is None or aim[0] != had[0]:
+                system.set_volume(aim[0])
+            if had is None or aim[1] != had[1]:
+                system.set_mute(aim[1])
+
+        def done(_result):
+            self.sending, self.sent = False, aim
+            if self.aim != aim:
+                self.send_volume()
+            else:
+                self.sent = None                             # somebody else may change it before the next key
+                self.status.load_audio()
+
+        def failed(e):
+            self.sending, self.sent = False, None
+            self.log.warning("volume: %s", e)
+            self.status.load_audio()
+        ui.run_async(work, done, failed)
+
+    def change_slowly(self, action):
         kind = "source" if action == "mic-mute" else "sink"
 
         def work():

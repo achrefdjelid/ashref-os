@@ -53,10 +53,11 @@ class Weather(AshrefApp):
         self.sky = Sky(radius=22, moves=motion.on(self.settings, "windows"))
         self.where, self.big, self.what, self.span = label("", "title-3"), label("", css=("wx-now",)), label("", "title-4"), label("", "tnum")
         words = box(self.where, self.big, self.what, self.span, vertical=True, spacing=2, css=("wx-hero",), valign=Gtk.Align.END, margin_start=26, margin_bottom=20, margin_top=20)
-        hero = Gtk.Overlay(child=self.sky, height_request=250)
+        hero = Gtk.Overlay(child=self.sky, height_request=250, css_classes=["wx-sky"])
+        hero.add_overlay(box(css=("mist",), can_target=False))
         hero.add_overlay(words)
         self.hours = box(spacing=4, margin_start=10, margin_end=10, margin_top=12, margin_bottom=12)
-        strip = Gtk.ScrolledWindow(child=self.hours, vscrollbar_policy=Gtk.PolicyType.NEVER, css_classes=["card"])
+        strip = Gtk.ScrolledWindow(child=self.hours, vscrollbar_policy=Gtk.PolicyType.NEVER, css_classes=["card", "wx-hours"])
         wheel = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.VERTICAL)
         self.week = Adw.PreferencesGroup(title="This week")
         self.week_rows = []

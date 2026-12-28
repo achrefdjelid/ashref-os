@@ -377,3 +377,48 @@ avatar:not(.image) { background-image: var(--nx-accent-fill); color: var(--nx-ac
 columnview.picker-rows { background: var(--nx-view); }
 columnview.picker-rows > listview > row > cell { padding: 7px 10px; }
 columnview.picker-rows > header > button { padding: 6px 10px; color: var(--nx-dim); }
+
+/* -- Music: the colours of the cover lie behind everything, and what lies on them is clear glass, whatever the template */
+window.music { background: none; background-color: #0c0d12; color: #ffffff; }
+window.music headerbar, window.music toolbarview > .top-bar { background: none; box-shadow: none; color: #ffffff; }
+.music-views { padding: 4px; border-radius: 99px; background-color: rgba(255, 255, 255, 0.12); box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.26), inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+.music-views button.view-key { min-height: 28px; padding: 0 16px; border-radius: 99px; background: none; box-shadow: none; color: rgba(255, 255, 255, 0.82); font-weight: 600; transition: background-color 180ms ease, color 180ms ease; }
+.music-views button.view-key:hover { color: #ffffff; }
+.music-views button.view-key:checked { background-color: rgba(255, 255, 255, 0.92); color: #14161c; }
+window.music headerbar entry { background-color: rgba(255, 255, 255, 0.12); background-image: none; color: #ffffff; border: none; border-radius: 99px; box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.22), inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+.flow { outline: none; }
+.flow-title { font-size: 1.75em; font-weight: 700; margin: 0 30px; }
+.flow-by { font-size: 1.06em; color: rgba(255, 255, 255, 0.78); margin: 3px 30px 16px 30px; }
+.songs { background: none; padding: 8px 14px 18px 14px; }
+.songs > row { padding: 6px 12px; border-radius: 16px; color: #ffffff; background: none; transition: background-color 150ms ease; }
+.songs > row:hover { background-color: rgba(255, 255, 255, 0.09); }
+.songs > row:selected { background-color: rgba(255, 255, 255, 0.17); color: #ffffff; }
+.song-title { font-weight: 600; }
+.song-by, .song-long { color: rgba(255, 255, 255, 0.74); font-size: 0.92em; }
+.song-long { font-feature-settings: "tnum"; }
+.now-page { margin: 0 34px 12px 34px; }
+.now-title { font-size: 1.5em; font-weight: 700; margin-top: 20px; }
+.now-by, .no-words { color: rgba(255, 255, 255, 0.78); }
+.words-column { padding: 210px 12px 260px 12px; }
+button.word-line { background: none; box-shadow: none; border-radius: 14px; padding: 8px 14px; color: rgba(255, 255, 255, 0.50); font-size: 1.75em; font-weight: 700; transition: color 420ms ease, background-color 150ms ease, transform 420ms cubic-bezier(0.23, 1, 0.32, 1); transform: scale(0.94); transform-origin: 0% 50%; }
+button.word-line:hover { background-color: rgba(255, 255, 255, 0.08); }
+button.word-line.sung { color: #ffffff; transform: scale(1); }
+button.word-line.still { color: rgba(255, 255, 255, 0.90); font-size: 1.2em; font-weight: 500; transform: none; padding: 2px 14px; }
+.player { margin: 4px 18px 18px 18px; padding: 8px 14px 8px 10px; border-radius: 99px; background-color: rgba(255, 255, 255, 0.15); background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.02) 55%, rgba(255, 255, 255, 0.08));
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.50), inset 0 -1px 0 0 rgba(255, 255, 255, 0.24), inset 0 0 0 1px rgba(255, 255, 255, 0.10), 0 12px 30px rgba(0, 0, 0, 0.30); }
+.player .inset { margin: 0 6px; padding: 7px 16px 7px 9px; border-radius: 22px; background-color: rgba(8, 9, 14, 0.42); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.36), 0 1px 0 0 rgba(255, 255, 255, 0.14); }
+button.play-key, .player button.play-key { min-width: 36px; min-height: 36px; padding: 0; border-radius: 99px; background: none; box-shadow: none; color: #ffffff; transition: background-color 150ms ease, transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+.player button.play-key:hover { background-color: rgba(255, 255, 255, 0.16); }
+.player button.play-key:active { transform: scale(0.90); }
+.player button.play-key:disabled { color: rgba(255, 255, 255, 0.38); }
+.player button.play-key.main { min-width: 44px; min-height: 44px; -gtk-icon-size: 22px; }
+.player button.play-key.lit, .player button.play-key:checked { background-color: rgba(255, 255, 255, 0.90); color: #14161c; }
+.ptitle { font-weight: 700; }
+.pby, .ptime { font-size: 0.86em; color: rgba(255, 255, 255, 0.78); }
+.ptime { font-feature-settings: "tnum"; }
+.wave { color: #ffffff; }
+scale.pline { padding: 0; min-height: 16px; }
+scale.pline > trough { min-height: 5px; border-radius: 99px; background-color: rgba(255, 255, 255, 0.24); background-image: none; box-shadow: none; }
+scale.pline > trough > highlight { border-radius: 99px; background-color: #ffffff; background-image: none; box-shadow: none; }
+scale.pline > trough > slider { min-width: 12px; min-height: 12px; margin: -4px; border-radius: 99px; background-color: #ffffff; background-image: none; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.40); opacity: 0; transition: opacity 150ms ease; }
+scale.pline:hover > trough > slider, scale.pline:active > trough > slider { opacity: 1; }

@@ -55,7 +55,7 @@ class Animations(Page):
             if title == "Windows":
                 self.choice(g, "motion.windows", "Open and close", [("zoom", "Zoom"), ("fade", "Fade"), ("fire", "Fire"), ("none", "Off")], "Menus and the Control Center open the same way")
                 self.choice(g, "motion.minimize", "Minimise", [("icon", "Into its icon"), ("place", "On the spot"), ("none", "Off")], "Where a window goes when you put it away, and where it comes back from")
-                self.choice(g, "motion.minimize_length", "Time to minimise", [(350, "Short"), (650, "Medium"), (1000, "Long"), (1500, "Very long")])
+                self.choice(g, "motion.minimize_length", "Time to minimise", [(320, "Short"), (450, "Medium"), (800, "Long"), (1500, "Very long")])
             for key, name, about in rows:
                 row = self.switch(g, key, name, about)
                 if key in self.CARD and software_rendering():

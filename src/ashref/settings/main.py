@@ -202,11 +202,10 @@ class SettingsApp(AshrefApp):
         self.current = ident
         self.pages[ident].set_visible(True)
         GLib.timeout_add(400, self.put_away)
+        self.stack.set_visible_child_full(ident, Gtk.StackTransitionType.NONE)
         if before and before != ident and motion.on(self.settings, "pages"):
-            self.stack.set_transition_duration(motion.ms(self.settings, 160))
-            self.stack.set_visible_child_full(ident, Gtk.StackTransitionType.CROSSFADE)
-        else:
-            self.stack.set_visible_child_full(ident, Gtk.StackTransitionType.NONE)
+            places = list(self.pages)
+            motion.travel(self.pages[ident], "ahead" if places.index(ident) > places.index(before) else "back")
         self.head_of(ident)
         self.frame.show_page()
         try:

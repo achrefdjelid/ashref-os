@@ -98,6 +98,8 @@ def tidy(text: str) -> str:
 
 
 def fold(text: str) -> str:
+    if text.isascii():                                    # nearly all of them, and there are thousands
+        return text.casefold()
     return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c)).casefold()
 
 

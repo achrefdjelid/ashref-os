@@ -214,6 +214,14 @@ def media():
     return a.ball(39, 49.5, 7.5, "#b9acea", "#6a58ab").ball(52, 44.5, 7.5, "#b9acea", "#6a58ab")
 
 
+def music():
+    """A record, and a note on it."""
+    a = Art().ground()
+    a.ball(32, 32, 25, "#4b6076", "#22303f").ball(32, 32, 10.5, "#f0b98a", "#cf6f6a")
+    a.path("M27 41V21.500a2.500 2.500 0 0 1 1.900-2.400l13-3.200A2.500 2.500 0 0 1 45 18.300V37h-4.500V23.500l-9 2.200V41z", a.tone(*MILK))
+    return a.ball(26.5, 41.5, 5.6, *MILK).ball(39.8, 37.8, 5.6, *MILK)
+
+
 def workspace():
     a = Art().ground()
     a.block(6, 7, 24, 24, 7, "#7fb3c4", "#3f7f96")
@@ -513,7 +521,7 @@ def memos():
 APPS = {"Files": files, "Settings": settings, "Terminal": terminal, "Browser": browser, "Store": store, "Editor": editor, "Media": media, "Notes": notes,
         "Calendar": calendar, "Calculator": calculator, "Images": images, "Monitor": monitor, "Archive": archive, "Backup": backup, "Screenshot": screenshot,
         "Clock": clock, "Reader": reader, "Security": security, "Installer": installer, "Launcher": launcher, "Welcome": welcome, "Hub": hub, "Workspace": workspace,
-        "Vault": vault, "Weather": weather, "Share": share, "Recorder": recorder, "Memos": memos}
+        "Vault": vault, "Weather": weather, "Share": share, "Recorder": recorder, "Memos": memos, "Music": music}
 PLACES = {"folder": files, "folder-documents": sign(s_doc), "folder-download": sign(s_down), "folder-music": sign(s_music), "folder-pictures": sign(s_pic),
           "folder-videos": sign(s_video), "folder-publicshare": sign(s_share), "folder-templates": sign(s_template), "user-home": sign(s_home),
           "user-desktop": sign(s_desk), "user-trash": trash(False), "user-trash-full": trash(True)}

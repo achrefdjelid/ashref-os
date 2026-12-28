@@ -14,7 +14,7 @@ The template decides what the places look like and where they are (ashref.core.f
 The parts of the application (page, header, search field, account) are handed in once. They are taken along when the template changes."""
 from __future__ import annotations
 
-from . import forms, liquid, ui
+from . import forms, liquid, motion, ui
 from .ui import Adw, GLib, GObject, Gtk, Pango, box, label
 
 LISTS = ("side", "bubbles", "blocks", "tray", "slabs")
@@ -219,7 +219,11 @@ class Frame(Adw.Bin):
         self.items, self.about, self.sections, self.extras = list(items), about or {}, sections or {}, extras or {}
         self.fill()
 
-    def choose(self, ident):
+    def choose(self, ident, move: bool = True):
+        """Light an entry of the list. Its page comes in from where it lies in the list; `move` is False when the application moves it itself."""
+        places = [i for i, _t, _icon in self.items]
+        if move and ident != self.chosen and self.chosen in places and motion.on(self.app.settings, "pages"):
+            motion.travel(self.parts["page"], "in" if ident not in places else "down" if places.index(ident) > places.index(self.chosen) else "up")
         self.chosen = ident
         self.nav.choose(ident)
 

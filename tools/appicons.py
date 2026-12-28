@@ -232,6 +232,20 @@ def media() -> Icon:
     return i.path(play, i.fill("#ffffff", "#ecdcfb"))
 
 
+def music() -> Icon:
+    """A record with a coloured label, and the note that rises from it."""
+    i = Icon()
+    disc = "M200 28A172 172 0 1 1 199.9 28Z"
+    i.shade(p_(disc)).path(disc, i.fill("#3b4258", "#171a28", way=(0.2, 0, 0.8, 1)))
+    for r, o in ((154, 0.16), (136, 0.12), (118, 0.16), (100, 0.10)):
+        i.add(f'<circle cx="200" cy="200" r="{r}" fill="none" stroke="#dfe6ff" stroke-opacity="{o}" stroke-width="3"/>')
+    i.add(f'<path d="M200 200L92 66A172 172 0 0 1 168 31ZM200 200L308 334A172 172 0 0 1 232 369Z" fill="#ffffff" opacity="0.10"/>')
+    i.add(f'<circle cx="200" cy="200" r="78" fill="{i.fill("#ffb14e", "#ff5f7a", "#c63fd0", way=(0, 0, 1, 1))}"/>')
+    note = "M168 262V128C168 120 173 114 181 112L271 90C281 88 290 95 290 105V238A36 32 0 1 1 266 208V150L192 168V262A36 32 0 1 1 168 232Z"
+    i.add(f'<g opacity="0.45" transform="translate(3 10)" {i.soft(7)}><path d="{note}" fill="#12060f"/></g>')
+    return i.path(note, i.fill("#ffffff", "#ffe3ee"))
+
+
 def notes() -> Icon:
     i = Icon()
     i.shade(r_(28, 27, 346, 344, 40)).rect(28, 50, 346, 321, 40, i.fill("#e2c98a", "#c8a963")).rect(28, 27, 346, 330, 40, i.fill("#fff8d6", "#fdf2c0"))
@@ -470,7 +484,7 @@ def memos() -> Icon:
     return i.line("M132 186C132 232 162 262 200 262S268 232 268 186M200 262V308M160 312H240", i.across(0, 180, 0, 312, "#ffffff", "#ffd5db"), 16)
 
 
-APPS = {"Archive": archive, "Backup": backup, "Calculator": calculator, "Calendar": calendar, "Clock": clock, "Files": files, "Images": images, "Media": media, "Notes": notes, "Reader": reader,
+APPS = {"Archive": archive, "Backup": backup, "Calculator": calculator, "Calendar": calendar, "Clock": clock, "Files": files, "Images": images, "Media": media, "Music": music, "Notes": notes, "Reader": reader,
         "Screenshot": screenshot, "Settings": settings, "Store": store, "Hub": hub, "Monitor": monitor, "Terminal": terminal, "Editor": editor, "Browser": browser, "Workspace": workspace, "Welcome": welcome,
         "Installer": installer, "Security": security, "Vault": vault, "Weather": weather, "Share": share, "Recorder": recorder, "Memos": memos}
 

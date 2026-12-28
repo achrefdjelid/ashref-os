@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import time
 
-from ..core import account, focus, forms, motion, playing, radios, system, ui
+from ..core import account, focus, forms, motion, radios, system, ui
 from ..core.ui import Gdk, Gio, GLib, Graphene, Gtk, Pango, box, button, label
-from . import glass
+from . import glass, nowplaying
 from .layer import Overlay
 from .near import Devices, Networks
 
@@ -72,38 +72,17 @@ class Slider(Gtk.Box):
         return True
 
 
-class Playing(Gtk.Box):
-    """What is being played, with its keys. It listens only while the Control Center is open."""
-    def __init__(self):
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=2, css_classes=["cc-playing"], hexpand=True, vexpand=True)
-        self.cover = Gtk.Image(icon_name="audio-x-generic-symbolic", pixel_size=18, css_classes=["cc-cover"], halign=Gtk.Align.START, overflow=Gtk.Overflow.HIDDEN)
-        self.title, self.by = label("", "tt", ellipsize=Pango.EllipsizeMode.END, max_width_chars=16), label("", ("small", "ts"), ellipsize=Pango.EllipsizeMode.END, max_width_chars=16)
-        self.watch, self.drawn = playing.Watcher(self.load), None
-        self.keys = {key: button(icon, tip=tip, click=lambda key=key: self.watch.press(key), css=("flat", "circular", "cc-play"))
-                     for key, icon, tip in (("Previous", "media-skip-backward-symbolic", "Previous"), ("PlayPause", "media-playback-start-symbolic", "Play"), ("Next", "media-skip-forward-symbolic", "Next"))}
-        for w in (box(self.cover, vexpand=True, valign=Gtk.Align.START), box(self.title, self.by, vertical=True), box(*self.keys.values(), homogeneous=True, hexpand=True)):
-            self.append(w)
-        self.load()
-
-    def load(self):
-        now = self.watch.now
-        self.title.set_label((now["title"] or "Playing") if now else "Not playing")
-        self.by.set_label(now["by"] if now else "")
-        self.title.set_tooltip_text(now["title"] if now else None)
-        runs = bool(now and now["state"] == "Playing")
-        self.keys["PlayPause"].set_icon_name("media-playback-pause-symbolic" if runs else "media-playback-start-symbolic")
-        self.keys["PlayPause"].set_tooltip_text("Pause" if runs else "Play")
-        for key, can in (("Previous", "previous"), ("PlayPause", "play"), ("Next", "next")):
-            self.keys[key].set_sensitive(bool(now and now[can]))
-        art = now["cover"] if now else ""
-        if art != self.drawn:
-            self.drawn = art
-            (self.cover.add_css_class if art else self.cover.remove_css_class)("art")
-            self.cover.set_pixel_size(34 if art else 18)
-            if art:
-                self.cover.set_from_gicon(Gio.FileIcon.new(Gio.File.new_for_path(art)))
-            else:
-                self.cover.set_from_icon_name("audio-x-generic-symbolic")
+class Playing(Gtk.Stack):
+    """What is being played, with its keys: its cover fills the place. With nothing to hear there is a quiet sign instead."""
+    def __init__(self, shell, done):
+        super().__init__(css_classes=["cc-playing"], hexpand=True, vexpand=True, overflow=Gtk.Overflow.HIDDEN)
+        quiet = box(Gtk.Image(icon_name="audio-x-generic-symbolic", pixel_size=20, css_classes=["cc-cover"], halign=Gtk.Align.CENTER), label("Not playing", ("tt", "small"), xalign=0.5), vertical=True, spacing=8, valign=Gtk.Align.CENTER)
+        go = Gtk.Button(child=quiet, has_frame=False, tooltip_text="Open Music", css_classes=["cc-quiet"])
+        go.connect("clicked", lambda *_: (done(), shell.spawn(["ashref-app", "music"])))
+        self.add_named(go, "quiet")
+        self.card = nowplaying.Card(shell, "tile", 30, lambda on: self.get_child_by_name("card") and self.set_visible_child_name("card" if on else "quiet"))
+        self.add_named(self.card, "card")
+        self.set_visible_child_name("card" if shell.radio.now else "quiet")
 
 
 class Tile(Gtk.Button):
@@ -245,7 +224,12 @@ class Quick(Overlay):
         self.light_rows: dict[str, tuple] = {}
         self.battery = label(self.beneath(), ("small", "dim"), hexpand=True, ellipsize=Pango.EllipsizeMode.END)
         self.head = box(spacing=10, css=("cc-head",))
-        self.playing = Playing() if form == "float" else None
+        self.playing = Playing(shell, self.close_panel) if form == "float" else None
+        if form != "float":                               # the other templates have a line for it, there only while something plays
+            line = box(css=("cc-section", "cc-now-line"))
+            line.append(nowplaying.Card(shell, "row", there=line.set_visible))
+            line.set_visible(shell.radio.now is not None)
+            parts.insert(0, line)
         self.now, self.day = label("", "now-time"), label("", "now-day")
         self.plate = Gtk.Grid(row_spacing=8, column_spacing=8, column_homogeneous=True, row_homogeneous=True, css_classes=["cc-plate"])
         self.beside = box(vertical=True, spacing=10, hexpand=True)
@@ -290,15 +274,11 @@ class Quick(Overlay):
     def close_panel(self):
         for w in self.near.values():
             w.stop()
-        if self.playing:
-            self.playing.watch.stop()
         super().close_panel()
 
     def dispose_panel(self):
         for w in self.near.values():
             w.stop()
-        if self.playing:
-            self.playing.watch.stop()
         self.hook[0].disconnect(self.hook[1])
         self.off()
         ui.scrap(self)
@@ -321,8 +301,6 @@ class Quick(Overlay):
         self.place("end")
         if self.form == "float":                          # pieces that hang free need the compositor's glass behind each; without it they lie on a pane
             (self.card.add_css_class if glass.state.material == "blur" else self.card.remove_css_class)("afloat")
-            if not self.aside:
-                self.playing.watch.start()
         self.pages.set_visible_child_full("main", Gtk.StackTransitionType.NONE)
         room, screen = self.shell.insets(self.monitor), self.monitor or Gdk.Display.get_default().get_monitors().get_item(0)
         self.scroll.set_max_content_height(max(260, screen.get_geometry().height - room["top"] - room["bottom"] - 24))

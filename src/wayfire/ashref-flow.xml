@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<wayfire>
+    <plugin name="ashref-flow">
+        <_short>Movements of windows</_short>
+        <_long>How far windows grow when they open, and the curves of every movement</_long>
+        <category>Effects</category>
+        <option name="spring" type="string">
+            <_short>Movements that set off softly and come to rest like a spring</_short>
+            <default></default>
+        </option>
+        <option name="settle" type="string">
+            <_short>Movements that go on at the speed they begin with and come to rest</_short>
+            <default></default>
+        </option>
+        <option name="begin" type="double">
+            <_short>The size a window opens from</_short>
+            <default>0.9</default>
+            <min>0.1</min>
+            <max>1.0</max>
+        </option>
+    </plugin>
+</wayfire>

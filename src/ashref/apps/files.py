@@ -9,8 +9,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from ..core import archive, fileops, guard, openers
+from ..core import archive, fileops, guard, motion, openers
 from ..core.frame import Frame  # noqa: E402
+from ..core.listing import Order
 from ..core.picture import Picture
 from ..core.ui import Adw, Gdk, Gio, GLib, Gtk, AshrefApp, Pango, box, button, label, run_async
 from .openwith import Chooser
@@ -25,6 +26,10 @@ PLACES = [("Home", "user-home-symbolic", None), ("Desktop", "user-desktop-symbol
           ("Videos", "folder-videos-symbolic", GLib.UserDirectory.DIRECTORY_VIDEOS)]
 SORTS = {"name": "Name", "modified": "Last modified", "size": "Size", "type": "Type"}
 SEARCH_LIMIT = 500
+TROUBLE = ((Gio.IOErrorEnum.PERMISSION_DENIED, "You may not look into this folder", "It belongs to the system or to somebody else."),
+           (Gio.IOErrorEnum.NOT_FOUND, "This folder is no longer there", "It was moved, renamed or deleted. The buttons above lead back."),
+           (Gio.IOErrorEnum.NOT_MOUNTED, "This place isn't connected", "Connect the drive or the network, and open it again."),
+           (Gio.IOErrorEnum.TIMED_OUT, "This place doesn't answer", "Look whether the drive or the network is still connected."))
 
 
 def file_of(info: Gio.FileInfo) -> Gio.File:
@@ -62,19 +67,20 @@ class FilesWindow:
         self.hidden, self.sort, self.mode = False, "name", "grid"
 
         self.dir = Gtk.DirectoryList.new(ATTRS, None)
-        self.dir.connect("notify::loading", lambda *_: self.update_status())
+        self.told, self.way = 0, ""                                # see tell(); how the next folder comes in
+        self.dir.connect("notify::loading", lambda *_: self.tell())
         self.dir.connect("notify::error", self.on_list_error)
         self.filter = Gtk.CustomFilter.new(self.visible)
         self.filtered = Gtk.FilterListModel(model=self.dir, filter=self.filter)
-        self.sorter = Gtk.CustomSorter.new(self.compare)
-        self.selection = Gtk.MultiSelection(model=Gtk.SortListModel(model=self.filtered, sorter=self.sorter))
-        self.selection.connect("selection-changed", lambda *_: self.update_status())
-        self.selection.connect("items-changed", lambda *_: self.update_status())
+        self.order = Order(self.sort)
+        self.selection = Gtk.MultiSelection(model=Gtk.SortListModel(model=self.filtered, sorter=self.order.sorter))
+        self.selection.connect("selection-changed", lambda *_: self.tell())
+        self.selection.connect("items-changed", lambda *_: self.tell())
 
         self.grid = Gtk.GridView(model=self.selection, factory=self.factory(self.grid_cell, self.grid_bind), max_columns=24, min_columns=2,
                                  enable_rubberband=True, css_classes=["files"])
         self.grid.connect("activate", lambda _v, pos: self.open_item(self.selection.get_item(pos)))
-        self.columns = Gtk.ColumnView(model=self.selection, enable_rubberband=True, show_row_separators=False)
+        self.columns = Gtk.ColumnView( enable_rubberband=True, show_row_separators=False)
         self.columns.connect("activate", lambda _v, pos: self.open_item(self.selection.get_item(pos)))
         for title, fill, expand in (("Name", self.name_cell, True), ("Size", lambda i: "" if is_dir(i) else fileops.human_size(i.get_size()), False),
                                     ("Modified", when, False), ("Type", kind, False)):
@@ -159,25 +165,10 @@ class FilesWindow:
     def visible(self, info) -> bool:
         if not self.hidden and (info.get_is_hidden() or info.get_is_backup()):
             return False
-        openers.application(info, file_of(info).get_path())      # asked first, so that it is sorted and found by its own name
+        if info.get_name().endswith(".desktop"):
+            openers.application(info, file_of(info).get_path())      # asked first, so that it is sorted and found by its own name
         text = self.search.get_text().strip().casefold()
         return not text or self.deep is not None or text in info.get_display_name().casefold()
-
-    def compare(self, a, b, _data=None) -> int:
-        da, db = is_dir(a), is_dir(b)
-        if da != db:
-            return -1 if da else 1
-        if self.sort == "size":
-            ka, kb = b.get_size(), a.get_size()
-        elif self.sort == "modified":
-            ka = b.get_attribute_uint64("time::modified"); kb = a.get_attribute_uint64("time::modified")
-        elif self.sort == "type":
-            ka, kb = a.get_content_type() or "", b.get_content_type() or ""
-        else:
-            ka = kb = 0
-        if ka == kb:
-            ka, kb = a.get_display_name().casefold(), b.get_display_name().casefold()
-        return (ka > kb) - (ka < kb)
 
     def factory(self, setup, bind) -> Gtk.SignalListItemFactory:
         f = Gtk.SignalListItemFactory()
@@ -204,10 +195,12 @@ class FilesWindow:
             if path in self.thumbs:
                 cell.image.set_from_paintable(self.thumbs[path])
                 return
-            self.pool.submit(self.thumbnail, path, item)
+            self.pool.submit(self.thumbnail, path, item, self.folder)
         cell.image.set_from_gicon(info.get_icon() or Gio.ThemedIcon.new("text-x-generic"))
 
-    def thumbnail(self, path: str, item):
+    def thumbnail(self, path: str, item, folder):
+        if folder is not self.folder:                            # it was left long ago: the pictures of the folder that is open come first
+            return
         try:
             from gi.repository import GdkPixbuf
             texture = Gdk.Texture.new_for_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 112, 112, True))
@@ -319,14 +312,18 @@ class FilesWindow:
         p = self.folder.get_path() if self.folder else None
         return Path(p) if p else None
 
-    def go(self, folder: Gio.File, record=True):
-        if self.folder is not None and record and not folder.equal(self.folder):
-            self.back.append(self.folder); self.forward.clear()
-        self.folder = folder
+    def go(self, folder: Gio.File, record=True, way: str = ""):
+        if self.folder is not None and not folder.equal(self.folder):
+            if record:
+                self.back.append(self.folder); self.forward.clear()
+            if motion.on(self.app.settings, "pages"):
+                self.way = way or ("ahead" if folder.has_prefix(self.folder) else "back" if self.folder.has_prefix(folder) else "in")
+        self.folder, self.come = folder, True
         if self.search_button.get_active():
             self.search_button.set_active(False)
         self.end_search()
         self.dir.set_file(folder)
+        self.look_room()
         self.watch(folder)
         self.load_crumbs()
         self.path_stack.set_visible_child_name("crumbs")
@@ -386,6 +383,11 @@ class FilesWindow:
             return False
         try:
             on_disk = set(os.listdir(path))
+        except FileNotFoundError:              # the folder itself was deleted or renamed while it was on show: up to what is still there
+            up = next((p for p in path.parents if p.is_dir()), Path("/"))
+            self.go(Gio.File.new_for_path(str(up)), record=False)
+            self.app.toast(f"“{path.name}” is no longer there")
+            return False
         except OSError:
             return False
         listed = {self.dir.get_item(i).get_name() for i in range(self.dir.get_n_items())}
@@ -420,11 +422,11 @@ class FilesWindow:
 
     def go_back(self):
         if self.back:
-            self.forward.append(self.folder); self.go(self.back.pop(), record=False)
+            self.forward.append(self.folder); self.go(self.back.pop(), record=False, way="back")
 
     def go_forward(self):
         if self.forward:
-            self.back.append(self.folder); self.go(self.forward.pop(), record=False)
+            self.back.append(self.folder); self.go(self.forward.pop(), record=False, way="ahead")
 
     def go_up(self):
         if self.folder.get_parent():
@@ -451,7 +453,7 @@ class FilesWindow:
 
     def mark_place(self):
         """Light the entry of the folder that is shown."""
-        self.frame.choose(next((k for k, (_go, f) in self.places.items() if f is not None and self.folder is not None and f.equal(self.folder)), None))
+        self.frame.choose(next((k for k, (_go, f) in self.places.items() if f is not None and self.folder is not None and f.equal(self.folder)), None), move=False)
 
     def load_places(self):
         self.places, items, extras = {}, [], {}
@@ -514,10 +516,48 @@ class FilesWindow:
     def on_list_error(self, *_):
         err = self.dir.get_error()
         if err is not None:
-            self.empty.set_title("This folder can't be opened"); self.empty.set_description(err.message)
-            self.views.set_visible_child_name("empty")
+            title, about = next(((t, a) for code, t, a in TROUBLE if err.matches(Gio.io_error_quark(), code)), ("This folder can't be opened", err.message))
+            self.empty.set_title(title); self.empty.set_description(about); self.empty.set_icon_name("dialog-warning-symbolic")
+            self.show_view("empty")
+
+    def tell(self):
+        """A folder arrives in pieces, and a selection changes with every step of the pointer: one word about it for each picture is enough."""
+        self.told = self.told or GLib.idle_add(self.update_status)
+
+    def look_room(self):
+        """How much room is left there. Asked by a thread: a drive in a network, or one that has just gone, may take its time to answer."""
+        path, folder = self.path(), self.folder
+
+        def ask():
+            s = os.statvfs(path)
+            return f"{fileops.human_size(s.f_bavail * s.f_frsize)} free"
+        if path is None:
+            return self.free.set_label("")
+        run_async(ask, lambda text: folder is self.folder and self.free.set_label(text), lambda _e: folder is self.folder and self.free.set_label(""))
+
+    def show_view(self, name: str):
+        """Only the list that is seen has the files; the other one would build all its rows as well."""
+        seen = self.columns if self.mode == "list" else self.grid
+        for view in (self.grid, self.columns):
+            if (view.get_model() is not None) != (view is seen):
+                view.set_model(self.selection if view is seen else None)
+        self.views.set_visible_child_name(name)
+        if name == "empty" or self.selection.get_n_items():
+            self.arrive()
+
+    def arrive(self):
+        """The folder moves in when there is something to be seen of it, and not while its rows are still being made. The keys are for its files then."""
+        if self.way:
+            motion.travel(self.views, self.way)
+            self.way = ""
+        if self.come and self.selection.get_n_items():
+            self.come = False
+            (self.columns if self.mode == "list" else self.grid).grab_focus()
 
     def update_status(self):
+        if self.told:
+            GLib.source_remove(self.told)
+            self.told = 0
         n = self.selection.get_n_items()
         chosen = self.selected()
         if self.dir.get_error() is None:
@@ -526,9 +566,9 @@ class FilesWindow:
                 self.empty.set_title("Nothing found" if searching else "The trash is empty" if self.in_trash() else "This folder is empty")
                 self.empty.set_description("Press Enter to search in subfolders too." if searching and self.deep is None else "")
                 self.empty.set_icon_name("system-search-symbolic" if searching else "user-trash-symbolic" if self.in_trash() else "folder-symbolic")
-                self.views.set_visible_child_name("empty")
+                self.show_view("empty")
             else:
-                self.views.set_visible_child_name(self.mode)
+                self.show_view(self.mode)
         if chosen:
             size = sum(i.get_size() for i in chosen if not is_dir(i))
             text = f"{len(chosen)} selected" + (f" · {fileops.human_size(size)}" if size else "")
@@ -538,10 +578,6 @@ class FilesWindow:
             text = "Loading…" if self.dir.is_loading() else f"{n} item{'' if n == 1 else 's'}"
         self.status.set_label(text)
         p = self.path()
-        try:
-            self.free.set_label(f"{fileops.human_size(os.statvfs(p).f_bavail * os.statvfs(p).f_frsize)} free" if p else "")
-        except OSError:
-            self.free.set_label("")
         for name, on in (("open", chosen), ("open-with", len(chosen) == 1), ("cut", chosen and p), ("copy", chosen), ("rename", len(chosen) == 1 and p),
                          ("trash", chosen and p), ("delete", chosen), ("compress", chosen and p), ("share", chosen and p), ("extract", len(chosen) == 1 and p),
                          ("paste", p is not None), ("new-folder", p is not None), ("new-file", p is not None), ("terminal", p is not None),
@@ -561,7 +597,7 @@ class FilesWindow:
             self.filtered.set_model(self.dir)
         if not keep_text and self.search.get_text():
             self.search.set_text("")
-        self.filter.changed(Gtk.FilterChange.DIFFERENT)
+            self.filter.changed(Gtk.FilterChange.DIFFERENT)
 
     def deep_search(self):
         text, root = self.search.get_text().strip().casefold(), self.path()
@@ -626,7 +662,7 @@ class FilesWindow:
         w.add_action(hidden); app.set_accels_for_action("win.hidden", ["<Control>h"])
         sort = Gio.SimpleAction.new_stateful("sort", GLib.VariantType("s"), GLib.Variant("s", "name"))
         def set_sort(a, value):
-            self.sort = value.get_string(); a.set_state(value); self.sorter.changed(Gtk.SorterChange.DIFFERENT)
+            self.sort = value.get_string(); a.set_state(value); self.order.by(self.sort)
         sort.connect("activate", set_sort)
         w.add_action(sort)
 

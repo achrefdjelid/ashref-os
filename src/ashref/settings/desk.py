@@ -246,7 +246,7 @@ class Taskbar(Page):
 
 
 class Desktop(Page):
-    WIDGETS = [("clock", "Clock", "Hands, time and date"), ("weather", "Weather", "Now and today, for the town you chose in Weather"), ("performance", "Performance", "Processor and memory over the last minutes"), ("storage", "Storage", "How full the drive is"),
+    WIDGETS = [("clock", "Clock", "Hands, time and date"), ("music", "Music", "What plays now, with its cover and its keys. It is there while something plays"), ("weather", "Weather", "Now and today, for the town you chose in Weather"), ("performance", "Performance", "Processor and memory over the last minutes"), ("storage", "Storage", "How full the drive is"),
                ("calendar", "Calendar", "This month and what comes next"), ("system", "System load", "Processor, memory and disk as bars"), ("agenda", "Agenda", "Events of the next seven days"),
                ("notes", "Pinned note", "The note you pinned in Notes")]
 
@@ -263,6 +263,7 @@ class Desktop(Page):
             row = Adw.SwitchRow(title=title, subtitle=sub, active=key in s.get("desktop.widgets"))
             row.connect("notify::active", lambda r, _p, key=key: self.toggle(key, r.get_active()))
             g.add(row)
+        self.choice(g, "music.card", "Music is shown as", [("cover", "Cover"), ("disc", "Record")])
         g = self.group("Time at the computer", "System Hub draws it as a chart. The minutes are counted on this computer only.")
         self.switch(g, "usage.count", "Count the time")
         action(g, "What was counted so far", "One number for each day", "Delete…", self.forget)

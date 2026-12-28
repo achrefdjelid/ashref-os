@@ -15,7 +15,7 @@ changing anything on your computer, and install it when you like it.
 | Layer | What it is |
 |---|---|
 | Desktop shell | Ashref OS: a top bar, side panel and dock (or one taskbar on any edge), applications menu and search, control center, notifications with a focus mode, clipboard history, desktop widgets, lock and login screens, administrator prompts, assistant |
-| Applications | Ashref OS: System Hub, Workspace, Files, Terminal, Web Browser, Text Editor, Calculator, Calendar, Clock, Notes, Reader, Screenshot, Image Viewer, Media Player, System Monitor, Store, Archive Manager, Backup, Vault, Weather, Quick Share, Screen Recorder, Voice Memos, Settings, Welcome. The Brave browser is included and opens web pages |
+| Applications | Ashref OS: System Hub, Workspace, Files, Terminal, Web Browser, Text Editor, Calculator, Calendar, Clock, Notes, Reader, Screenshot, Image Viewer, Music, Media Player, System Monitor, Store, Archive Manager, Backup, Vault, Weather, Quick Share, Screen Recorder, Voice Memos, Settings, Welcome. The Brave browser is included and opens web pages |
 | Installer, boot, recovery | Calamares with Ashref OS configuration and steps; themed boot menu and splash; a recovery mode |
 | Privacy and safety | Per-application limits for camera, microphone, files and internet, enforced by a container; snapshots of the system before every update |
 | Updates | Signed updates, announced on the desktop and installed when you say so |
@@ -42,12 +42,12 @@ changing anything on your computer, and install it when you like it.
 
 ## Try it
 
-Download `ashref-os-5.0.0-amd64.iso` (1.4 GB) and `ashref-os-5.0.0-amd64.iso.sha256` from the
-[5.0.0 release](https://github.com/achrefdjelid/ashref-os/releases/tag/v5.0.0), or [build the image yourself](docs/BUILDING.md). Check the download
+Download `ashref-os-5.1.0-amd64.iso` (1.4 GB) and `ashref-os-5.1.0-amd64.iso.sha256` from the
+[5.1.0 release](https://github.com/achrefdjelid/ashref-os/releases/tag/v5.1.0), or [build the image yourself](docs/BUILDING.md). Check the download
 in the folder that holds both files:
 
 ```bash
-sha256sum -c ashref-os-5.0.0-amd64.iso.sha256
+sha256sum -c ashref-os-5.1.0-amd64.iso.sha256
 ```
 
 In a virtual machine: 2 processors, 4 GB of memory, a 32 GB disk; in VirtualBox pick *safe graphics* in the boot menu.

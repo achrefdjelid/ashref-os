@@ -12,7 +12,7 @@ com.slack.Slack	Slack	Channels and messages for teams
 com.spotify.Client	Spotify	Music and podcasts, with your Spotify account
 com.stremio.Stremio	Stremio	Films and series from your services in one place
 io.freetubeapp.FreeTube	FreeTube	Watch YouTube without ads and without an account
-com.valvesoftware.Steam	Steam	The largest shop for games, also plays many Windows games
+com.valvesoftware.Steam	Steam	The largest shop for games, Windows games too
 com.heroicgameslauncher.hgl	Heroic Games Launcher	Your games from Epic, GOG and Amazon
 org.prismlauncher.PrismLauncher	Prism Launcher	Minecraft with mods and several versions side by side
 com.mojang.Minecraft	Minecraft	The official Minecraft launcher

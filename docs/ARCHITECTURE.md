@@ -45,7 +45,7 @@ ships it and kept updatable. Everything a person sees and operates is Ashref OS'
    and lock handler, the clipboard service and the file indexer. Applications run in their own systemd scopes, so
    one misbehaving app can be stopped without touching the rest.
 
-Three plugins of our own are loaded into Wayfire. The first is `src/wayfire/steady.cpp`, about fifty lines of C++. GTK 4.18 asks to leave full screen
+Several plugins of our own are loaded into Wayfire. The first is `src/wayfire/steady.cpp`, about fifty lines of C++. GTK 4.18 asks to leave full screen
 right before every move of a window, and Wayfire 0.9 answered that by putting the window back to an older place, so it
 jumped away from the pointer. The plugin says "done" when there is no full screen to leave. `build/steady.sh` compiles it with
 Debian's compiler in a throw-away copy of the base system.
@@ -55,6 +55,15 @@ own blur, which stretched the windows under it by a fraction of a dot.
 The third, `src/wayfire/sharp.cpp`, lays every picture onto whole dots of the display at scales such as 125 % or 150 %, where Wayfire 0.9
 stretches it over a box that ends between two dots. Wayfire has no place to step in there, so the plugin leads one entry of the table of
 `wlr_surface_node_t` to a function of its own. It looks first whether the entry is the one it knows, and changes nothing otherwise.
+`src/wayfire/flow.cpp` says how far windows grow when they open and gives every movement of windows its curve, which Wayfire's own three
+curves don't offer. `overview.cpp` shows all windows at once. `frame.cpp` draws the title bars of programs that leave them to the desktop, in
+place of Wayfire's own `decoration`; `core/wfconfig.py` gives it the colours, the side and the shape of the keys from the template, and
+keeps `decoration` until the plugin is there.
+
+The lock screen is gtklock with a layout of ours (`data/css/lock.ui`) and a module (`src/lock/music.c`), which draws the time and what plays as
+one scene, with OpenGL where there is a graphics chip and with cairo elsewhere. It has no access to the password. gtklock asks PAM in a child it forks; the module lets that child leave at once (`in_child`), because the graphics driver would keep it from ending, and ends it after 30 seconds if it hangs. For the volume it asks the shell (`Volume` on the bus). `lock-run` starts both, and after a fault of either the plain lock screen, while the compositor
+keeps the display covered. What plays comes from the players themselves over MPRIS (`core/playing.py`). A cover or words that a player names
+on the internet or does not tell are fetched by the shell (`core/liner.py`), never by the lock screen, and only while `music.online` is on.
 
 ## Processes and privileges
 

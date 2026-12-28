@@ -1,0 +1,18 @@
+#!/bin/sh
+# Runs the lock screen for ashref-lock: "lock-run yes|no LAYOUT ARGUMENTS OF gtklock". With "yes" what plays is shown on it.
+#
+# The scene (the time as glass, the player) is a part of its own that the lock screen loads, and it has a layout of ours. Should either ever
+# take the lock screen down with it, the compositor keeps the screen covered, the unit starts this again, and the mark that is still there
+# says: this time the plain one.
+run="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"; mark="$run/ashref-lock-music"; part=/usr/lib/ashref/ashref-lock-music.so
+export ASHREF_LOCK_MUSIC="$1"; layout=$2; shift 2
+if [ ! -e "$mark" ]; then
+  case "$(gtklock --version 2>/dev/null)" in *v4.0.*)                                     # both fit this version only
+    [ -s "$layout" ] && set -- --layout "$layout" "$@"
+    [ -r "$part" ] && set -- --modules "$part" "$@"
+    : > "$mark";;
+  esac
+fi
+gtklock "$@"; code=$?
+[ "$code" -eq 0 ] && rm -f "$mark"
+exit "$code"

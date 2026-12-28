@@ -68,6 +68,12 @@ class Status(GObject.Object):
         run_async(lambda: system.call(PROFILES, PROFILES_AT, "org.freedesktop.DBus.Properties", "Set", "ssv", PROFILES, "ActiveProfile", GLib.Variant("s", name)),
                   failed=lambda e: log.warning("power profile: %s", e))
 
+    def set_quick(self, on: bool):
+        """In the balanced mode the service slows the processor down as soon as the charger is gone: whatever is pressed takes about twice as long.
+        `on` keeps the speed it has with the charger."""
+        run_async(lambda: system.call(PROFILES, PROFILES_AT, "org.freedesktop.DBus.Properties", "Set", "ssv", PROFILES, "BatteryAware", GLib.Variant("b", not on)),
+                  failed=lambda e: log.info("the power service decides by itself: %s", e))
+
     # -- audio: `pactl subscribe` prints one line per change
     def _watch_audio(self) -> bool:
         self.load_audio()

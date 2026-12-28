@@ -10,7 +10,7 @@ from collections import deque
 import psutil
 
 from ..core import fileops, system, theme
-from ..core.ui import Adw, Gdk, Gio, GLib, GObject, Gtk, AshrefApp, Pango, box, button, label
+from ..core.ui import Adw, Gdk, Gio, GLib, GObject, Gtk, AshrefApp, Pango, box, button, label, run_async
 
 HISTORY = 90  # samples kept per graph (one every second)
 
@@ -108,9 +108,11 @@ class Monitor(AshrefApp):
             grid.attach(c, n % 2, n // 2, 1, 1)
         info = system.summary()
         about = Adw.PreferencesGroup(title="This computer")
-        for title, value in (("Device", info.get("model") or "Unknown"), ("Processor", f"{info.get('cpu', 'Unknown')} · {self.cores} threads"),
-                             ("Graphics", ", ".join(system.gpu_names()) or "Unknown"), ("Kernel", os.uname().release)):
-            about.add(Adw.ActionRow(title=title, subtitle=str(value), css_classes=["property"]))
+        for title, value in (("Device", info.get("device") or "Unknown"), ("Processor", f"{info.get('cpu', 'Unknown')} · {self.cores} threads"),
+                             ("Graphics", "…"), ("Kernel", os.uname().release)):
+            about.add(row := Adw.ActionRow(title=title, subtitle=str(value), css_classes=["property"]))
+            if title == "Graphics":                      # asking for it takes a fifth of a second
+                run_async(system.gpu_names, lambda names, row=row: row.set_subtitle(", ".join(names) or "Unknown"))
         return Gtk.ScrolledWindow(child=box(grid, box(about, margin_start=16, margin_end=16, margin_bottom=20, vertical=True), vertical=True), hscrollbar_policy=Gtk.PolicyType.NEVER)
 
     # -- processes ---------------------------------------------------------------------------------------------
@@ -232,9 +234,15 @@ class Monitor(AshrefApp):
         return True
 
     def sample_processes(self):
-        alive = set()
-        for p in psutil.process_iter(["pid", "name", "username", "cmdline", "memory_info", "cpu_percent"]):
-            i = p.info
+        """A thread looks through all processes, a few hundred files; the list is brought up to date afterwards."""
+        if not getattr(self, "looking", False):
+            self.looking = True
+            run_async(lambda: [p.info for p in psutil.process_iter(["pid", "name", "username", "cmdline", "memory_info", "cpu_percent"])], self.show_processes,
+                      lambda _e: setattr(self, "looking", False))
+
+    def show_processes(self, infos):
+        self.looking, alive = False, set()
+        for i in infos:
             if i["memory_info"] is None:
                 continue  # kernel threads and processes that just ended
             alive.add(i["pid"])

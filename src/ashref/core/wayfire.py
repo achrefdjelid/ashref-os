@@ -108,6 +108,7 @@ class Wayfire:
         sock = self._connect()
         self._send(sock, "window-rules/events/watch", {})
         self._recv(sock)
+        self._send(sock, "ashref/in-use", {})                 # also when somebody begins to use the computer, and when they stop; an answer of its own is no event
         sock.setblocking(False)
         buf = bytearray()
 

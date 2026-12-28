@@ -12,9 +12,10 @@ import psutil
 
 from ..core import calendar, fileops, forms, gauges, looks, notes, theme, ui, weather
 from ..core.sky import Sky
-from ..core.ui import Gdk, Gtk, Pango, box, label
+from ..core.ui import Gdk, GLib, Gtk, Pango, box, label
+from . import nowplaying
 
-WIDGETS = {"clock": ("Clock", "Hands, time and date"), "weather": ("Weather", "Now and today, for the town you chose in Weather"), "performance": ("Performance", "Processor and memory over the last minutes"),
+WIDGETS = {"clock": ("Clock", "Hands, time and date"), "music": ("Music", "What plays now, with its cover and its keys. It is there while something plays"), "weather": ("Weather", "Now and today, for the town you chose in Weather"), "performance": ("Performance", "Processor and memory over the last minutes"),
            "storage": ("Storage", "How full the drive is"), "calendar": ("Calendar", "This month and what comes next"),
            "system": ("System load", "Processor, memory and disk as bars"), "agenda": ("Agenda", "Events of the next seven days"), "notes": ("Pinned note", "The note you pinned in Notes")}
 WIDTH = 226
@@ -447,16 +448,23 @@ def outlook(desk) -> Gtk.Widget:
     return over
 
 
-BUILD = {"clock": clock, "weather": outlook, "performance": performance, "storage": storage, "calendar": month, "system": system, "agenda": agenda, "notes": note}
+def music(desk) -> Gtk.Widget:
+    """What plays now. The place for it is there only while something plays."""
+    def there(on: bool):
+        GLib.idle_add(lambda: desk.music_there(on) or False)
+    return nowplaying.Card(desk.shell, "desk", looks.of(desk.shell.settings.get("appearance.template")).corners["bar"], there)
+
+
+BUILD = {"clock": clock, "music": music, "weather": outlook, "performance": performance, "storage": storage, "calendar": month, "system": system, "agenda": agenda, "notes": note}
 # A click on a widget opens the application behind it.
-OPENS = {"clock": ["clock"], "weather": ["weather"], "performance": ["monitor"], "storage": ["settings", "--page=storage"], "calendar": ["calendar"], "system": ["monitor"], "agenda": ["calendar"], "notes": ["notes"]}
+OPENS = {"clock": ["clock"], "weather": ["weather"], "music": ["music"], "performance": ["monitor"], "storage": ["settings", "--page=storage"], "calendar": ["calendar"], "system": ["monitor"], "agenda": ["calendar"], "notes": ["notes"]}
 
 
 def build(desk, name: str) -> Gtk.Widget:
-    body = box(BUILD[name](desk), css=("w-body", *(["w-full"] if name == "weather" else [])), vertical=True)
+    body = box(BUILD[name](desk), css=("w-body", *(["w-full"] if name in ("weather", "music") else [])), vertical=True)
     body.set_size_request(WIDTH, -1)
     body.set_cursor(Gdk.Cursor.new_from_name("pointer"))
     g = Gtk.GestureClick(button=1)
-    g.connect("released", lambda *_: desk.shell.spawn(["ashref-app", *OPENS[name]]))
+    g.connect("released", lambda *_: name == "music" and desk.shell.radio.show() or desk.shell.spawn(["ashref-app", *OPENS[name]]))
     body.add_controller(g)
     return body

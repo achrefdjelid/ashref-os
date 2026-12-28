@@ -138,6 +138,7 @@ class Hub(AshrefApp):
         self.pictures.append(pic)
         over = Gtk.Overlay(child=ground, css_classes=["raised", "hub-look", "hub-poster"], overflow=Gtk.Overflow.HIDDEN)
         over.add_overlay(pic)
+        over.add_overlay(box(css=("mist",), can_target=False))
         change = button("folder-pictures-symbolic", tip="Change wallpaper", css=("circular", "osd", "hub-change"), click=lambda: self.open_app(["settings", "--page=wallpaper"]))
         change.set_halign(Gtk.Align.END)
         change.set_valign(Gtk.Align.START)

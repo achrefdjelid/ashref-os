@@ -18,6 +18,7 @@ from ..core import fileops, paths
 from ..core.frame import Frame
 from ..core.picture import Picture
 from ..core.recent import recent_files
+from ..core.listing import Order
 from ..core.ui import Adw, AshrefApp, Gdk, Gio, GLib, Gtk, Pango, box, button, fit, label, run_async, steady
 
 ATTRS = "standard::name,standard::display-name,standard::icon,standard::content-type,standard::size,standard::type,standard::is-hidden,standard::is-backup,time::modified"
@@ -153,9 +154,9 @@ class Picker:
         self.dir.connect("notify::error", lambda *_: self.update())
         self.list = Gio.ListStore.new(Gio.FileInfo)                  # what was used last, or what a search has found
         self.filter = Gtk.CustomFilter.new(self.visible)
-        self.sorter = Gtk.CustomSorter.new(self.compare)
+        self.order = Order(self.sort)
         self.shown = Gtk.FilterListModel(model=self.dir, filter=self.filter)
-        ordered = Gtk.SortListModel(model=self.shown, sorter=self.sorter)
+        ordered = Gtk.SortListModel(model=self.shown, sorter=self.order.sorter)
         self.selection = Gtk.MultiSelection(model=ordered) if multiple else Gtk.SingleSelection(model=ordered, autoselect=False, can_unselect=True)
         self.selection.connect("selection-changed", lambda *_: self.picked())
         self.selection.connect("items-changed", lambda *_: self.update())
@@ -277,7 +278,7 @@ class Picker:
             self.win.add_action(a)
             self.app.set_accels_for_action(f"win.{name}", list(keys))
         sort = Gio.SimpleAction.new_stateful("sort", GLib.VariantType("s"), GLib.Variant("s", self.sort))
-        sort.connect("activate", lambda a, v: (a.set_state(v), setattr(self, "sort", v.unpack()), self.sorter.changed(Gtk.SorterChange.DIFFERENT)))
+        sort.connect("activate", lambda a, v: (a.set_state(v), setattr(self, "sort", v.unpack()), self.order.by(self.sort)))
         self.win.add_action(sort)
         hidden = Gio.SimpleAction.new_stateful("hidden", None, GLib.Variant("b", False))
         hidden.connect("activate", lambda a, _p: (setattr(self, "hidden", not self.hidden), a.set_state(GLib.Variant("b", self.hidden)), self.filter.changed(Gtk.FilterChange.DIFFERENT)))
@@ -303,19 +304,6 @@ class Picker:
         if words and self.special != "found" and words not in info.get_display_name().casefold():
             return False
         return is_dir(info) or (self.mode != FOLDER and suits(info.get_name(), info.get_content_type() or "", self.rules()))
-
-    def compare(self, a, b, _data=None) -> int:
-        if is_dir(a) != is_dir(b):
-            return -1 if is_dir(a) else 1
-        if self.sort == "size":
-            ka, kb = b.get_size(), a.get_size()
-        elif self.sort == "modified":
-            ka, kb = b.get_attribute_uint64("time::modified"), a.get_attribute_uint64("time::modified")
-        else:
-            ka = kb = 0
-        if ka == kb:
-            ka, kb = a.get_display_name().casefold(), b.get_display_name().casefold()
-        return (ka > kb) - (ka < kb)
 
     def factory(self, setup, bind):
         f = Gtk.SignalListItemFactory()

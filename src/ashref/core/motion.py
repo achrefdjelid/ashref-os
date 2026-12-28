@@ -41,6 +41,19 @@ def ease_in_out(t: float) -> float:
     return 4 * t ** 3 if t < 0.5 else 1 - (2 - 2 * t) ** 3 / 2
 
 
+TRAVEL = {"ahead": "translateX(26px)", "back": "translateX(-26px)", "down": "translateY(16px)", "up": "translateY(-16px)", "in": "scale(0.98)"}
+
+
+def travel(widget, way: str) -> None:
+    """What a page shows is new: it comes in from the side it lies on. 'ahead' into a folder, 'back' out of it, 'down' and 'up' along a list of
+    pages, 'in' for the rest. Only seen, never waited for: the page answers to the pointer from the first picture on. The rules are in css()."""
+    again = "travel-a" if widget.has_css_class("travel-b") else "travel-b"          # the same movement starts anew only under another name
+    for name in ("travel-a", "travel-b", *(f"travel-{w}" for w in TRAVEL)):
+        widget.remove_css_class(name)
+    widget.add_css_class(f"travel-{way}")
+    widget.add_css_class(again)
+
+
 def css(settings) -> str:
     """The rules that go with the settings; loaded after the style sheets."""
     if not settings.get("motion.on"):
@@ -53,6 +66,17 @@ def css(settings) -> str:
         out.append(f".popup.leaving {{ transition: opacity {t(160)} ease-out, transform {t(200)} {arrive}; }}")
     if on(settings, "panels"):
         out.append(f".nx-shaded {{ transition: background-color {t(240)} ease-out; }}")
+        # A menu grows out of the place it was opened at. "again" is changed whenever one has closed, see menus().
+        for name, again in (("nx-menu", ":not(.again)"), ("nx-menu-again", ".again")):
+            out.append(f"popover{again} > contents {{ animation: {name} {t(150)} {arrive}; }}")
+            out.append(f"@keyframes {name} {{ from {{ opacity: 0; transform: scale(0.95); }} }}")
+            for side, origin in (("top", "50% 100%"), ("bottom", "50% 0%")):
+                out.append(f"popover.{side}{again} > contents {{ transform-origin: {origin}; }}")
+    if on(settings, "pages"):
+        for way, begin in TRAVEL.items():
+            for again in "ab":
+                out.append(f".travel-{way}.travel-{again} {{ animation: nx-{way}-{again} {t(280)} {arrive}; }}")
+                out.append(f"@keyframes nx-{way}-{again} {{ from {{ opacity: 0; transform: {begin}; }} }}")
     if on(settings, "bar_icons"):
         out.append(f".task.fresh {{ animation: nx-arrive {t(240)} {arrive}; }}")
         out.append(f".task.leaving {{ opacity: 0; transform: scale(0.9); transition: opacity {t(150)} ease-out, transform {t(180)} {arrive}; }}")
@@ -62,6 +86,17 @@ def css(settings) -> str:
         out.append("button, row, flowboxchild, gridview > child, .store-card, .task-face, .tile image, .chip { transition: none; }")
     out.append("@keyframes nx-arrive { from { opacity: 0; transform: scale(0.9); } }")
     return "\n".join(out) + "\n"
+
+
+def menus() -> None:
+    """Lets every menu of this program grow each time it opens, not the first time only."""
+    from gi.repository import GObject, Gtk
+
+    def closed(menu, *_):
+        (menu.remove_css_class if menu.has_css_class("again") else menu.add_css_class)("again")
+        return True
+    Gtk.Popover()                                          # its signals are known once there has been one
+    GObject.add_emission_hook(Gtk.Popover, "closed", closed)
 
 
 def pace(clock, last: float) -> float:

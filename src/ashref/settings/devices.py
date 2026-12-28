@@ -615,6 +615,8 @@ class Power(Page):
         if self.portable:
             self.combo(self.battery_group, "power.saver_at", "Save power when the battery is low", [(0, "Never"), (10, "From 10 %"), (20, "From 20 %"), (30, "From 30 %"), (50, "From 50 %")],
                        "Switches to the power saver, and back when the charger is connected")
+            self.combo(self.battery_group, "power.quick", "Full speed on battery", [("use", "While you use it"), ("always", "Always"), ("never", "Never")],
+                       "Until 20 % are left. Always: the battery lasts about a fifth less")
             row = self.switch(self.battery_group, "display.calm_on_battery", "Calm screen on battery", "The built-in screen runs at about 60 Hz without the charger, and at full speed with it")
             run_async(system.outputs, lambda outs: row.set_visible(rates.can_calm(outs)), lambda _e: None)        # a panel that knows one rate only has no choice
         g = self.group("Power mode")
@@ -702,6 +704,7 @@ class Lock(Page):
             note(g, title, text, icon)
         self.away = note(g, "", "", "video-display-symbolic")
         action(self.group(), "When the screen goes off", "The lock follows it", "Screen and sleep", lambda: self.app.open_page("sleep"))
+        self.switch(self.group("On the lock screen"), "lock.music", "What plays now", "The song with its cover and its keys. Anybody who passes by can see and use them")
         self.store = self.group("Saved passwords")
         self.kept, _b = action(self.store, "", "", "Put right…", self.mend)
         g = self.group("Changes to the system")

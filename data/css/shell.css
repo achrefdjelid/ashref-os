@@ -344,3 +344,23 @@ progressbar > trough.empty > progress { all: unset; }
 .nx-apps .nx-search { min-height: 46px; font-size: 1.12em; }
 .nx-apps .tile { padding: 12px 8px 6px; }
 .nx-apps .tile label { font-weight: 600; }
+
+/* -- what is played now: a card with its cover, see shell/nowplaying.py */
+.nowplaying { color: #ffffff; }
+.np-title { font-weight: 700; }
+.np-by { font-size: 0.86em; color: rgba(255, 255, 255, 0.84); }
+.np-line { color: #ffffff; }
+.nowplaying button.np-key, .nowplaying button.np-key:hover { min-width: 34px; min-height: 34px; padding: 0; border-radius: 99px; background: none; box-shadow: none; color: #ffffff; transition: background-color 150ms ease, transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+.nowplaying button.np-key.main { -gtk-icon-size: 22px; }
+.nowplaying button.np-key:hover { background-color: rgba(255, 255, 255, 0.18); }
+.nowplaying button.np-key:active { transform: scale(0.90); }
+.nowplaying button.np-key:disabled { color: rgba(255, 255, 255, 0.40); }
+.np-desk { min-height: 142px; }
+.np-desk .np-words { padding: 14px 16px 8px 16px; }
+.np-tile .np-words { padding: 10px 13px 5px 13px; }
+.np-tile .np-keys { border-spacing: 0; }
+.np-row, .np-row .np-by, .np-row .np-line, .np-row button.np-key, .np-row button.np-key:hover { color: inherit; }
+.np-row button.np-key:hover { background-color: color-mix(in srgb, var(--nx-fg) 12%, transparent); }
+.np-row button.np-key:disabled { color: inherit; opacity: 0.4; }
+.cc-playing { padding: 0; }
+.cc-playing button.cc-quiet { padding: 10px; border-radius: inherit; background: none; box-shadow: none; }

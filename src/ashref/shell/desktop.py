@@ -6,7 +6,7 @@ from pathlib import Path
 
 from ..core import fileops, launchers, looks, motion, openers, places, theme, ui
 from ..core.ui import Gdk, Gio, GLib, Graphene, Gsk, Gtk, box
-from . import glass, pins, widgets
+from . import glass, nowplaying, pins, widgets
 from .icons import Field, Icon
 from .layer import Layer, attach
 from .taskbar import popup_menu
@@ -148,7 +148,7 @@ class Desktop(Gtk.Window):
             self.look_again()
         if self.primary and key == "desktop.places":
             self.icons.settle()
-        if self.primary and key in ("desktop.widgets", "plugins.enabled", "panel.clock_24h", "appearance.template"):
+        if self.primary and key in ("desktop.widgets", "music.card", "plugins.enabled", "panel.clock_24h", "appearance.template"):
             GLib.idle_add(lambda: self.load_widgets() or False)
 
     def other_size(self) -> None:
@@ -484,7 +484,9 @@ class Desktop(Gtk.Window):
             self.widgets.remove(w)
         for name in self.shell.settings.get("desktop.widgets"):
             if name in widgets.BUILD:
-                self.widgets.append(self.framed(widgets.build(self, name)))
+                tile = self.framed(widgets.build(self, name))
+                tile.there = name != "music" or self.shell.radio.now is not None
+                self.widgets.append(tile)
         for _p, w in self.shell.plugins.call("widget"):
             if isinstance(w, Gtk.Widget) and w.get_parent() is None:
                 self.widgets.append(self.framed(box(w, css=("w-body",))))
@@ -515,13 +517,27 @@ class Desktop(Gtk.Window):
         end = room["start"] + (wide - room["start"] - room["end"] + dock.long) / 2
         return end + 8 > wide - self.widgets.get_margin_end() - self.widgets.measure(Gtk.Orientation.HORIZONTAL, -1)[1] + self.widgets.get_margin_start() + self.widgets.get_margin_end()
 
+    def music_there(self, on: bool):
+        """Something begins to play, or nothing plays any more: its card comes and goes."""
+        names = [n for n in self.shell.settings.get("desktop.widgets") if n in widgets.BUILD]
+        child = self.widgets.get_first_child()
+        for n in names:
+            if child is None:
+                return
+            if n == "music" and getattr(child, "there", on) != on:
+                child.there = on
+                self.look_again()
+                if on:
+                    nowplaying.appear(child, self.shell.settings)
+            child = child.get_next_sibling()
+
     def leave_out(self):
         """On a low display the widgets that say least are left out, so that none is cut off at the edge."""
         names = [n for n in self.shell.settings.get("desktop.widgets") if n in widgets.BUILD]
         some, child = [], self.widgets.get_first_child()
         while child:
+            child.set_visible(getattr(child, "there", True))             # one that was left out before measures nothing
             some.append(child)
-            child.set_visible(True)                      # one that was left out before measures nothing
             child = child.get_next_sibling()
         by_name = dict(zip(names, some))
         # A taskbar at the bottom spans the display; the dock of the studio stands in the middle, beside the widgets, or under them where the
@@ -529,7 +545,7 @@ class Desktop(Gtk.Window):
         below = self.widgets.get_margin_bottom() - self.widgets.get_spacing() if self.shell.settings.get("bar.layout") == "taskbar" or self.over_dock() else 8
         room = self.monitor.get_geometry().height - self.widgets.get_margin_top() - below
         wide = self.widgets.measure(Gtk.Orientation.HORIZONTAL, -1)[1] - self.widgets.get_margin_start() - self.widgets.get_margin_end()
-        tall = sum(w.measure(Gtk.Orientation.VERTICAL, wide)[1] + self.widgets.get_spacing() for w in some)
+        tall = sum(w.measure(Gtk.Orientation.VERTICAL, wide)[1] + self.widgets.get_spacing() for w in some if w.get_visible())
         for w in [*(by_name[n] for n in ("storage", "system", "performance") if n in by_name), *reversed(some)]:
             if tall <= room or len(some) == 1:
                 break

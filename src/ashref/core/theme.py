@@ -92,6 +92,11 @@ def contrast(a: str, b: str) -> float:
     return (hi + 0.05) / (lo + 0.05)
 
 
+def window_corner(look: str) -> int:
+    """How round the corners of a window are, in pixels."""
+    return min(looks.of(look).corners["pane"], 26) - (4 if look == "ashref" else 0)
+
+
 def _mix(a: str, b: str, t: float) -> str:
     return "#" + "".join(f"{round(x + (y - x) * t):02x}" for x, y in zip(_rgb(a), _rgb(b)))
 
@@ -187,7 +192,7 @@ def css_variables(scheme="dark", accent="lagoon", high_contrast=False, material=
            "card-bg-color": card, "card-fg-color": t["fg"], "dialog-bg-color": t["popover"], "dialog-fg-color": t["fg"],
            "popover-bg-color": t["popover"], "popover-fg-color": t["fg"], "sidebar-bg-color": side,
            "sidebar-fg-color": t["fg"], "sidebar-backdrop-color": side, "secondary-sidebar-bg-color": side,
-           "secondary-sidebar-backdrop-color": side, "window-radius": f"{min(design.corners['pane'], 26) - (4 if look == 'ashref' else 0)}px"}
+           "secondary-sidebar-backdrop-color": side, "window-radius": f"{window_corner(look)}px"}
     lines = [f"  {k}: {v};" for k, v in own.items()] + [f"  --{k}: {v};" for k, v in adw.items()]
     return ":root {\n" + "\n".join(lines) + "\n}\n"
 

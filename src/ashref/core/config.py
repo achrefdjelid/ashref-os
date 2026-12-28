@@ -75,7 +75,7 @@ SCHEMA: dict[str, Opt] = {
     "motion.speed": Opt(1.0, lo=0.3, hi=3.0),                         # how long a movement takes: 2.0 is twice as long
     "motion.windows": Opt("zoom", ("zoom", "fade", "fire", "none")),
     "motion.minimize": Opt("icon", ("icon", "place", "none")),       # into its icon on the taskbar, or on the spot
-    "motion.minimize_length": Opt(650, lo=200, hi=2000),              # milliseconds at normal speed
+    "motion.minimize_length": Opt(450, lo=200, hi=2000),              # milliseconds at normal speed
     "motion.snap": Opt(True),
     "motion.workspaces": Opt(True),
     "motion.overview": Opt(True),
@@ -90,7 +90,7 @@ SCHEMA: dict[str, Opt] = {
     "motion.pages": Opt(True),
     "motion.scroll": Opt(True),
     "panel.pinned": Opt(["org.ashrefos.Hub.desktop", "org.ashrefos.Files.desktop", "brave-browser.desktop", "org.ashrefos.Workspace.desktop", "org.ashrefos.Store.desktop",
-                         "org.ashrefos.Terminal.desktop", "org.ashrefos.Media.desktop", "org.ashrefos.Settings.desktop"]),
+                         "org.ashrefos.Terminal.desktop", "org.ashrefos.Music.desktop", "org.ashrefos.Media.desktop", "org.ashrefos.Settings.desktop"]),
     # the arrangement of the desktop: "studio" is a bar along the top, a dock and the side panel; "taskbar" is one bar with everything
     "bar.layout": Opt("studio", ("studio", "taskbar")),
     "side.show": Opt("auto", ("auto", "wide", "rail", "never")),     # auto: wide where the display has the room, else a rail of icons
@@ -136,7 +136,15 @@ SCHEMA: dict[str, Opt] = {
     "desktop.new_apps": Opt(True),           # what the Store installs gets its icon on the desktop
     "side.places": Opt([]),                  # the entries of the side panel, once the person has changed them (shell/side.py)
     "top.apps": Opt([]),                     # applications that were dropped on the bar along the top
-    "desktop.widgets": Opt(["clock", "weather", "performance", "storage", "calendar"]),
+    "desktop.widgets": Opt(["clock", "music", "weather", "performance", "storage", "calendar"]),
+    "lock.music": Opt(True),                 # what plays is shown on the lock screen, with its keys
+    "music.folders": Opt([]),                # besides the user's own Music folder
+    "music.volume": Opt(1.0, lo=0.0, hi=1.0),
+    "music.mixed": Opt(False),
+    "music.again": Opt("off", ("off", "all", "one")),
+    "music.known": Opt(False),               # the settings are of a version that has the card for music
+    "music.online": Opt(True),               # covers from the address a player gives; words from lrclib.net, once they or the large cover are opened
+    "music.card": Opt("cover", ("cover", "disc")),                    # what is played is shown by its cover, or as a record
     "workspaces.count": Opt(4, lo=1, hi=9),
     "input.kb_layout": Opt("us"),
     "input.kb_variant": Opt(""),
@@ -196,6 +204,7 @@ SCHEMA: dict[str, Opt] = {
     "power.suspend_after": Opt(0, lo=0, hi=18000),
     "power.off_after": Opt(0, lo=0, hi=43200),            # shut down after that long without a key press; 0 is never
     "power.saver_at": Opt(20, lo=0, hi=50),  # percent of the battery at which the power saver takes over; 0 is never
+    "power.quick": Opt("use", ("use", "always", "never")),     # when the processor has its full speed without the charger, until the battery gets low; "always" costs about a fifth more energy
     "phone.on": Opt(True),                   # counts once the phone link is installed
     "drives.plugged": Opt("open", ("open", "tell", "nothing")),       # a USB drive was plugged in
     "notifications.dnd": Opt(False),
@@ -252,7 +261,23 @@ def _minimize(value: Any) -> Any:
     return {True: "icon", False: "none"}.get(value, value) if isinstance(value, bool) else value
 
 
-FORMER = {"desktop.icon_size": _icon_size, "motion.minimize": _minimize}   # settings whose values were written differently in earlier versions
+def _minimize_length(value: Any) -> Any:
+    """The way into the icon has a quicker curve since 5.1 and takes less time."""
+    return {350: 320, 650: 450, 1000: 800}.get(value, value) if type(value) is int else value
+
+
+def _widgets(value: Any) -> Any:
+    """Who never changed the list of the first versions gets the card for music with it, once: see _parse()."""
+    return ["clock", "music", "weather", "performance", "storage", "calendar"] if value == ["clock", "weather", "performance", "storage", "calendar"] else value
+
+
+def _pinned(value: Any) -> Any:
+    """The same for the dock: Music stands beside the media player, where the list is still the one it came with."""
+    now = SCHEMA["panel.pinned"].default
+    return list(now) if value == [p for p in now if p != "org.ashrefos.Music.desktop"] else value
+
+
+FORMER = {"motion.minimize_length": _minimize_length, "desktop.icon_size": _icon_size, "motion.minimize": _minimize}   # settings whose values were written differently in earlier versions
 
 
 class Settings:
@@ -260,6 +285,7 @@ class Settings:
         self.path = Path(path) if path else paths.CONFIG / "settings.json"
         self._values: dict[str, Any] = {}
         self._listeners: list[Callable[[str, Any], None]] = []
+        self.only: dict[str, Any] = {}           # what holds for this program alone, whatever the user has chosen for the rest
         self._monitor = None
         self.recovered = False
         self._values = self._load()
@@ -271,6 +297,8 @@ class Settings:
             raise ValueError("top level is not an object")
         if raw.get("appearance.template", looks.DEFAULT) not in looks.LOOKS:      # a template that no longer exists: start afresh with the usual one
             raw = {k: v for k, v in raw.items() if k != "appearance.template" and k not in looks.KEYS}
+        if not raw.get("music.known"):                       # later the same list means that somebody took the card away
+            raw = {**raw, "music.known": True, **({"desktop.widgets": _widgets(raw["desktop.widgets"])} if "desktop.widgets" in raw else {}), **({"panel.pinned": _pinned(raw["panel.pinned"])} if "panel.pinned" in raw else {})}
         out = {}
         for key, value in raw.items():
             if key not in SCHEMA:
@@ -298,7 +326,7 @@ class Settings:
         return {}
 
     def get(self, key: str) -> Any:
-        return copy.deepcopy(self._values[key] if key in self._values else self.default(key))
+        return self.only[key] if key in self.only else copy.deepcopy(self._values[key] if key in self._values else self.default(key))
 
     def default(self, key: str) -> Any:
         """What a setting is while nobody has chosen: the template has a say in how things look and where they are."""

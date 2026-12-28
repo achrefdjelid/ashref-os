@@ -316,10 +316,13 @@ class AshrefApp(Adw.Application):
     name = "App"
     icon = "application-x-executable"
     size = (980, 680)
+    scheme = ""                              # "dark" for one that is always dark
 
     def __init__(self, flags=Gio.ApplicationFlags.DEFAULT_FLAGS):
         super().__init__(application_id=f"{self.PREFIX}.{self.name}", flags=flags)
         self.settings = Settings()
+        if self.scheme:
+            self.settings.only["appearance.scheme"] = self.scheme
         self.log = setup(f"ashref-{self.name.lower()}")
 
     def do_startup(self):
@@ -328,6 +331,7 @@ class AshrefApp(Adw.Application):
         Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_search_path(str(paths.SHARE / "icons"))
         self.styler = Styler(self.settings, ["apps.css", "forms.css"], app=True)
         smooth(self, self.settings)
+        motion.menus()
         self.action("quit", lambda: self.quit(), "<Control>q")
         self.action("close-window", lambda: (w := self.get_active_window()) and w.close(), "<Control>w")
         self.setup()
@@ -412,10 +416,10 @@ class AshrefApp(Adw.Application):
         d.set_response_appearance("go", Adw.ResponseAppearance.SUGGESTED)
         entry.connect("changed", lambda *_: d.set_response_enabled("go", bool(entry.get_text().strip())))
         d.connect("response", lambda _d, r: r == "go" and run(entry.get_text()))
+        if select:                               # once the dialog is there: as it comes it gives the entry the keyboard, and GTK takes the whole text then
+            entry.connect_after("map", lambda *_: GLib.idle_add(lambda: entry.select_region(*select) or False))
         d.present(self.get_active_window())
         entry.grab_focus()
-        if select:
-            entry.select_region(*select)
 
     def pick_open(self, run: Callable[[list[Path]], None], title="Open", patterns: tuple = (), multiple=False, folder=False):
         """Choose files or a folder. `patterns` are kinds ("image/*") and endings ("pdf")."""

@@ -12,6 +12,10 @@
  * a program that has a limit (Visual Studio Code: 400 x 270) answers with its own size, is asked again, answers again: the window went
  * back and forth between the two for as long as the edge was pulled.
  *
+ * And it lets a quick hand take a window out of half the screen, or out of the whole one. Wayfire says "it comes loose" to the display the
+ * pointer was on last; when the very first movement is already further than its threshold there is no such display yet, nobody hears it,
+ * and the window went back to its edge.
+ *
  * It has to come before "grid" in the list of plugins, which otherwise answers first (ashref.core.wfconfig).
  */
 #include <algorithm>
@@ -25,9 +29,19 @@
 #include <wayfire/toplevel.hpp>
 #include <wayfire/toplevel-view.hpp>
 #include <wayfire/txn/transaction-manager.hpp>
+#include <wayfire/plugins/common/move-drag-interface.hpp>
+#include <wayfire/plugins/common/shared-core-data.hpp>
 
 class ashref_steady_t : public wf::per_output_plugin_instance_t
 {
+    wf::shared_data::ref_ptr_t<wf::move_drag::core_drag_t> drag;
+    wf::signal::connection_t<wf::move_drag::snap_off_signal> on_loose = [=] (wf::move_drag::snap_off_signal *ev)
+    {
+        if (!ev->focus_output && drag->view && (drag->view->get_output() == output))
+        {
+            wf::move_drag::adjust_view_on_snap_off(drag->view);
+        }
+    };
     wf::signal::connection_t<wf::view_fullscreen_request_signal> on_request =
         [=] (wf::view_fullscreen_request_signal *ev)
     {
@@ -104,12 +118,14 @@ class ashref_steady_t : public wf::per_output_plugin_instance_t
     {
         output->add_activator(restore, &on_restore);
         output->connect(&on_request);
+        drag->connect(&on_loose);
         wf::get_core().tx_manager->connect(&on_transaction);
     }
 
     void fini() override
     {
         on_request.disconnect();
+        on_loose.disconnect();
         on_transaction.disconnect();
         output->rem_binding(&on_restore);
     }

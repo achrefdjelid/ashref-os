@@ -15,7 +15,7 @@ ASK = "".join(f'<method name="{m}"><arg type="o" direction="in"/><arg type="s" d
               '<arg type="a{sv}" direction="in"/><arg type="u" direction="out"/><arg type="a{sv}" direction="out"/></method>' for m in ("OpenFile", "SaveFile", "SaveFiles"))
 XML = f'<node><interface name="{IFACE}">{ASK}</interface></node>'
 REQUEST = '<node><interface name="org.freedesktop.impl.portal.Request"><method name="Close"/></interface></node>'
-IDLE = 600          # seconds after the last window until it ends by itself; the bus starts it again when it is needed
+IDLE = 90           # seconds after the last window until it ends by itself; the bus starts it again when it is needed
 
 
 class Door:

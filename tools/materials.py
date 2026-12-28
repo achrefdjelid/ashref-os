@@ -47,7 +47,7 @@ SIGNS = {
     "Browser": (ring(12, 12, 8.8) + "M3.400 12h17.200M12 3.200c2.600 2.600 3.700 5.500 3.700 8.800S14.600 18.200 12 20.800c-2.600-2.600-3.700-5.500-3.700-8.800S9.400 5.800 12 3.200z", ""),
     "Store": ("M5.300 8h13.400l1 10.900a1.900 1.900 0 0 1-1.900 2.100H6.200a1.900 1.900 0 0 1-1.900-2.100zM8.600 11V6.900a3.400 3.400 0 0 1 6.800 0V11", ""),
     "Editor": ("M4 20l1-4.200L16.200 4.600a2 2 0 0 1 2.800 0l.4.4a2 2 0 0 1 0 2.800L8.200 19zM14 6.800l3.200 3.200", ""),
-    "Media": (ring(12, 12, 8.8), "M10 8.300v7.400l6-3.700z"), "Notes": ("M6.200 3.500h11.600A2.200 2.200 0 0 1 20 5.700v8.800l-6 6H6.200A2.200 2.200 0 0 1 4 18.300V5.700a2.200 2.200 0 0 1 2.200-2.200zM20 14.500h-3.800a2.200 2.200 0 0 0-2.200 2.200v3.800M8 8.500h8M8 12.300h4.500", ""),
+    "Media": (ring(12, 12, 8.8), "M10 8.300v7.400l6-3.700z"), "Music": ("M9 17.300V6.500l10.500-2.300v10.700", ring(6.6, 17.3, 2.5) + ring(17.1, 14.9, 2.5)), "Notes": ("M6.200 3.500h11.600A2.200 2.200 0 0 1 20 5.700v8.800l-6 6H6.200A2.200 2.200 0 0 1 4 18.300V5.700a2.200 2.200 0 0 1 2.200-2.200zM20 14.500h-3.800a2.200 2.200 0 0 0-2.200 2.200v3.800M8 8.500h8M8 12.300h4.500", ""),
     "Calendar": (rect(3.5, 5, 17, 15.5, 2.6) + "M3.500 10h17M8 3v4M16 3v4", ring(12, 15, 1.7)),
     "Calculator": (rect(5, 3, 14, 18, 2.8) + "M8.600 7.400h6.800", "".join(ring(x, y, 1.05) for y in (12.2, 16.6) for x in (8.8, 12, 15.2))),
     "Images": (rect(3, 4.5, 18, 15, 2.8) + "M3.600 17l4.900-4.500 3.600 3 3.400-3.600 5 4.700", ring(8.6, 9.3, 1.5)),
@@ -96,7 +96,7 @@ MIMES = {
     "application-certificate": ("KEY", "key", 2), "application-x-cd-image": ("ISO", "disc", 0), "text-calendar": ("", "Calendar", 3), "text-vcard": ("VCF", "person", 1), "application-x-subrip": ("SRT", "doc", 0),
 }
 SHAPE = {"back": "M5 15a6 6 0 0 1 6-6h11.500a6 6 0 0 1 4.300 1.800l2.500 2.600a6 6 0 0 0 4.300 1.800H53a6 6 0 0 1 6 6V47a6 6 0 0 1-6 6H11a6 6 0 0 1-6-6z"}
-HUES = {name: i % 5 for i, name in enumerate(icons.APPS)} | {"Files": 1, "Settings": 0, "Terminal": 0, "Browser": 1, "Store": 2, "Media": 3, "Calendar": 3, "Hub": 1, "Notes": 4, "Images": 2, "Calculator": 0, "Monitor": 2, "Clock": 4, "Vault": 0, "Weather": 1, "Share": 2, "Recorder": 3, "Memos": 4}
+HUES = {name: i % 5 for i, name in enumerate(icons.APPS)} | {"Files": 1, "Settings": 0, "Terminal": 0, "Browser": 1, "Store": 2, "Media": 3, "Calendar": 3, "Hub": 1, "Notes": 4, "Images": 2, "Calculator": 0, "Monitor": 2, "Clock": 4, "Vault": 0, "Weather": 1, "Share": 2, "Recorder": 3, "Memos": 4, "Music": 3}
 
 
 class Pen(icons.Art):

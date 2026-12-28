@@ -5,6 +5,9 @@
  *
  * The windows are spread out and brought back by "scale"; this plugin only adds to it and calls it. Its own drawing of names is
  * switched off (ashref.core.wfconfig): that one draws the screen again for as long as the overview is open, also when nothing moves.
+ *
+ * It also tells the shell when somebody begins to use the computer and when they have stopped, so that the processor can be quick just then
+ * (ashref.shell.extras). Nothing is said about what is pressed or where.
  */
 #include <algorithm>
 #include <cmath>
@@ -48,6 +51,7 @@ struct look_t
     wf::option_wrapper_t<wf::color_t> back{"ashref-overview/back"};
     wf::option_wrapper_t<wf::color_t> text{"ashref-overview/text"};
     wf::option_wrapper_t<std::string> font{"ashref-overview/font"};
+    wf::option_wrapper_t<wf::color_t> ring{"ashref-overview/ring"};
 };
 
 /* The label on one window: its name, and a cross. */
@@ -271,6 +275,151 @@ void label_node_t::gen_render_instances(std::vector<wf::scene::render_instance_u
 }
 }
 
+namespace
+{
+const char *ring_vertex = R"(
+#version 100
+attribute highp vec2 position;
+attribute highp vec2 uv_in;
+varying highp vec2 at;
+uniform mat4 mvp;
+void main() {
+    gl_Position = mvp * vec4(position, 0.0, 1.0);
+    at = uv_in;
+})";
+
+/* a line of the given width round a box with round corners, soft by one dot at both sides */
+const char *ring_fragment = R"(
+#version 100
+precision highp float;
+varying highp vec2 at;
+uniform vec2 half_size;
+uniform float corner;
+uniform float line;
+uniform float dot_size;
+uniform vec4 color;
+void main() {
+    vec2 d = abs(at) - (half_size - vec2(corner));
+    float away = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - corner;
+    float inside = clamp(-away / dot_size + 0.5, 0.0, 1.0) * clamp((away + line) / dot_size + 0.5, 0.0, 1.0);
+    gl_FragColor = color * inside;
+})";
+
+/* A line round the window under the pointer: this is the one a press brings back. */
+class ring_node_t : public wf::scene::node_t
+{
+  public:
+    static constexpr int LINE = 4, GAP = 3;
+    wf::geometry_t box{0, 0, 0, 0};
+    wf::color_t color{0, 0, 0, 0};
+    float opacity = 0, corner = 12;
+    OpenGL::program_t program;
+
+    ring_node_t() : node_t(false)
+    {
+        OpenGL::render_begin();
+        program.set_simple(OpenGL::compile_program(ring_vertex, ring_fragment));
+        OpenGL::render_end();
+    }
+
+    ~ring_node_t()
+    {
+        OpenGL::render_begin();
+        program.free_resources();
+        OpenGL::render_end();
+    }
+
+    std::string stringify() const override
+    {
+        return "ashref-overview-ring";
+    }
+
+    wf::geometry_t get_bounding_box() override
+    {
+        return box;
+    }
+
+    void show(wf::geometry_t window, float shown, float round)
+    {
+        const int out = LINE + GAP;
+        wf::geometry_t now{window.x - out, window.y - out, window.width + 2 * out, window.height + 2 * out};
+        if ((now == box) && (shown == opacity))
+        {
+            return;
+        }
+
+        wf::scene::node_damage_signal ev;
+        ev.region |= box;
+        ev.region |= now;
+        box     = now;
+        opacity = shown;
+        corner  = round + out;
+        emit(&ev);
+    }
+
+    void gen_render_instances(std::vector<wf::scene::render_instance_uptr>& instances, wf::scene::damage_callback push, wf::output_t *shown_on) override;
+};
+
+class ring_instance_t : public wf::scene::render_instance_t
+{
+    std::shared_ptr<ring_node_t> self;
+    wf::scene::damage_callback push;
+    wf::signal::connection_t<wf::scene::node_damage_signal> on_damage = [=] (wf::scene::node_damage_signal *ev)
+    {
+        push(ev->region);
+    };
+
+  public:
+    ring_instance_t(ring_node_t *node, wf::scene::damage_callback push) : push(push)
+    {
+        self = std::dynamic_pointer_cast<ring_node_t>(node->shared_from_this());
+        self->connect(&on_damage);
+    }
+
+    void schedule_instructions(std::vector<wf::scene::render_instruction_t>& instructions, const wf::render_target_t& target, wf::region_t& damage) override
+    {
+        if (self->opacity > 0)
+        {
+            instructions.push_back({.instance = this, .target = target, .damage = damage & self->get_bounding_box()});
+        }
+    }
+
+    void render(const wf::render_target_t& target, const wf::region_t& region) override
+    {
+        const auto b = self->box;
+        const float w = b.width / 2.0f, h = b.height / 2.0f, a = self->opacity * self->color.a;
+        const float at[] = {1.0f * b.x, 1.0f * b.y, 1.0f * b.x + b.width, 1.0f * b.y, 1.0f * b.x + b.width, 1.0f * b.y + b.height, 1.0f * b.x, 1.0f * b.y + b.height};
+        const float uv[] = {-w, -h, w, -h, w, h, -w, h};
+        OpenGL::render_begin(target);
+        auto& p = self->program;
+        p.use(wf::TEXTURE_TYPE_RGBA);
+        p.attrib_pointer("position", 2, 0, at);
+        p.attrib_pointer("uv_in", 2, 0, uv);
+        p.uniformMatrix4f("mvp", target.get_orthographic_projection());
+        p.uniform2f("half_size", w, h);
+        p.uniform1f("corner", self->corner);
+        p.uniform1f("line", ring_node_t::LINE);
+        p.uniform1f("dot_size", 1.0f / target.scale);
+        p.uniform4f("color", {self->color.r * a, self->color.g * a, self->color.b * a, a});
+        GL_CALL(glEnable(GL_BLEND));
+        GL_CALL(glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA));
+        for (const auto& part : region)
+        {
+            target.logic_scissor(wlr_box_from_pixman_box(part));
+            GL_CALL(glDrawArrays(GL_TRIANGLE_FAN, 0, 4));
+        }
+
+        p.deactivate();
+        OpenGL::render_end();
+    }
+};
+
+void ring_node_t::gen_render_instances(std::vector<wf::scene::render_instance_uptr>& instances, wf::scene::damage_callback push, wf::output_t*)
+{
+    instances.push_back(std::make_unique<ring_instance_t>(this, push));
+}
+}
+
 /* The labels of one screen. */
 class ashref_labels_t : public wf::per_output_plugin_instance_t
 {
@@ -278,6 +427,60 @@ class ashref_labels_t : public wf::per_output_plugin_instance_t
     wf::option_wrapper_t<wf::animation_description_t> length{"ashref-overview/fade"};
     wf::animation::simple_animation_t shown{length};
     bool hooked = false;
+    std::shared_ptr<ring_node_t> ring;
+    wayfire_toplevel_view lit = nullptr;       /* the window the pointer is on */
+    wf::animation::simple_animation_t bright{length};
+
+    wayfire_toplevel_view window_at(wf::pointf_t at)
+    {
+        if (!output->is_plugin_active("scale"))
+        {
+            return nullptr;
+        }
+
+        for (auto& [view, label] : labels)
+        {
+            auto moved = view->get_transformed_node()->get_transformer("scale");
+            if (moved && ((wf::get_bbox_for_node(moved, view->get_geometry()) & at) || (label->get_bounding_box() & at)))
+            {
+                return view;
+            }
+        }
+
+        return nullptr;
+    }
+
+    void ring_follow(wf::pointf_t at)
+    {
+        auto now = window_at(at);
+        if (now != lit)
+        {
+            if (now)
+            {
+                lit = now;
+                bright.animate(0, 1);
+            } else if (bright.end != 0)
+            {
+                bright.animate(0);             /* the line goes out where it is */
+            }
+        } else if (now && (bright.end != 1))
+        {
+            bright.animate(1);
+        }
+
+        auto moved = lit ? lit->get_transformed_node()->get_transformer<wf::scene::view_2d_transformer_t>("scale") : nullptr;
+        if (!ring && moved && now)
+        {
+            ring = std::make_shared<ring_node_t>();
+            wf::scene::add_back(output->node_for_layer(wf::scene::layer::WORKSPACE), ring);     /* the names lie above it */
+        }
+
+        if (ring && moved)
+        {
+            ring->color = look.ring;
+            ring->show(wf::get_bbox_for_node(moved, lit->get_geometry()), (double)bright * (double)shown, 14 * moved->scale_x);
+        }
+    }
 
     wf::signal::connection_t<scale_transformer_added_signal> on_added = [=] (scale_transformer_added_signal *ev)
     {
@@ -314,6 +517,11 @@ class ashref_labels_t : public wf::per_output_plugin_instance_t
 
     wf::signal::connection_t<scale_transformer_removed_signal> on_removed = [=] (scale_transformer_removed_signal *ev)
     {
+        if (ev->view == lit)
+        {
+            lit = nullptr;
+        }
+
         auto it = labels.find(ev->view);
         if (it != labels.end())
         {
@@ -341,7 +549,8 @@ class ashref_labels_t : public wf::per_output_plugin_instance_t
             label->follow(output->handle->scale, (double)shown, output->is_plugin_active("scale") && label->on_cross(at));
         }
 
-        if (shown.running())
+        ring_follow(at);
+        if (shown.running() || bright.running())
         {
             output->render->schedule_redraw();
         }
@@ -354,6 +563,14 @@ class ashref_labels_t : public wf::per_output_plugin_instance_t
             output->render->rem_effect(&on_frame);
             hooked = false;
         }
+
+        if (ring)
+        {
+            wf::scene::remove_child(ring);
+            ring.reset();
+        }
+
+        lit = nullptr;
     }
 
   public:
@@ -387,6 +604,13 @@ class ashref_labels_t : public wf::per_output_plugin_instance_t
     void pointed()
     {
         auto at = pointer();
+        auto on = window_at(at);
+        if ((on != lit) || (on && (bright.end != 1)))
+        {
+            output->render->schedule_redraw();
+            return;
+        }
+
         for (auto& [view, label] : labels)
         {
             if (label->on_cross(at) != label->hot)
@@ -419,11 +643,105 @@ class ashref_labels_t : public wf::per_output_plugin_instance_t
     }
 };
 
+/* Whether a hand is at the computer: said once when it comes, and once when nothing has been touched for a while. */
+class in_use_t
+{
+    static constexpr int AWAY = 4000;          /* ms */
+    wf::shared_data::ref_ptr_t<wf::ipc::method_repository_t> methods;
+    std::vector<wf::ipc::client_interface_t*> told;
+    wf::wl_timer<false> timer;
+    uint32_t last = 0;
+    bool used = false;
+
+    void tell()
+    {
+        for (auto client : told)
+        {
+            client->send_json({{"event", "ashref-in-use"}, {"used", used}});
+        }
+    }
+
+    void wait(int ms)
+    {
+        timer.set_timeout(ms, [=] ()
+        {
+            int gone = wf::get_current_time() - last;
+            if (gone < AWAY)
+            {
+                wait(std::max(50, AWAY - gone));
+                return;
+            }
+
+            used = false;
+            tell();
+        });
+    }
+
+    void touched()
+    {
+        if (told.empty())
+        {
+            return;
+        }
+
+        last = wf::get_current_time();
+        if (!used)
+        {
+            used = true;
+            tell();
+            wait(AWAY);
+        }
+    }
+
+    template<class Event>
+    using heard_t = wf::signal::connection_t<wf::input_event_signal<Event>>;
+    heard_t<wlr_pointer_motion_event> move   = [=] (auto) { touched(); };
+    heard_t<wlr_pointer_motion_absolute_event> move_to = [=] (auto) { touched(); };
+    heard_t<wlr_pointer_button_event> button = [=] (auto) { touched(); };
+    heard_t<wlr_pointer_axis_event> wheel    = [=] (auto) { touched(); };
+    heard_t<wlr_keyboard_key_event> key      = [=] (auto) { touched(); };
+    heard_t<wlr_touch_down_event> finger     = [=] (auto) { touched(); };
+    heard_t<wlr_touch_motion_event> finger_moves = [=] (auto) { touched(); };
+    wf::signal::connection_t<wf::ipc::client_disconnected_signal> gone = [=] (wf::ipc::client_disconnected_signal *ev)
+    {
+        told.erase(std::remove(told.begin(), told.end(), ev->client), told.end());
+    };
+
+  public:
+    in_use_t()
+    {
+        methods->register_method("ashref/in-use", [=] (nlohmann::json, wf::ipc::client_interface_t *client)
+        {
+            if (std::find(told.begin(), told.end(), client) == told.end())
+            {
+                told.push_back(client);
+            }
+
+            return wf::ipc::json_ok();
+        });
+        methods->connect(&gone);
+        wf::get_core().connect(&move);
+        wf::get_core().connect(&move_to);
+        wf::get_core().connect(&button);
+        wf::get_core().connect(&wheel);
+        wf::get_core().connect(&key);
+        wf::get_core().connect(&finger);
+        wf::get_core().connect(&finger_moves);
+    }
+
+    ~in_use_t()
+    {
+        methods->unregister_method("ashref/in-use");
+    }
+};
+
 class ashref_overview_t : public wf::plugin_interface_t, public wf::per_output_tracker_mixin_t<ashref_labels_t>
 {
     wf::shared_data::ref_ptr_t<wf::ipc::method_repository_t> others;
     wf::option_wrapper_t<wf::activatorbinding_t> key{"ashref-overview/toggle"};
     wf::wl_idle_call later;
+
+    std::unique_ptr<in_use_t> in_use;
 
     enum class what_t { NOTHING, CLOSE, CHOOSE, BACK, KEEP };
     what_t what = what_t::NOTHING;             /* what the press that is going on is for */
@@ -626,6 +944,7 @@ class ashref_overview_t : public wf::plugin_interface_t, public wf::per_output_t
     void init() override
     {
         init_output_tracking();
+        in_use = std::make_unique<in_use_t>();
         wf::get_core().bindings->add_activator(key, &on_key);
         others->register_method("ashref-overview/show", [=] (nlohmann::json data)
         {
@@ -642,6 +961,7 @@ class ashref_overview_t : public wf::plugin_interface_t, public wf::per_output_t
 
     void fini() override
     {
+        in_use.reset();
         others->unregister_method("ashref-overview/show");
         wf::get_core().bindings->rem_binding(&on_key);
         fini_output_tracking();

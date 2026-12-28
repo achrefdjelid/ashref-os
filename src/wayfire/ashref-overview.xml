@@ -20,6 +20,10 @@
             <_short>Typeface of the names</_short>
             <default>sans-serif</default>
         </option>
+        <option name="ring" type="color">
+            <_short>Colour of the line round the window under the pointer; none when it is clear</_short>
+            <default>#00000000</default>
+        </option>
         <option name="fade" type="animation">
             <_short>How long the labels take to appear</_short>
             <default>180ms linear</default>

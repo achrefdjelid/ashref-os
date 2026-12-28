@@ -2,6 +2,30 @@
 
 The newest version comes first.
 
+## 5.1.0 (28 December 2026)
+
+Everything moves as one: quicker, softer, and with music.
+
+### New
+- Movement for the whole system, in all eleven templates: windows open, close, go into their icon and come back, grow and move between workspaces on one set of soft curves of our own, and answer at once.
+- Folders open quicker, large ones above all, and glide in from the side they lie on. Pages, menus and lists move the same way.
+- Applications stay awake while they work: long questions run beside the window, not in it. The system monitor is there four times quicker.
+- Music, a new application: your songs with their covers to leaf through, a player that floats, search, and the words of a song that run along with it.
+- What plays is shown on the desktop and in the Control Center: cover, title, line and keys. As a cover or as a record.
+- A new lock screen: the time as glass, the logo of your template, your name and a small field for the password. What plays is there as a slim bar of glass with keys, cover, title, line and volume. Press it and the cover grows, its colours fill the screen, and the words run beside it by themselves.
+- The volume can be changed on the lock screen: with the keys, with the wheel and on the bar. The keys for play, next and previous work there too.
+- The lock screen is drawn by the graphics chip and follows softly while the cover grows and shrinks.
+- Every window wears our own title bar, in the look of your template: programs that bring none of their own have round keys, soft corners and a clear title now.
+- A window that fills half the screen, or all of it, comes loose at once when you pull it by its bar, however quick the hand is.
+- The volume keys answer at once, also when one is held.
+- Laptops are quick without the charger too: the computer has its full speed while you use it, and rests as soon as you stop. Settings, Power and lock, Power.
+- The usual power mode comes back by itself once the battery is charged again, also when the computer was off meanwhile.
+- Files: a new name keeps the ending of the file, and the arrow keys go to the files as soon as a folder opens.
+- The calculator copies its result with Ctrl+C, and web pages in Chinese, Japanese and Korean can be read.
+- All of it works with Spotify and with music in the browser just as with our own application.
+- Covers and words come from the internet only where they are missing on your computer, and words only when you open them or the large cover. A switch in Settings, Privacy and security turns this off.
+- Liquid Glass: switches like a lens, cards lit from below and along their rim, pictures that melt into the glass, and a new weather card.
+
 ## 5.0.0 (28 December 2026)
 
 Your computer opens for you alone, and files open and save in a window of our own.

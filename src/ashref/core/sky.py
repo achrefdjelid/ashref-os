@@ -12,10 +12,13 @@ gi.require_version("Gsk", "4.0")
 gi.require_version("Graphene", "1.0")
 from gi.repository import Gdk, Graphene, Gsk, Gtk  # noqa: E402
 
+from . import liquid  # noqa: E402
+
 SKIES = {("clear", True): ("#2f7fe0", "#8cc6f7"), ("clear", False): ("#0b1330", "#2b3a6b"), ("few", True): ("#3d86d8", "#a7cdef"), ("few", False): ("#0e1734", "#33406c"),
          ("cloudy", True): ("#5c7590", "#a9bccd"), ("cloudy", False): ("#161d2f", "#3a455c"), ("fog", True): ("#7f8f9d", "#c3ccd3"), ("fog", False): ("#1d2431", "#4a5464"),
          ("rain", True): ("#3f5873", "#7f97ad"), ("rain", False): ("#111828", "#303d54"), ("snow", True): ("#6f8daa", "#c7d6e4"), ("snow", False): ("#1a2338", "#4a5875"),
          ("storm", True): ("#2f3a55", "#68728c"), ("storm", False): ("#0d111e", "#2b3047")}
+SHINE = {"clear": "#2f86ff", "few": "#2f7df0", "cloudy": "#3f74c4", "fog": "#58789f", "rain": "#2563c4", "snow": "#7fb0ea", "storm": "#6547dc"}      # the light from below, in the glass template
 CLOUDS = {"clear": 0, "few": 3, "cloudy": 7, "fog": 6, "rain": 7, "snow": 6, "storm": 8}
 PUFFS = ((-0.62, 0.10, 0.36), (-0.24, -0.16, 0.50), (0.22, -0.08, 0.46), (0.60, 0.12, 0.34), (0.0, 0.16, 0.48))
 
@@ -83,19 +86,32 @@ class Sky(Gtk.Widget):
         whole.init_from_rect(rect(0, 0, w, h), self.radius)
         snap.push_rounded_clip(whole)
         top, low = SKIES.get((self.scene, self.day), SKIES[("cloudy", True)])
-        snap.append_linear_gradient(rect(0, 0, w, h), Graphene.Point().init(0, 0), Graphene.Point().init(0, h), [stop(0, ink(top)), stop(1, ink(low))])
+        shine = liquid.state.on
+        if shine:                                          # the glass template: a dark piece, clouds above, and the colour of the day as a light from below
+            glow = SHINE[self.scene] if self.day or self.scene not in ("clear", "few") else "#3d5be0"
+            snap.append_color(ink("#0b0e17"), rect(0, 0, w, h))
+            snap.append_linear_gradient(rect(0, 0, w, h * 0.5), Graphene.Point().init(0, 0), Graphene.Point().init(0, h * 0.5), [stop(0, ink("#9fb0c8", 0.26 if self.day else 0.13)), stop(1, ink("#9fb0c8", 0))])
+            snap.append_linear_gradient(rect(0, h * 0.42, w, h * 0.58), Graphene.Point().init(0, h * 0.42), Graphene.Point().init(0, h), [stop(0, ink(glow, 0)), stop(0.45, ink(glow, 0.32)), stop(0.82, ink(glow, 0.86)), stop(1, ink(glow))])
+            snap.append_radial_gradient(rect(0, h * 0.6, w, h * 0.4), Graphene.Point().init(w * 0.5, h * 1.05), w * 0.52, h * 0.34, 0, 1,
+                                        [stop(0, ink("#ffffff", 0.30)), stop(0.5, ink("#cfe3ff", 0.10)), stop(1, ink("#cfe3ff", 0))])
+        else:
+            snap.append_linear_gradient(rect(0, 0, w, h), Graphene.Point().init(0, 0), Graphene.Point().init(0, h), [stop(0, ink(top)), stop(1, ink(low))])
         size, white = min(w * 0.5, h), "#ffffff"
         if self.scene in ("clear", "few"):
             x, y = w * 0.80, h * 0.30
             if self.day:
-                self.glow(snap, x, y, size * 0.75, (0, ink("#fff3c4", 0.75)), (0.25, ink("#ffe9a6", 0.35)), (1, ink("#ffe9a6", 0)))
-                self.glow(snap, x, y, size * 0.17, (0, ink("#fffbe8")), (0.90, ink("#ffe48a")), (1, ink("#ffe48a", 0)))
+                if shine:
+                    self.glow(snap, x, y, size * 0.52, (0, ink("#ffb03a", 0.62)), (0.36, ink("#ff9320", 0.24)), (1, ink("#ff9320", 0)))
+                    self.glow(snap, x, y, size * 0.17, (0, ink("#ffd56a")), (0.62, ink("#ffae35")), (0.94, ink("#ff8d1c")), (1, ink("#ff8d1c", 0)))
+                else:
+                    self.glow(snap, x, y, size * 0.75, (0, ink("#fff3c4", 0.75)), (0.25, ink("#ffe9a6", 0.35)), (1, ink("#ffe9a6", 0)))
+                    self.glow(snap, x, y, size * 0.17, (0, ink("#fffbe8")), (0.90, ink("#ffe48a")), (1, ink("#ffe48a", 0)))
             else:
                 for sx, sy, r, a in self.stars:
                     self.glow(snap, sx * w, sy * h, r * 1.6, (0, ink(white, a)), (1, ink(white, 0)))
                 self.glow(snap, x, y, size * 0.55, (0, ink("#c9d6ff", 0.30)), (1, ink("#c9d6ff", 0)))
                 self.glow(snap, x, y, size * 0.13, (0, ink("#ffffff")), (0.92, ink("#dfe6fb")), (1, ink("#dfe6fb", 0)))
-        shade, veil = ("#ffffff", 0.62) if self.day and self.scene in ("few", "snow", "cloudy") else ("#d5dde6", 0.42) if self.day else ("#8c9ac0", 0.22)
+        shade, veil = ("#c6d0e0", 0.30 if self.day else 0.17) if shine else ("#ffffff", 0.62) if self.day and self.scene in ("few", "snow", "cloudy") else ("#d5dde6", 0.42) if self.day else ("#8c9ac0", 0.22)
         for i in range(CLOUDS.get(self.scene, 0)):
             x0, y0, big, pace = self.spots[i]
             s = size * 0.42 * big

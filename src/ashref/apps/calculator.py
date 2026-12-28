@@ -68,9 +68,16 @@ class Calculator(AshrefApp):
         if key == Gdk.KEY_Escape:
             self.press("clear")
             return True
+        if key in (Gdk.KEY_c, Gdk.KEY_C) and state & Gdk.ModifierType.CONTROL_MASK and not self.entry.get_selection_bounds() and not self.result.get_selection_bounds()[0]:
+            self.copy()                          # nothing is marked: the result is meant
+            return True
         if not self.entry.has_focus() and not (state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK)):
             self.entry.grab_focus_without_selecting()
         return False
+
+    def copy(self):
+        self.result.get_clipboard().set(self.result.get_label().replace("\u202f", "").replace("\u00a0", ""))
+        self.toast("Result copied")
 
     def press(self, what: str):
         e = self.entry

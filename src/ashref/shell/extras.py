@@ -2,13 +2,22 @@
 the phone link, points out NVIDIA's driver once, and saves power when a battery runs low."""
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
 
 from ..core import ollama, paths, sets
 from ..core.ui import Gio, GLib, run_async
 
+log = logging.getLogger(__name__)
+SAVED, LOOKED = paths.STATE / "power-before", paths.STATE / "power-looked"
 LOW, EMPTY = 10, 5                      # percent at which the battery is mentioned
+
+
+def quick_now(battery: dict, wished: str, used: bool) -> bool:
+    """Whether the processor is to have its full speed without the charger: while somebody uses the computer, or always where that is wished,
+    and as long as enough is left. With the charger it has it anyway."""
+    return not battery["charging"] and battery["percent"] > 20 and (wished == "always" or wished == "use" and used)
 
 
 def saver(battery: dict | None, at: int, profile: str, profiles: list[str], before: str) -> tuple[str, str]:
@@ -17,22 +26,45 @@ def saver(battery: dict | None, at: int, profile: str, profiles: list[str], befo
         return "", before
     if at and not battery["charging"] and battery["percent"] <= at:
         return ("power-saver", profile) if profile != "power-saver" and not before else ("", before)
-    if before and battery["charging"]:
+    if before and (battery["charging"] or battery["percent"] > at + 10):         # it may have been charged while the computer was off
         return (before if profile == "power-saver" else ""), ""
     return "", before
 
 
+def saved_mode() -> str:
+    """The power mode the saver has replaced. It outlives the session: the service keeps the saver over a restart, and somebody has to know
+    that it was not chosen by hand."""
+    try:
+        name = SAVED.read_text().strip()
+    except OSError:
+        return ""
+    return name if name in ("balanced", "performance") else ""
+
+
+def save_mode(name: str) -> None:
+    try:
+        if name:
+            SAVED.parent.mkdir(parents=True, exist_ok=True)
+            SAVED.write_text(name)
+        else:
+            SAVED.unlink(missing_ok=True)
+    except OSError as e:
+        log.warning("power mode: %s", e)
+
+
 class Extras:
     def __init__(self, shell):
-        self.shell, self.before, self.told = shell, "", set()
+        self.shell, self.before, self.told = shell, saved_mode(), set()
         self.seen = {"sets": sets.state().get("time", 0), "ollama": ollama.state().get("time", 0)}
         self.watches, self.first = [], False
+        self.quick = None                     # what the power service was told last
         self.fed = None                       # whether the charger was connected when last looked
         for name, path in (("sets", sets.STATE), ("ollama", ollama.STATE)):
             watch = Gio.File.new_for_path(str(path)).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
             watch.connect("changed", lambda *_a, name=name: self.news(name))
             self.watches.append(watch)
         shell.status.connect("changed", lambda *_: self.power())
+        shell.windows.connect("in-use", lambda *_: self.speed())
         self.phone()
         GLib.timeout_add_seconds(3, self.came_back)
         GLib.timeout_add_seconds(6, self.offer_driver)
@@ -106,6 +138,16 @@ class Extras:
         return False
 
     # -- the battery
+    def speed(self):
+        st, wished = self.shell.status, self.shell.settings.get("power.quick")
+        if st.battery is None or not st.profiles:
+            return
+        quick = quick_now(st.battery, wished, self.shell.windows.used)
+        if quick is not self.quick:
+            if quick or self.quick or wished != "never":           # never touched where it is not wished
+                st.set_quick(quick)
+            self.quick = quick
+
     def power(self):
         st, s = self.shell.status, self.shell.settings
         b = st.battery
@@ -114,7 +156,17 @@ class Extras:
         if b["charging"] is not self.fed:
             self.fed = b["charging"]
             self.shell.calm_displays()
+        self.speed()
+        had = self.before
+        if st.profiles and not LOOKED.exists():
+            # Up to 5.0.0 a restart forgot what the saver had replaced, and the computer stayed slow for good. Put right once.
+            if st.profile == "power-saver" and not had and b["percent"] > s.get("power.saver_at") + 10:
+                self.before = "balanced"
+            LOOKED.parent.mkdir(parents=True, exist_ok=True)
+            LOOKED.touch()
         to, self.before = saver(b, s.get("power.saver_at"), st.profile, st.profiles, self.before)
+        if self.before != had:
+            save_mode(self.before)
         if to:
             st.set_profile(to)
             if to == "power-saver":

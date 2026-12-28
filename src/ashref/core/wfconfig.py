@@ -9,7 +9,7 @@ import os
 import re
 from pathlib import Path
 
-from . import fonts, looks, motion, paths, recording, theme
+from . import fonts, forms, looks, motion, paths, recording, theme
 
 DO = "busctl --user call org.ashrefos.Shell /org/ashrefos/Shell org.ashrefos.Shell Do s "
 KEYS = [  # name, binding, shell action or command
@@ -47,6 +47,28 @@ def bends() -> bool:
     return glass_mark().exists()
 
 
+def plugins_here() -> str:
+    """The names of our own plugins that lie on this computer, for the mark."""
+    return " ".join(sorted(p.stem.removeprefix("ashref-") for p in GLASS.parent.glob("ashref-*.xml")))
+
+
+def flows() -> bool:
+    """The same for the plugin with the curves of the movements (src/wayfire/flow.cpp), which is younger: the mark names what there was."""
+    return _knows("flow")
+
+
+def frames() -> bool:
+    """And for our own title bars (src/wayfire/frame.cpp); without them Wayfire's stand in."""
+    return _knows("frame")
+
+
+def _knows(name: str) -> bool:
+    try:
+        return name in glass_mark().read_text().split()
+    except OSError:
+        return False
+
+
 def effects(setting: str, software: bool) -> str:
     """Blur, bending windows and the cube: 'auto' has them with a real GPU, and leaves them out without one, where they would
     make the desktop slow. Movement is a matter of its own: see ashref.core.motion."""
@@ -68,15 +90,20 @@ def render(settings, software: bool = False, extra: str = "", testing: bool = Fa
     def span(kind: str, base: int, still: int = 1) -> str:
         return f"{motion.ms(settings, base) if motion.on(settings, kind) else still}ms circle"
     bent = fx == "full" and bends()
+    flow = bool(g("motion.on")) and flows()
     elastic = fx == "full" and g("motion.on") and g("appearance.elastic")
     cube = fx == "full" and motion.on(settings, "workspaces") and g("appearance.cube") and g("workspaces.count") >= 3  # a cube needs at least three faces
     plugins = ("ashref-fence ashref-steady ashref-sharp autostart command decoration expo foreign-toplevel grid gtk-shell idle input-method-v1 ipc ipc-rules move place resize scale "
                "oswitch ashref-overview session-lock shortcuts-inhibit switcher vswitch wayfire-shell window-rules wm-actions xdg-activation zoom").split()
-    plugins += (["animate"] if g("motion.on") else []) + (["ashref-glass"] if bent else ["blur"] if fx == "full" else []) + (["wobbly"] if elastic else [])
+    plugins += (["animate"] if g("motion.on") else []) + (["ashref-flow"] if flow else []) + (["ashref-glass"] if bent else ["blur"] if fx == "full" else []) + (["wobbly"] if elastic else [])
     plugins += (["cube"] if cube else []) + (["stipc"] if testing else [])
+    if frames():
+        plugins[plugins.index("decoration")] = "ashref-frame"
+    dark = theme.luminance(t["header"]) < 0.4
     bg, bars = _color(t["view"]), looks.of(g("appearance.template")).title
     # Ashref OS apps draw their own title bars and say so. Programs that leave the choice open (Qt, some X11 ones) get
-    # the compositor's title bar, styled in the [decoration] section, so every window can be moved and closed.
+    # the compositor's title bar, so every window can be moved and closed: ours ([ashref-frame]), which looks as those of our apps do,
+    # or Wayfire's own ([decoration]) while a compositor runs that does not know ours yet.
     s: dict[str, dict[str, object]] = {
         "core": {"plugins": " ".join(plugins), "vwidth": g("workspaces.count"), "vheight": 1, "close_top_view": "<super> KEY_Q | <alt> KEY_F4",
                  "preferred_decoration_mode": "server", "background_color": bg, "xwayland": "true"},
@@ -92,6 +119,9 @@ def render(settings, software: bool = False, extra: str = "", testing: bool = Fa
         # Wayfire writes the titles in white whatever the colour, so these bars are dark by day as well.
         "decoration": {"active_color": _color(bars[0]), "inactive_color": _color(bars[1]), "font": fonts.family(settings), "title_height": 26, "border_size": 1,
                        "button_order": "minimize maximize close"},
+        "ashref-frame": {"back": _color(t["header"]), "idle": _color(theme._mix(t["header"], t["window"], 0.6)), "text": _color(t["fg"]), "line": _color("#ffffff" if dark else "#000000", 0.13),
+                         "font": fonts.family(settings), "controls": forms.of(settings, "controls"), "corner": theme.window_corner(g("appearance.template")),
+                         "key": 8 if g("appearance.template") == "liquid" else 12, "shade": 0.5 if dark else 0.32},
         "grid": {"duration": span("snap", 280, 0), "type": "crossfade" if motion.on(settings, "snap") else "none", "slot_l": "<super> KEY_LEFT", "slot_r": "<super> KEY_RIGHT", "slot_c": "<super> KEY_UP",
                  "restore": "none"},
         "ashref-steady": {"restore": "<super> KEY_DOWN"},      # Wayfire's own "restore" falls over when no window has the keyboard
@@ -101,7 +131,7 @@ def render(settings, software: bool = False, extra: str = "", testing: bool = Fa
         "wm-actions": {"minimize": "<super> KEY_H", "toggle_showdesktop": "<super> KEY_D", "toggle_fullscreen": "<super> KEY_F11", "toggle_maximize": "<super> KEY_M"},
         # Gently off and gently in, the same both ways: "circle" is fastest at its first picture, and windows on their way back seemed to jump.
         "scale": {"toggle": "none", "duration": span("overview", 400).replace("circle", "sigmoid"), "spacing": 44, "outer_margin": 34, "title_overlay": "never", "include_minimized": "true"},
-        "ashref-overview": {"toggle": "<super> KEY_TAB", "back": _color(t["header"], 0.95), "text": _color(t["fg"]), "font": fonts.family(settings),
+        "ashref-overview": {"toggle": "<super> KEY_TAB", "back": _color(t["header"], 0.95), "text": _color(t["fg"]), "font": fonts.family(settings), "ring": _color(t["accent"]),
                             "fade": f"{motion.ms(settings, 180) if motion.on(settings, 'overview') else 1}ms linear"},
         "expo": {"toggle": "<super> KEY_W", "duration": span("overview", 420), "background": bg, "offset": 14},
         "vswitch": {"duration": span("workspaces", 340), "background": bg, "with_win_left": "<ctrl> <super> <shift> KEY_LEFT",
@@ -140,6 +170,15 @@ def render(settings, software: bool = False, extra: str = "", testing: bool = Fa
         s["animate"] = {"open_animation": "none", "close_animation": "none", "enabled_for": "none", "duration": f"{motion.ms(settings, g('motion.minimize_length')) if motion.on(settings, 'minimize') else 0}ms sigmoid", "startup_duration": "450ms"}
         for name, base, curve in (("fade", 240, "circle"), ("zoom", 300, "circle"), ("fire", 650, "linear")):
             s["animate"] |= {f"{name}_enabled_for": windows if name == kind else "none", f"{name}_duration": f"{motion.ms(settings, base)}ms {curve}"}
+    if flow:
+        moves = [name for name, kind in (("vswitch/duration", "workspaces"), ("cube/initial_animation", "workspaces"), ("scale/duration", "overview"), ("expo/duration", "overview"),
+                                         ("grid/duration", "snap"), ("switcher/speed", "switcher"), ("animate/duration", "minimize")) if motion.on(settings, kind)]
+        s["ashref-flow"] = {"begin": 0.9, "spring": " ".join(moves),
+                            "settle": "animate/zoom_duration animate/fade_duration" + (" vswipe/duration" if "vswipe" in s else "")}
+        for section, option, kind, length in (("vswitch", "duration", "workspaces", 520), ("scale", "duration", "overview", 460), ("expo", "duration", "overview", 460),
+                                              ("grid", "duration", "snap", 420), ("vswipe", "duration", "workspaces", 380)):
+            if section in s and motion.on(settings, kind):
+                s[section][option] = f"{motion.ms(settings, length)}ms circle"
     if fx == "full":  # the glass material: everything translucent shows a blurred, slightly more vivid copy of what is behind it
         # The sheet that darkens a display and the one of slurp, to choose a part of the screen, are to be seen through.
         panes = 'type is "panel" | (type is "overlay" & !(app_id is "ashref-dimmer") & !(app_id is "selection"))'

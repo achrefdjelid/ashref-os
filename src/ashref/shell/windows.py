@@ -40,7 +40,8 @@ def beside(g: dict, old: dict, new: dict) -> tuple[int, int, int, int] | None:
 
 class Windows(GObject.Object):
     __gsignals__ = {"changed": (GObject.SignalFlags.RUN_FIRST, None, ()),
-                    "workspace": (GObject.SignalFlags.RUN_FIRST, None, ())}
+                    "workspace": (GObject.SignalFlags.RUN_FIRST, None, ()),
+                    "in-use": (GObject.SignalFlags.RUN_FIRST, None, (bool,))}
 
     def __init__(self):
         super().__init__()
@@ -50,6 +51,7 @@ class Windows(GObject.Object):
         self.focused: int | None = None
         self.last: int | None = None         # the window that had the keyboard last
         self._pending = 0
+        self.used = False                    # whether somebody has touched the computer within the last seconds
         self._connect()
 
     def _connect(self) -> bool:
@@ -66,6 +68,10 @@ class Windows(GObject.Object):
         GLib.timeout_add_seconds(1, self._connect)
 
     def _event(self, e: dict):
+        if e.get("event") == "ashref-in-use":
+            self.used = bool(e.get("used"))
+            self.emit("in-use", self.used)
+            return
         if e.get("event") == "view-mapped":
             GLib.timeout_add(450, lambda: self.keep_inside() or False)       # when the window has opened
         if e.get("event", "").startswith(("view-", "wset-", "output-", "plugin-")) and not self._pending:

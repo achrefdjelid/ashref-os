@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<wayfire>
+    <plugin name="ashref-frame">
+        <_short>Title bars</_short>
+        <_long>Title bars in the look of the template for programs that bring none of their own</_long>
+        <category>Effects</category>
+        <option name="back" type="color"><_short>Bar of the window in use</_short><default>0.13 0.20 0.29 1.0</default></option>
+        <option name="idle" type="color"><_short>Bar of the other windows</_short><default>0.11 0.18 0.25 1.0</default></option>
+        <option name="text" type="color"><_short>Title and signs</_short><default>0.94 0.96 0.98 1.0</default></option>
+        <option name="line" type="color"><_short>Line round the window</_short><default>0.74 0.84 0.93 0.16</default></option>
+        <option name="font" type="string"><_short>Font</_short><default>sans-serif</default></option>
+        <option name="controls" type="string"><_short>Buttons, and the side they stand on</_short><default>:minimize,maximize,close</default></option>
+        <option name="corner" type="int"><_short>Round corners of the window</_short><default>14</default></option>
+        <option name="key" type="int"><_short>Round corners of a button</_short><default>12</default></option>
+        <option name="shade" type="double"><_short>Shadow round the window</_short><default>0.4</default></option>
+    </plugin>
+</wayfire>

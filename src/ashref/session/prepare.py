@@ -113,9 +113,9 @@ def main() -> int:
     keep_model(s)
     if (fits := s.get("display.size") | sizes.plan(sizes.connected(), s.get("display.outputs"))) != s.get("display.size"):
         s.set("display.size", fits)              # before the first picture, so that nothing changes its size in front of the user
-    mark = wfconfig.glass_mark()                 # the compositor that starts now knows the glass plugin, if it is there
+    mark = wfconfig.glass_mark()                 # the compositor that starts now knows these plugins of ours
     try:
-        mark.touch() if wfconfig.GLASS.is_file() else mark.unlink(missing_ok=True)
+        mark.write_text(wfconfig.plugins_here()) if wfconfig.GLASS.is_file() else mark.unlink(missing_ok=True)
     except OSError:
         pass
     wfconfig.write(s, software or safe, testing=paths.testing())

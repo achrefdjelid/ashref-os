@@ -1,18 +1,24 @@
-/* gtklock (GTK 3). The words between @ signs are colours that ashref.core.theme.cover() fills in for the template in use. */
-window { background-size: cover; background-position: center; font-family: "Quicksand", "Vazirmatn", sans-serif; color: @ink@; }
-#window-box { padding: 34px 44px; border-radius: 28px; background-image: linear-gradient(to bottom, @pane@, @pane-low@); border: 1px solid @edge@;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30), 0 24px 50px rgba(6, 15, 28, 0.42); }
-#clock-label { font-family: "Quicksand", "Vazirmatn"; font-size: 88px; font-weight: 700; }
-#date-label { font-size: 18px; font-weight: 500; }
+/* gtklock (GTK 3), with the parts lock.ui names. The words between @ signs are colours that ashref.core.theme.cover() fills in for the template in use.
+   The time, the player and the light behind them are drawn by src/lock/music.c; #clock-label and #date-label give it their type. */
+window { background-size: cover; background-position: center; font-family: "Quicksand", "Vazirmatn", sans-serif; color: #ffffff; }
+#window-box { padding: 40px 24px 26px; }
+#date-label { font-size: 19px; font-weight: 600; text-shadow: 0 1px 8px rgba(6, 12, 24, 0.40); }
+#clock-label { font-family: "Quicksand", "Vazirmatn"; font-size: 128px; font-weight: 700; color: rgba(255, 255, 255, 0.86); text-shadow: 0 2px 18px rgba(6, 12, 24, 0.30); }
 #input-label { font-size: 0; }
-#input-field { min-width: 270px; min-height: 44px; border-radius: 22px; padding: 0 18px; background: @well@; color: @ink@; border: 1px solid @edge@; box-shadow: inset 0 2px 4px rgba(6, 15, 28, 0.36); }
-#input-field:focus { border-color: @accent-text@; box-shadow: inset 0 2px 4px rgba(6, 15, 28, 0.36), 0 0 0 4px @glow@; }
-#unlock-button { border-radius: 22px; min-height: 42px; padding: 0 24px; background-image: linear-gradient(to bottom, @key@, @key-low@); color: @key-ink@; font-weight: 600; border: none; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), 0 5px 14px rgba(6, 15, 28, 0.36); text-shadow: none; }
-#error-label, #warning-label { color: #ffe6e3; font-size: 15px; font-weight: 600; }
+#logo-ring { min-width: 58px; min-height: 58px; border-radius: 29px; background-color: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.34); box-shadow: 0 6px 18px rgba(6, 12, 24, 0.30); }
+#who { font-size: 15px; font-weight: 700; margin: 7px 0 9px; text-shadow: 0 1px 6px rgba(6, 12, 24, 0.55); }
+#pill { min-height: 36px; min-width: 226px; padding: 0 4px 0 4px; border-radius: 19px; background-color: rgba(10, 14, 24, 0.40); border: 1px solid rgba(255, 255, 255, 0.34); box-shadow: 0 5px 16px rgba(6, 12, 24, 0.24); }
+#input-field { min-height: 36px; padding: 0 6px 0 11px; background: none; border: none; box-shadow: none; color: #ffffff; caret-color: #ffffff; font-size: 14px; font-weight: 600; }
+#input-field image { color: rgba(255, 255, 255, 0.74); }
+#input-field image:hover { color: #ffffff; }
+#unlock-button { min-width: 28px; min-height: 28px; padding: 0; border-radius: 14px; background-image: linear-gradient(to bottom, @key@, @key-low@); color: @key-ink@; border: none; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; }
+#unlock-button:hover { background-image: linear-gradient(to bottom, @key@, @key@); }
+#hint { font-size: 12px; font-weight: 600; margin-top: 8px; color: rgba(255, 255, 255, 0.86); text-shadow: 0 1px 6px rgba(6, 12, 24, 0.60); }
+#error-label, #warning-label { font-size: 12px; font-weight: 700; margin-top: 8px; color: #ffd9d4; text-shadow: 0 1px 6px rgba(6, 12, 24, 0.70); }
 /* What the system says while it checks the password, such as the pause after too many wrong ones. */
 #message-box { margin-top: 10px; }
-infobar, infobar.info, infobar.warning, infobar.error, infobar.question { background-color: @note@; background-image: none; border: 1px solid @edge@; border-radius: 14px; margin-bottom: 6px; box-shadow: 0 6px 18px rgba(6, 15, 28, 0.22); }
+infobar, infobar.info, infobar.warning, infobar.error, infobar.question { background-color: @note@; background-image: none; border: 1px solid rgba(255, 255, 255, 0.24); border-radius: 14px; margin-bottom: 6px; box-shadow: 0 6px 18px rgba(6, 15, 28, 0.22); }
 infobar > revealer > box { background: none; border: none; box-shadow: none; padding: 4px 6px 4px 12px; }
-infobar label { color: @ink@; font-weight: 500; text-shadow: none; }
-infobar button { min-width: 26px; min-height: 26px; padding: 0; border-radius: 13px; background: rgba(255, 255, 255, 0.08); background-image: none; border: none; box-shadow: none; color: @ink@; }
+infobar label { color: #ffffff; font-weight: 500; text-shadow: none; }
+infobar button { min-width: 26px; min-height: 26px; padding: 0; border-radius: 13px; background: rgba(255, 255, 255, 0.08); background-image: none; border: none; box-shadow: none; color: #ffffff; }
 infobar button:hover { background: rgba(255, 255, 255, 0.18); }

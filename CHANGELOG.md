@@ -6,6 +6,7 @@ The newest version comes first.
 
 The lock screen with your music, and more speed under your hand.
 
+### New
 - Lock while something plays and its cover is there at once, large, with a card under it: the song, how much has gone and how much is left, back, pause, next, and the volume. The words run beside it; one key sends them away, and they stay away.
 - The line of the song can be pulled to another place there, as in the player itself.
 - The password you type is seen as you type it, in larger dots, and a wrong one is answered clearly.

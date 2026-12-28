@@ -1,5 +1,5 @@
-/* The lock screen's scene: the time as glass, and under it a small player for whatever plays, in whichever application. A press on it lets it grow:
-   the time makes room, the cover rises out of the card, its colours become the light behind everything; one more key brings the words of the song.
+/* The lock screen's scene: the time as glass, and under it whatever plays, in whichever application: its cover, a card with the song, how much of it
+   is left and the keys, and beside them the words. The colours of the cover are the light behind everything.
 
    The graphics chip puts it together ("the chip" below): with the processor alone a picture of a whole display takes 40 ms. Where there
    is no chip, cairo draws the same scene.
@@ -30,10 +30,10 @@ const guint module_major_version = 4, module_minor_version = 0;
 #define PLAYER "org.mpris.MediaPlayer2.Player"
 #define AT "/org/mpris/MediaPlayer2"
 #define PROPS "org.freedesktop.DBus.Properties"
-/* the slim bar: its keys, the dark part with the song in it, the line of the song, that of the volume; and the large card */
-enum { BAR_W = 560, BAR_H = 50, IN_X = 136, IN_Y = 6, IN_W = 276, IN_H = 38, THUMB = 28, LINE_X = IN_X + 11, LINE_W = IN_W - 22, LINE_Y = IN_Y + IN_H - 4, LOUD_X = 494, LOUD_W = 44 };
-enum { SIDE = 330, EDGE = 8, FOOT = 54, PILL_W = 176, PILL_H = 30, WORDS = 480, SOFT_W = 192, SOFT_H = 120, MOST_LINES = 2000 };
-enum { KEY_BACK, KEY_PLAY, KEY_NEXT, KEY_WORDS, KEYS, HOT_BAR, HOT_LOUD, HOT_HUSH, HOT_GROW, HOT_NONE };
+/* the card under the cover: the song, its line with the time that has gone and that is left, the keys, how loud it is */
+enum { TOP = 168, BAR_W = 330, BAR_H = 130, GAP = 12, LINE_X = 56, LINE_W = BAR_W - 2 * LINE_X, LINE_Y = 66, KEYS_Y = 101, LOUD_X = 44, LOUD_W = 42 };
+enum { SIDE = 330, PILL_W = 176, PILL_H = 30, WORDS = 480, SOFT_W = 192, SOFT_H = 120, MOST_LINES = 2000 };
+enum { KEY_BACK, KEY_PLAY, KEY_NEXT, KEY_WORDS, KEYS, HOT_BAR, HOT_LOUD, HOT_HUSH, HOT_COVER, HOT_NONE };
 
 typedef struct { double at; char *text; } Line;
 typedef struct { double at, speed; } Run;
@@ -43,14 +43,15 @@ typedef struct { double length, dots; int hot, volume, bar, left; guint song; ch
 typedef struct {                                   /* one for each display */
 	struct Window *win;
 	GtkWidget *back;
-	Run open, side, seen, glide, sung, loud;       /* how far the player has grown, the words have come, the card is there; where the page of words stands, and its light */
+	Run open, side, seen, glide, sung, loud;       /* how far the light of the cover has come, and the words, and the player; where the page of words stands, and its light */
 	guint tick, own;
 	gint64 last;
 	cairo_surface_t *wall, *mist;
 	int wall_w, wall_h, hot;
 	double light;                                  /* of the picture behind, 0 to 1 */
 	double px, py;                                 /* where the pointer is */
-	gboolean held, pulls;                          /* pulls: the hand holds the line of the volume */
+	gboolean held;
+	int pulls;                                     /* the line the hand holds: of the song, or of the volume */
 	GPtrArray *page;
 	GArray *tops;
 	double wide;
@@ -61,9 +62,8 @@ typedef struct {                                   /* one for each display */
 	GLuint program, points, wall_id, mist_id, shade_id, cover_id[2], soft_id[2];      /* of this song, and of the last one */
 	int soft_w[2], soft_h[2];
 	guint art;                                     /* the cover it holds */
-	Sheet date, time, bar, pill, name;
+	Sheet date, time, bar, pill;
 	Said said, pill_said;
-	guint named;                                   /* the song whose name stands on the large card */
 	char *now;                                     /* the date and the time that are drawn */
 	GPtrArray *rows;                               /* a sheet for every line of the words */
 	GArray *gone;                                  /* textures nobody needs any more */
@@ -89,7 +89,8 @@ static struct {
 	guint art_id;
 	int dots_w, dots_h;                            /* of the largest display */
 	/* how it is shown */
-	gboolean large, wordy, players;
+	gboolean shown, wordy;                         /* shown: its cover is there, or has been waited for long enough; wordy: the words are wanted */
+	guint patience;
 	enum { NO, SEEKING, BY_HAND } sure;            /* the words keep their place although there are none yet: they are looked for, or were asked for by hand, and then it is said that there are none */
 	/* how loud it is: -1 as long as nobody knows */
 	int volume, wanted;
@@ -103,10 +104,12 @@ static void move(void);
 static void new_page(void);
 static void ask_words(void);
 static void ask_volume(const char *what);
+static void show(void);
 
 /* -- small helpers */
 /* Whether the words stand beside the cover: by themselves, as soon as there are any. */
-static gboolean beside(void) { return S.there && S.large && S.wordy && (S.lines->len || S.sure); }
+static gboolean beside(void) { return S.there && S.wordy && (S.lines->len || S.sure); }
+static gboolean pulled(int line) { for(guint i = 0; i < S.views->len; i++) if(((View *)g_ptr_array_index(S.views, i))->pulls == line) return TRUE; return FALSE; }
 static double seconds(void) { return S.position + (S.runs ? (g_get_monotonic_time() - S.since) / 1e6 : 0); }
 
 static char *clock_text(double s) { int n = MAX(0, (int)(s + 0.05)); return g_strdup_printf("%d:%02d", n / 60, n % 60); }
@@ -276,6 +279,7 @@ static void art_there(GObject *src, GAsyncResult *res, gpointer data) {
 	S.art_id++;
 	g_free(a);
 	refresh();
+	if(S.cover || !S.url) show();
 	move();
 }
 
@@ -326,7 +330,7 @@ static void press(const char *method, GVariant *args) {
 static void position_there(GObject *src, GAsyncResult *res, gpointer data) {
 	GVariant *v = g_dbus_connection_call_finish(G_DBUS_CONNECTION(src), res, NULL), *in = NULL;
 	if(!v) return;
-	if(GPOINTER_TO_UINT(data) == S.round) {
+	if(GPOINTER_TO_UINT(data) == S.round && !pulled(HOT_BAR)) {
 		g_variant_get(v, "(v)", &in);
 		if(g_variant_is_of_type(in, G_VARIANT_TYPE_INT64)) { S.position = g_variant_get_int64(in) / 1e6; S.since = g_get_monotonic_time(); }
 		g_variant_unref(in);
@@ -343,6 +347,13 @@ static char *text_of(GVariant *dict, const char *key) {
 	const char *s = NULL;
 	return dict && g_variant_lookup(dict, key, "&s", &s) && *s ? g_strdup(s) : NULL;
 }
+
+/* The player comes with its cover, not before it. One that is slow is not waited for longer than half a second. */
+static void show(void) {
+	if(S.patience) { g_source_remove(S.patience); S.patience = 0; }
+	if(S.there && !S.shown) { S.shown = TRUE; move(); }
+}
+static gboolean waited(gpointer data) { (void)data; S.patience = 0; show(); return G_SOURCE_REMOVE; }
 
 static void take(Look *l) {
 	gboolean was = S.there;
@@ -395,10 +406,10 @@ static void take(Look *l) {
 		if(meta) g_variant_unref(meta);
 		if(S.wordy) ask_words();
 	} else {
-		S.runs = FALSE;
-		S.large = S.wordy = FALSE;
+		S.runs = S.shown = FALSE;
 		S.sure = NO;
 	}
+	if(S.there && !S.shown && !S.patience) S.patience = g_timeout_add(500, waited, NULL);
 	ask_position();
 	refresh();
 	if(was != S.there || S.wordy) move();
@@ -499,7 +510,7 @@ static void bus_there(GObject *src, GAsyncResult *res, gpointer data) {
 
 /* -- where everything stands. The scene is laid out on a page 900 high, whatever the display. */
 typedef struct { double x, y, w, h; } Box;
-typedef struct { double u, W, H, clock, clock_y; Box bar, thumb, cover, card, words, pill; } Plan;
+typedef struct { double u, W, H, clock, clock_y; Box bar, cover, words, pill; } Plan;
 
 static double mixed(double a, double b, double t) { return a + (b - a) * t; }
 
@@ -509,24 +520,19 @@ static Plan plan(View *v) {
 	p.u = CLAMP(MIN(h / 900, w / (BAR_W + 40)), 0.5, 1.7);
 	p.W = w / p.u;
 	p.H = h / p.u;
-	double foot = gtk_widget_get_allocated_height(v->win->window_box) / p.u + 14, side = CLAMP(p.H - 156 - EDGE - FOOT - 18 - BAR_H - foot, 90, SIDE);
-	double card_w = side + 2 * EDGE, card_h = side + EDGE + FOOT, wide = CLAMP(p.W - card_w - 56 - 60, 160, WORDS), all = card_w + 56 + wide;
-	double x = mixed((p.W - card_w) / 2, (p.W - all) / 2, s), small_y = 224 + 26 * (1 - v->seen.at), bar_x = (p.W - BAR_W) / 2;
+	double foot = gtk_widget_get_allocated_height(v->win->window_box) / p.u + 14, side = CLAMP(p.H - TOP - GAP - BAR_H - foot, 90, SIDE), all_h = side + GAP + BAR_H;
+	double wide = CLAMP(p.W - BAR_W - 56 - 60, 160, WORDS), all = BAR_W + 56 + wide, x = mixed((p.W - BAR_W) / 2, (p.W - all) / 2, s), y = TOP + 26 * (1 - v->seen.at);
 	p.clock = mixed(1, 0.60, o);
 	p.clock_y = 78;
-	p.bar = (Box){ bar_x, mixed(small_y, 156 + card_h + 18, o), BAR_W, BAR_H };
-	p.thumb = (Box){ bar_x + IN_X + 5, p.bar.y + IN_Y + 4, THUMB, THUMB };
-	/* the large card grows out of the small cover on the bar */
-	double from_x = bar_x + IN_X + 5, from_y = small_y + IN_Y + 4;
-	p.card = (Box){ mixed(from_x, x, o), mixed(from_y, 156, o), mixed(THUMB, card_w, o), mixed(THUMB, card_h, o) };
-	p.cover = (Box){ p.card.x + EDGE * o, p.card.y + EDGE * o, p.card.w - 2 * EDGE * o, p.card.w - 2 * EDGE * o };
-	p.words = (Box){ (p.W - all) / 2 + card_w + 56, 150, wide, card_h + 6 };
+	p.cover = (Box){ x + (BAR_W - side) / 2, y, side, side };
+	p.bar = (Box){ x, y + side + GAP, BAR_W, BAR_H };
+	p.words = (Box){ (p.W - all) / 2 + BAR_W + 56, TOP - 6, wide, all_h + 6 };
 	p.pill = (Box){ (p.W - PILL_W) / 2, p.H - foot - PILL_H - 8, PILL_W, PILL_H };
 	return p;
 }
 
 /* All of the player: the card, the words and the bar beneath. */
-static Box player(const Plan *p) { return (Box){ 0, 150, p->W, MAX(p->words.h, p->bar.y + BAR_H - 150) + 40 }; }
+static Box player(const Plan *p) { return (Box){ 0, TOP - 6, p->W, MAX(p->words.h, p->bar.y + BAR_H - TOP + 6) + 40 }; }
 
 static void renew(View *v, const Box *b, double more) {
 	Plan p = plan(v);
@@ -573,6 +579,7 @@ static gboolean draw_kept(GtkWidget *w, cairo_t *cr, View *v) {
 	return TRUE;
 }
 
+/* gtklock has made the window by the time it tells: then nobody hears of that any more, and what is typed would not be seen. */
 static void on_window(GtkWidget *w, View *v) { v->stale = TRUE; gdk_window_set_invalidate_handler(gtk_widget_get_window(w), on_stale); move(); }
 
 /* -- the pictures behind everything */
@@ -705,9 +712,6 @@ static cairo_surface_t *shade(void) {
 	return S.shade;
 }
 
-/* The shade is a square; the card is a little higher than wide, and only its foot throws any. */
-static Box under_card(const Plan *p) { return (Box){ p->card.x, p->card.y + p->card.h - p->card.w, p->card.w, p->card.w }; }
-
 static void draw_shade(cairo_t *cr, Box b, double seen) {
 	const int n = SHADE, in = SHADE_IN;
 	double k = b.w / (n - 2 * in);
@@ -780,10 +784,10 @@ static cairo_surface_t *sign(GtkWidget *w, const char *name, int size) {
 
 static gboolean has_key(int k) { return k == KEY_BACK ? S.can_previous : k == KEY_NEXT ? S.can_next : k == KEY_PLAY ? TRUE : S.lines->len || (S.title && S.by && *S.by); }
 
-/* The middle of a key on the bar. */
+/* The middle of a key on the card. */
 static void key_at(int k, double *x, double *y) {
-	*x = k == KEY_BACK ? 32 : k == KEY_PLAY ? 70 : k == KEY_NEXT ? 108 : 440;
-	*y = BAR_H / 2.0;
+	*x = k == KEY_BACK ? BAR_W / 2.0 - 52 : k == KEY_PLAY ? BAR_W / 2.0 : k == KEY_NEXT ? BAR_W / 2.0 + 52 : BAR_W - 30;
+	*y = KEYS_Y;
 }
 
 static void draw_text(cairo_t *cr, View *v, const char *text, const char *font, double x, double wide, double y, double alpha, gboolean middle) {
@@ -862,30 +866,29 @@ static void draw_saying(cairo_t *cr, double x, double y) {
 
 static void draw_written(cairo_t *cr, View *v, const Plan *p) {
 	static const char *const names[KEYS] = { "media-skip-backward-symbolic", NULL, "media-skip-forward-symbolic", NULL };
+	gboolean by = S.by && *S.by;
+	double low = S.length > 1 ? 0 : 12;            /* a radio has no line */
 	cairo_save(cr);
 	cairo_translate(cr, p->bar.x, p->bar.y);
-	round_box(cr, IN_X, IN_Y, IN_W, IN_H, 12);
-	cairo_set_source_rgba(cr, 0.03, 0.04, 0.08, v->hot == HOT_GROW ? 0.52 : 0.42);
-	cairo_fill(cr);
-	gboolean by = S.by && *S.by;
-	double x = IN_X + 5 + THUMB + 9, end = IN_X + IN_W - 11;
-	if(S.length > 1) {
-		char *b = clock_text(S.length - MIN(seconds(), S.length)), *left = g_strconcat("-", b, NULL);
-		draw_text(cr, v, left, "Quicksand, Vazirmatn SemiBold 10.5px", end - 34, 34, IN_Y + 10, 0.72, FALSE);
-		g_free(b); g_free(left);
-		draw_line(cr, LINE_X, LINE_Y, LINE_W, v->hot == HOT_BAR ? 4.5 : 2.5, seconds() / S.length, 1);
-		end -= 42;
+	draw_text(cr, v, S.title ? S.title : "", "Quicksand, Vazirmatn Bold 16px", 18, BAR_W - 36, low + (by ? 10 : 20), 1, TRUE);
+	if(by) draw_text(cr, v, S.by, "Quicksand, Vazirmatn SemiBold 13px", 18, BAR_W - 36, low + 32, 0.80, TRUE);
+	if(S.length > 1) {                             /* what has gone, the line, what is left */
+		gboolean on = v->hot == HOT_BAR || v->pulls == HOT_BAR;
+		double now = MIN(seconds(), S.length);
+		char *a = clock_text(now), *b = clock_text(S.length - now), *left = g_strconcat("-", b, NULL);
+		draw_text(cr, v, a, "Quicksand, Vazirmatn SemiBold 11.5px", 12, 38, LINE_Y - 7.5, 0.80, TRUE);
+		draw_text(cr, v, left, "Quicksand, Vazirmatn SemiBold 11.5px", BAR_W - 50, 38, LINE_Y - 7.5, 0.80, TRUE);
+		draw_line(cr, LINE_X, LINE_Y, LINE_W, on ? 7 : 4, now / S.length, 1);
+		g_free(a); g_free(b); g_free(left);
 	}
-	draw_text(cr, v, S.title ? S.title : "", "Quicksand, Vazirmatn Bold 12.5px", x, end - x, IN_Y + (by ? 2 : 9), 1, FALSE);
-	if(by) draw_text(cr, v, S.by, "Quicksand, Vazirmatn SemiBold 11px", x, end - x, IN_Y + 17, 0.78, FALSE);
 	for(int k = 0; k < KEYS; k++) {
 		if(k == KEY_WORDS && !has_key(k)) continue;
-		int size = k == KEY_PLAY ? 22 : 18;
+		int size = k == KEY_PLAY ? 28 : 20;
 		double kx, ky;
 		gboolean on = k == KEY_WORDS && beside();
 		key_at(k, &kx, &ky);
 		if(on || (v->hot == k && has_key(k))) {
-			cairo_arc(cr, kx, ky, 15, 0, 2 * G_PI);
+			cairo_arc(cr, kx, ky, k == KEY_PLAY ? 22 : k == KEY_WORDS ? 15 : 18, 0, 2 * G_PI);
 			cairo_set_source_rgba(cr, 1, 1, 1, on ? 0.94 : v->held ? 0.34 : 0.20);
 			cairo_fill(cr);
 		}
@@ -894,18 +897,9 @@ static void draw_written(cairo_t *cr, View *v, const Plan *p) {
 		if(k == KEY_WORDS) draw_saying(cr, kx, ky);
 		else cairo_mask_surface(cr, sign(v->back, k == KEY_PLAY ? S.runs ? "media-playback-pause-symbolic" : "media-playback-start-symbolic" : names[k], size), kx - size / 2.0, ky - size / 2.0);
 	}
-	draw_loud(cr, v, LOUD_X, BAR_H / 2.0, LOUD_W, v->hot == HOT_LOUD || S.loud ? 5 : 3);
+	draw_loud(cr, v, LOUD_X, KEYS_Y, LOUD_W, v->hot == HOT_LOUD || S.loud ? 5 : 3);
 	cairo_restore(cr);
 }
-
-/* The song's name at the foot of the large card. */
-static void draw_name(cairo_t *cr, View *v, const Plan *p) {
-	Box c = p->card;
-	gboolean by = S.by && *S.by;
-	draw_text(cr, v, S.title ? S.title : "", "Quicksand, Vazirmatn Bold 15px", c.x + 14, c.w - 28, c.y + c.h - FOOT + (by ? 7 : 16), 1, TRUE);
-	if(by) draw_text(cr, v, S.by, "Quicksand, Vazirmatn SemiBold 12.5px", c.x + 14, c.w - 28, c.y + c.h - FOOT + 27, 0.80, TRUE);
-}
-static double name_seen(View *v) { return CLAMP(v->open.at * 2.5 - 1.5, 0, 1); }
 
 static void draw_glass(cairo_t *cr, View *v, const Plan *p, Box c, double r, double seen) {
 	double o = v->open.at;
@@ -1047,20 +1041,10 @@ static gboolean draw(GtkWidget *w, cairo_t *cr, View *v) {
 	if(v->seen.at < 0.004) return TRUE;
 	if(v->seen.at < 0.996) cairo_push_group(cr);
 	draw_words(cr, v, &p);
-	if(v->open.at > 0.004) draw_shade(cr, under_card(&p), 0.62 * MIN(1, v->open.at * 1.4));       /* it falls behind the bar */
-	draw_glass(cr, v, &p, p.bar, BAR_H / 2.0, 1);
+	draw_shade(cr, p.cover, 0.62);
+	draw_cover(cr, v, p.cover, 18);
+	draw_glass(cr, v, &p, p.bar, 24, 1);
 	draw_written(cr, v, &p);
-	draw_cover(cr, v, p.thumb, 6);
-	if(v->open.at > 0.004) {
-		draw_glass(cr, v, &p, p.card, mixed(6, 22, v->open.at), MIN(1, v->open.at * 3));
-		draw_cover(cr, v, p.cover, mixed(6, 15, v->open.at));
-		if(name_seen(v) > 0) {
-			cairo_push_group(cr);
-			draw_name(cr, v, &p);
-			cairo_pop_group_to_source(cr);
-			cairo_paint_with_alpha(cr, name_seen(v));
-		}
-	}
 	if(v->seen.at < 0.996) { cairo_pop_group_to_source(cr); cairo_paint_with_alpha(cr, v->seen.at); }
 	return TRUE;
 }
@@ -1251,7 +1235,7 @@ static void on_realize(GtkWidget *w, View *v) {
 	v->program = v->points = v->wall_id = v->mist_id = v->shade_id = 0;
 	memset(v->cover_id, 0, sizeof v->cover_id);
 	memset(v->soft_id, 0, sizeof v->soft_id);
-	v->date = v->time = v->bar = v->pill = v->name = (Sheet){ 0 };
+	v->date = v->time = v->bar = v->pill = (Sheet){ 0 };
 	v->wall_w = 0;
 	page_free(v);
 	g_array_set_size(v->gone, 0);
@@ -1330,42 +1314,22 @@ static gboolean render(GtkGLArea *area, GdkGLContext *c, View *v) {
 	if(v->seen.at < 0.004) return TRUE;
 	lay_words(v, &p, d);
 	Said s = say(v, d);
-	Box b = p.bar, t = p.thumb, n = p.cover, l = p.card, f = under_card(&p);
-	if(o > 0.004) {                                    /* the shade of the large card falls behind the bar */
-		double e = f.w / (SHADE - 2 * SHADE_IN);
-		if(!v->shade_id) give(&v->shade_id, shade(), FALSE);
-		hold(0, v->shade_id);
-		lay_down(v, SHEET, (f.x - SHADE_IN * e) * d, (f.y - SHADE_IN * e + f.w * 0.045) * d, SHADE * e * d, SHADE * e * d, 0.62 * MIN(1, o * 1.4) * v->seen.at);
-	}
+	Box b = p.bar, n = p.cover;
+	double e = n.w / (SHADE - 2 * SHADE_IN);
+	if(!v->shade_id) give(&v->shade_id, shade(), FALSE);
+	hold(0, v->shade_id);
+	lay_down(v, SHEET, (n.x - SHADE_IN * e) * d, (n.y - SHADE_IN * e + n.w * 0.045) * d, SHADE * e * d, SHADE * e * d, 0.62 * v->seen.at);
+	hold(0, v->cover_id[0]);
+	hold(1, v->cover_id[v->cover_id[1] ? 1 : 0]);
+	glUniform1f(spot(v, "corner"), 18 * d);
+	lay_down(v, COVER, n.x * d, n.y * d, n.w * d, n.h * d, v->seen.at);
 	hold(0, v->mist_id);
-	glUniform1f(spot(v, "corner"), BAR_H / 2.0 * d);
+	hold(1, v->soft_id[1]);
+	glUniform1f(spot(v, "corner"), 24 * d);
 	lay_down(v, GLASS, b.x * d, b.y * d, b.w * d, b.h * d, v->seen.at);
 	if(!v->bar.id || memcmp(&s, &v->said, sizeof s)) write_sheet(v, &v->bar, b, &p, draw_written);
 	memcpy(&v->said, &s, sizeof s);
 	lay_sheet(v, &v->bar, b.x * d, b.y * d, v->seen.at);
-	hold(0, v->cover_id[0]);
-	hold(1, v->cover_id[v->cover_id[1] ? 1 : 0]);
-	glUniform1f(spot(v, "corner"), 6 * d);
-	lay_down(v, COVER, t.x * d, t.y * d, t.w * d, t.h * d, v->seen.at);
-	if(o < 0.004) return TRUE;
-	/* the large card */
-	double named = name_seen(v) * v->seen.at;
-	hold(0, v->mist_id);
-	hold(1, v->soft_id[1]);
-	glUniform1f(spot(v, "corner"), mixed(6, 22, o) * d);
-	lay_down(v, GLASS, l.x * d, l.y * d, l.w * d, l.h * d, MIN(1, o * 3) * v->seen.at);
-	hold(0, v->cover_id[0]);
-	hold(1, v->cover_id[v->cover_id[1] ? 1 : 0]);
-	glUniform1f(spot(v, "corner"), mixed(6, 15, o) * d);
-	lay_down(v, COVER, n.x * d, n.y * d, n.w * d, n.h * d, v->seen.at);
-	if(named > 0) {                                    /* written once, as large as it will be */
-		View whole = *v;
-		whole.open.at = 1;
-		Plan q = plan(&whole);
-		Box at = { q.card.x, q.card.y + q.card.h - FOOT, q.card.w, FOOT };
-		if(!v->name.id || v->named != S.song || fabs(v->name.drawn - q.card.w * d) > 1e-6) { write_sheet(v, &v->name, at, &q, draw_name); v->named = S.song; v->name.drawn = q.card.w * d; }
-		lay_sheet(v, &v->name, (l.x + (l.w - q.card.w) / 2) * d, (l.y + l.h - FOOT) * d, named);
-	}
 	return TRUE;
 }
 
@@ -1407,9 +1371,9 @@ static gboolean step(GtkWidget *w, GdkFrameClock *clock, gpointer data) {
 	gint64 now = gdk_frame_clock_get_frame_time(clock);
 	double dt = CLAMP((now - v->last) / 1e6, 0, 0.034), open = v->open.at, side = v->side.at, seen = v->seen.at, glide = v->glide.at, sung = v->sung.at;
 	v->last = now;
-	gboolean more = toward(&v->open, S.large && S.there, dt, 15, 0.0008), fresh = S.mix < 1;
+	gboolean more = toward(&v->open, S.there && S.shown, dt, 12, 0.0008), fresh = S.mix < 1;
 	more |= toward(&v->side, beside(), dt, 14, 0.0008);
-	more |= toward(&v->seen, S.there, dt, 16, 0.002);
+	more |= toward(&v->seen, S.there && S.shown, dt, 12, 0.002);
 	double loud = v->loud.at;
 	more |= toward(&v->loud, S.loud && !S.there, dt, 18, 0.004);
 	if(v->side.at > 0) {
@@ -1465,7 +1429,7 @@ static gboolean beat(gpointer data) {
 		for(guint i = 0; i < S.views->len; i++) {
 			View *v = g_ptr_array_index(S.views, i);
 			Plan p = plan(v);
-			renew(v, &(Box){ p.bar.x + IN_X, p.bar.y, IN_W, BAR_H }, 0);
+			renew(v, &(Box){ p.bar.x, p.bar.y, BAR_W, KEYS_Y - 24 }, 0);
 		}
 	}
 	if(++S.asked >= 50) { S.asked = 0; ask_position(); }       /* some players say nothing when somebody jumps in the song */
@@ -1521,18 +1485,17 @@ static int under(View *v, double x, double y) {
 	x /= p.u;
 	y /= p.u;
 	if(!S.there) return HOT_NONE;
-	if(v->open.at > 0.5 && within(p.card, x, y)) return HOT_GROW;
+	if(within(p.cover, x, y)) return has_key(KEY_WORDS) ? HOT_COVER : HOT_NONE;
 	if(!within(p.bar, x, y)) return HOT_NONE;
 	double cx = x - p.bar.x, cy = y - p.bar.y;
 	for(int k = 0; k < KEYS; k++) {
 		double kx, ky;
 		key_at(k, &kx, &ky);
-		if(hypot(cx - kx, cy - ky) <= 19) return has_key(k) ? k : HOT_NONE;
+		if(hypot(cx - kx, cy - ky) <= 22) return has_key(k) ? k : HOT_NONE;
 	}
-	if(S.volume >= 0 && cx > LOUD_X - 5 && cx < LOUD_X + LOUD_W + 12) return HOT_LOUD;
-	if(S.volume >= 0 && cx > LOUD_X - 28 && cx < LOUD_X) return HOT_HUSH;
-	if(S.length > 1 && cy > LINE_Y - 6 && cx > LINE_X - 6 && cx < LINE_X + LINE_W + 6) return HOT_BAR;
-	return cx > IN_X && cx < IN_X + IN_W ? HOT_GROW : HOT_NONE;
+	if(S.length > 1 && fabs(cy - LINE_Y) < 11 && cx > LINE_X - 6 && cx < LINE_X + LINE_W + 6) return HOT_BAR;
+	if(S.volume >= 0 && fabs(cy - KEYS_Y) < 18) return cx > LOUD_X - 5 && cx < LOUD_X + LOUD_W + 8 ? HOT_LOUD : cx > LOUD_X - 30 && cx < LOUD_X ? HOT_HUSH : HOT_NONE;
+	return HOT_NONE;
 }
 
 static void set_hot(View *v, int hot, gboolean held) {
@@ -1613,8 +1576,19 @@ static void mute(void) {
 	show_loud();
 }
 
+static gboolean can_jump(void) { return S.can_seek && S.track && g_variant_is_object_path(S.track); }
+
+/* The hand on one of the two lines. The song itself jumps when it is let go. */
 static void slide(View *v, double x) {
 	Plan p = plan(v);
+	if(v->pulls == HOT_BAR) {
+		S.position = S.length * CLAMP((x / p.u - p.bar.x - LINE_X) / LINE_W, 0, 1);
+		S.since = g_get_monotonic_time();
+		S.sung = line_now();
+		renew(v, &p.bar, 2);
+		if(beside()) move();
+		return;
+	}
 	louder((int)round(100 * (x / p.u - p.bar.x - LOUD_X) / LOUD_W));
 }
 
@@ -1651,37 +1625,53 @@ static gboolean on_key(GtkWidget *w, GdkEventKey *e, gpointer data) {
 static gboolean on_motion(GtkWidget *w, GdkEventMotion *e, View *v) { (void)w; v->px = e->x; v->py = e->y; if(v->pulls) { slide(v, e->x); return FALSE; } set_hot(v, under(v, e->x, e->y), v->held); return FALSE; }
 static gboolean on_leave(GtkWidget *w, GdkEventCrossing *e, View *v) { (void)w; (void)e; v->px = v->py = -1; set_hot(v, HOT_NONE, FALSE); return FALSE; }
 
-static gboolean on_release(GtkWidget *w, GdkEventButton *e, View *v) { (void)w; v->pulls = FALSE; set_hot(v, under(v, e->x, e->y), FALSE); return FALSE; }
+static gboolean on_release(GtkWidget *w, GdkEventButton *e, View *v) {
+	(void)w;
+	if(v->pulls == HOT_BAR && can_jump()) press("SetPosition", g_variant_new("(ox)", S.track, (gint64)(seconds() * 1e6)));
+	v->pulls = 0;
+	set_hot(v, under(v, e->x, e->y), FALSE);
+	return FALSE;
+}
+
+/* Whoever sends the words away does not want them the next time either. */
+static char *wish(void) { return g_build_filename(g_get_user_runtime_dir(), "ashref-lock-no-words", NULL); }
+static void keep_wish(void) {
+	char *path = wish();
+	if(S.wordy) g_unlink(path);
+	else g_file_set_contents(path, "", 0, NULL);
+	g_free(path);
+}
 
 static gboolean on_press(GtkWidget *w, GdkEventButton *e, View *v) {
 	(void)w;
 	if(e->button != 1 || e->type != GDK_BUTTON_PRESS) return FALSE;
 	int k = under(v, e->x, e->y);
 	set_hot(v, k, TRUE);
-	if((v->pulls = k == HOT_LOUD)) { slide(v, e->x); return TRUE; }
+	if(k == HOT_LOUD || (k == HOT_BAR && can_jump())) { v->pulls = k; slide(v, e->x); return TRUE; }
 	if(k == KEY_BACK) press("Previous", NULL);
 	else if(k == KEY_PLAY) press("PlayPause", NULL);
 	else if(k == KEY_NEXT) press("Next", NULL);
-	else if(k == KEY_WORDS) {
+	else if(k == KEY_WORDS || k == HOT_COVER) {
 		S.wordy = !beside();
 		S.sure = S.wordy ? BY_HAND : NO;
-		if(S.wordy) { S.large = TRUE; ask_words(); }
-	} else if(k == HOT_HUSH) {
-		mute();
-	} else if(k == HOT_GROW) {                         /* with its words beside it, where there are any */
-		S.large = S.wordy = !S.large;
-		S.sure = NO;
-		if(S.large) { ask_words(); ask_volume(""); }
-	} else if(k == HOT_BAR && S.can_seek && S.track && g_variant_is_object_path(S.track)) {
-		Plan p = plan(v);
-		S.position = S.length * CLAMP((e->x / p.u - p.bar.x - LINE_X) / LINE_W, 0, 1);
-		S.since = g_get_monotonic_time();
-		press("SetPosition", g_variant_new("(ox)", S.track, (gint64)(S.position * 1e6)));
-	} else return FALSE;
+		keep_wish();
+		if(S.wordy) ask_words();
+	} else if(k == HOT_HUSH) mute();
+	else return FALSE;
 	S.sung = line_now();
 	refresh();
 	move();
 	return TRUE;
+}
+
+/* After a wrong password that is said in the place of the hint, not somewhere beside it. */
+static void on_error(GObject *l, GParamSpec *s, gpointer data) {
+	(void)s; (void)data;
+	const char *said = gtk_label_get_text(GTK_LABEL(l));
+	GList *all = gtk_container_get_children(GTK_CONTAINER(gtk_widget_get_parent(GTK_WIDGET(l))));
+	for(GList *i = all; i; i = i->next) if(!g_strcmp0(gtk_widget_get_name(i->data), "hint")) gtk_widget_set_visible(i->data, !*said);
+	g_list_free(all);
+	if(!strcmp(said, "Login failed")) gtk_label_set_text(GTK_LABEL(l), "Wrong password. Try again");
 }
 
 static void on_time(GObject *l, GParamSpec *s, View *v) { (void)l; (void)s; renew(v, &(Box){ 0, 0, 4000, 224 }, 0); }
@@ -1722,6 +1712,9 @@ void on_activation(struct GtkLock *lock, int id) {
 	S.mix = 1;
 	S.sung = S.told = S.volume = S.wanted = -1;
 	S.art = g_strdup("");
+	char *path = wish();
+	S.wordy = !g_file_test(path, G_FILE_TEST_EXISTS);
+	g_free(path);
 	if(g_strcmp0(g_getenv("ASHREF_LOCK_MUSIC"), "no")) g_bus_get(G_BUS_TYPE_SESSION, NULL, bus_there, NULL);
 }
 
@@ -1766,9 +1759,11 @@ void on_window_create(struct GtkLock *lock, struct Window *win) {
 	gtk_widget_hide(win->info_box);
 	g_signal_connect(win->clock_label, "notify::label", G_CALLBACK(on_time), v);
 	g_signal_connect(win->date_label, "notify::label", G_CALLBACK(on_time), v);
+	g_signal_connect(win->error_label, "notify::label", G_CALLBACK(on_error), NULL);
 	g_signal_connect_after(win->input_field, "draw", G_CALLBACK(draw_hint), NULL);
 	g_signal_connect_after(win->window, "realize", G_CALLBACK(on_window), v);
 	g_signal_connect(win->window_box, "draw", G_CALLBACK(draw_kept), v);
+	if(gtk_widget_get_realized(win->window)) on_window(win->window, v);
 }
 
 void on_window_destroy(struct GtkLock *lock, struct Window *win) {

@@ -1,11 +1,11 @@
-# Status of Ashref OS 5.1.1
+# Status of Ashref OS 5.1.2
 
-    ashref-os-5.1.1-amd64.iso    1416605696 bytes
-    SHA-256  2007224db402baee42e01a87e7cbe9d1dc456dd5a19677f5eb007eb01ff099f6
+    ashref-os-5.1.2-amd64.iso    1416605696 bytes
+    SHA-256  905aeca3fbaf12b8fb1949de95beacc9d29161590f560cde2c54b2ef2b1e33ed
 
 ## Tested
 
-Tried on a desktop PC and on a laptop by Achref, and many times in virtual machines.
+Installed on a laptop as an update. Earlier versions were tried on a desktop PC and on a laptop by Achref, and many times in virtual machines.
 
 ## Good to know
 

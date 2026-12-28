@@ -2,6 +2,16 @@
 
 The newest version comes first.
 
+## 5.1.2 (28 December 2026)
+
+The lock screen with your music, and more speed under your hand.
+
+- Lock while something plays and its cover is there at once, large, with a card under it: the song, how much has gone and how much is left, back, pause, next, and the volume. The words run beside it; one key sends them away, and they stay away.
+- The line of the song can be pulled to another place there, as in the player itself.
+- The password you type is seen as you type it, in larger dots, and a wrong one is answered clearly.
+- The words of a song are looked for as soon as the lock screen shows it: lrclib.net learns title, artist and length. A switch in Settings, Privacy and security turns this off.
+- The processor is at its fastest while you press, pull or scroll, and rests again right after. Lines and lists follow the hand better, Spotify's too.
+
 ## 5.1.1 (28 December 2026)
 
 Everything moves as one: quicker, softer, and with music.

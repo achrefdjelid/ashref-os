@@ -643,21 +643,22 @@ class ashref_labels_t : public wf::per_output_plugin_instance_t
     }
 };
 
-/* Whether a hand is at the computer: said once when it comes, and once when nothing has been touched for a while. */
+/* Whether a hand is at the computer: said once when it comes, and once when nothing has been touched for a while. The same for a hand that does
+   something there and then: it presses, pulls or scrolls. To move the pointer or to write is not that much work. */
 class in_use_t
 {
-    static constexpr int AWAY = 4000;          /* ms */
+    static constexpr int AWAY = 4000, DONE = 900;          /* ms */
     wf::shared_data::ref_ptr_t<wf::ipc::method_repository_t> methods;
     std::vector<wf::ipc::client_interface_t*> told;
-    wf::wl_timer<false> timer;
-    uint32_t last = 0;
-    bool used = false;
+    wf::wl_timer<false> timer, work_timer;
+    uint32_t last = 0, last_work = 0;
+    bool used = false, busy = false, held = false;
 
     void tell()
     {
         for (auto client : told)
         {
-            client->send_json({{"event", "ashref-in-use"}, {"used", used}});
+            client->send_json({{"event", "ashref-in-use"}, {"used", used}, {"busy", busy}});
         }
     }
 
@@ -693,15 +694,57 @@ class in_use_t
         }
     }
 
+    void wait_work(int ms)
+    {
+        work_timer.set_timeout(ms, [=] ()
+        {
+            int gone = wf::get_current_time() - last_work;
+            if (gone < DONE)
+            {
+                wait_work(std::max(50, DONE - gone));
+                return;
+            }
+
+            busy = false;
+            tell();
+        });
+    }
+
+    void works()
+    {
+        touched();
+        if (told.empty())
+        {
+            return;
+        }
+
+        last_work = wf::get_current_time();
+        if (!busy)
+        {
+            busy = true;
+            tell();
+            wait_work(DONE);
+        }
+    }
+
+    void moved()
+    {
+        held ? works() : touched();
+    }
+
     template<class Event>
     using heard_t = wf::signal::connection_t<wf::input_event_signal<Event>>;
-    heard_t<wlr_pointer_motion_event> move   = [=] (auto) { touched(); };
-    heard_t<wlr_pointer_motion_absolute_event> move_to = [=] (auto) { touched(); };
-    heard_t<wlr_pointer_button_event> button = [=] (auto) { touched(); };
-    heard_t<wlr_pointer_axis_event> wheel    = [=] (auto) { touched(); };
+    heard_t<wlr_pointer_motion_event> move   = [=] (auto) { moved(); };
+    heard_t<wlr_pointer_motion_absolute_event> move_to = [=] (auto) { moved(); };
+    heard_t<wlr_pointer_button_event> button = [=] (auto ev)
+    {
+        held = ev->event->state == WL_POINTER_BUTTON_STATE_PRESSED;
+        works();
+    };
+    heard_t<wlr_pointer_axis_event> wheel    = [=] (auto) { works(); };
     heard_t<wlr_keyboard_key_event> key      = [=] (auto) { touched(); };
-    heard_t<wlr_touch_down_event> finger     = [=] (auto) { touched(); };
-    heard_t<wlr_touch_motion_event> finger_moves = [=] (auto) { touched(); };
+    heard_t<wlr_touch_down_event> finger     = [=] (auto) { works(); };
+    heard_t<wlr_touch_motion_event> finger_moves = [=] (auto) { works(); };
     wf::signal::connection_t<wf::ipc::client_disconnected_signal> gone = [=] (wf::ipc::client_disconnected_signal *ev)
     {
         told.erase(std::remove(told.begin(), told.end(), ev->client), told.end());

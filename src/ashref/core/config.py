@@ -143,7 +143,7 @@ SCHEMA: dict[str, Opt] = {
     "music.mixed": Opt(False),
     "music.again": Opt("off", ("off", "all", "one")),
     "music.known": Opt(False),               # the settings are of a version that has the card for music
-    "music.online": Opt(True),               # covers from the address a player gives; words from lrclib.net, once they or the large cover are opened
+    "music.online": Opt(True),               # covers from the address a player gives; words from lrclib.net, once they are opened, and on the lock screen while music plays
     "music.card": Opt("cover", ("cover", "disc")),                    # what is played is shown by its cover, or as a record
     "workspaces.count": Opt(4, lo=1, hi=9),
     "input.kb_layout": Opt("us"),

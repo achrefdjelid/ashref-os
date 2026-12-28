@@ -27,6 +27,15 @@ def clean_error(e: GLib.Error) -> str:
     return e.message
 
 
+PROFILES, PROFILES_AT = "org.freedesktop.UPower.PowerProfiles", "/org/freedesktop/UPower/PowerProfiles"
+HOLDER = "org.ashrefos.Shell"            # whoever asks for the fastest mode while a hand is at work
+
+
+def chosen(active: str, holds: list) -> str:
+    """The power mode the person has chosen: what is in use, unless the desktop itself is speeding up for a moment. It does that only in the balanced one."""
+    return "balanced" if active == "performance" and any(h.get("ApplicationId") == HOLDER for h in holds) else active
+
+
 def call(name: str, path: str, iface: str, method: str, sig: str = "", *args, reply: str | None = None,
          session: bool = False, timeout: int = 120_000):
     """One synchronous D-Bus call. Use it from a worker thread when it may prompt for a password."""
@@ -38,6 +47,14 @@ def call(name: str, path: str, iface: str, method: str, sig: str = "", *args, re
         raise SystemProblem(clean_error(e)) from None
     out = r.unpack()
     return out[0] if len(out) == 1 else out or None
+
+
+def choose_mode(name: str) -> None:
+    """Sets the power mode for good. While the desktop holds the fastest one, the service takes "performance" for what is there already and would
+    fall back from it later: the balanced one before it ends the holding."""
+    if name == "performance" and prop(PROFILES, PROFILES_AT, PROFILES, "ActiveProfileHolds"):
+        call(PROFILES, PROFILES_AT, "org.freedesktop.DBus.Properties", "Set", "ssv", PROFILES, "ActiveProfile", GLib.Variant("s", "balanced"), timeout=8000)
+    call(PROFILES, PROFILES_AT, "org.freedesktop.DBus.Properties", "Set", "ssv", PROFILES, "ActiveProfile", GLib.Variant("s", name), timeout=8000)
 
 
 def prop(name: str, path: str, iface: str, key: str, session: bool = False):

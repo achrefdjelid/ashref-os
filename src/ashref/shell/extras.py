@@ -20,6 +20,13 @@ def quick_now(battery: dict, wished: str, used: bool) -> bool:
     return not battery["charging"] and battery["percent"] > 20 and (wished == "always" or wished == "use" and used)
 
 
+def boost_now(battery: dict | None, wished: str, busy: bool, profile: str) -> bool:
+    """Whether the processor is to be at its fastest right now: while somebody presses, pulls or scrolls in the balanced mode, with the
+    charger or as long as enough is left. A line that is pulled or a window that opens is a short piece of work, over before the processor would
+    have sped up by itself. It costs half as much energy again, so it ends with the hand's work."""
+    return busy and wished != "never" and profile == "balanced" and (battery is None or battery["charging"] or battery["percent"] > 20)
+
+
 def saver(battery: dict | None, at: int, profile: str, profiles: list[str], before: str) -> tuple[str, str]:
     """Which power mode to switch to ("" for none) and which one to come back to later. `before` is the mode the saver has replaced."""
     if battery is None or "power-saver" not in profiles:
@@ -57,6 +64,7 @@ class Extras:
         self.shell, self.before, self.told = shell, saved_mode(), set()
         self.seen = {"sets": sets.state().get("time", 0), "ollama": ollama.state().get("time", 0)}
         self.watches, self.first = [], False
+        self.boost = False                    # whether it is at its fastest because a hand is at work
         self.quick = None                     # what the power service was told last
         self.fed = None                       # whether the charger was connected when last looked
         for name, path in (("sets", sets.STATE), ("ollama", ollama.STATE)):
@@ -140,7 +148,13 @@ class Extras:
     # -- the battery
     def speed(self):
         st, wished = self.shell.status, self.shell.settings.get("power.quick")
-        if st.battery is None or not st.profiles:
+        if not st.profiles:
+            return
+        boost = boost_now(st.battery, wished, self.shell.windows.busy, st.profile)
+        if boost is not self.boost:
+            self.boost = boost
+            st.set_boost(boost)
+        if st.battery is None:
             return
         quick = quick_now(st.battery, wished, self.shell.windows.used)
         if quick is not self.quick:

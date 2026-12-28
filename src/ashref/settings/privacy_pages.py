@@ -237,7 +237,7 @@ class Privacy(Page):
                                     button(label="Clear", tip="Clear the list", click=self.forget, css=("flat",))))
         self.switch(self.group(), "privacy.diary", "Remember who used them")
         self.switch(self.group("Music"), "music.online", "Fetch covers and words of songs",
-                    "The cover from the player that names it, such as Spotify. The words from lrclib.net, when you open them or the large cover: it learns title, artist and length")
+                    "The cover from the player that names it, such as Spotify. The words from lrclib.net, when you open them, and on the lock screen while music plays: it learns title, artist and length")
         self.list_group = self.group("Applications", "A change counts from the next start of the application.")
         self.find = Gtk.SearchEntry(placeholder_text="Find an application")
         self.find.connect("search-changed", lambda *_: self.filter())

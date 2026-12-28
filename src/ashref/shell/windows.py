@@ -52,6 +52,7 @@ class Windows(GObject.Object):
         self.last: int | None = None         # the window that had the keyboard last
         self._pending = 0
         self.used = False                    # whether somebody has touched the computer within the last seconds
+        self.busy = False                    # whether somebody presses, pulls or scrolls right now
         self._connect()
 
     def _connect(self) -> bool:
@@ -69,7 +70,7 @@ class Windows(GObject.Object):
 
     def _event(self, e: dict):
         if e.get("event") == "ashref-in-use":
-            self.used = bool(e.get("used"))
+            self.used, self.busy = bool(e.get("used")), bool(e.get("busy"))
             self.emit("in-use", self.used)
             return
         if e.get("event") == "view-mapped":

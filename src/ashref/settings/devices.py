@@ -603,7 +603,7 @@ class Mouse(Page):
 
 
 # ------------------------------------------------------------------------------------------------------------- power
-PROFILES = "org.freedesktop.UPower.PowerProfiles", "/org/freedesktop/UPower/PowerProfiles"
+PROFILES = system.PROFILES, system.PROFILES_AT
 
 
 class Power(Page):
@@ -615,8 +615,8 @@ class Power(Page):
         if self.portable:
             self.combo(self.battery_group, "power.saver_at", "Save power when the battery is low", [(0, "Never"), (10, "From 10 %"), (20, "From 20 %"), (30, "From 30 %"), (50, "From 50 %")],
                        "Switches to the power saver, and back when the charger is connected")
-            self.combo(self.battery_group, "power.quick", "Full speed on battery", [("use", "While you use it"), ("always", "Always"), ("never", "Never")],
-                       "Until 20 % are left. Always: the battery lasts about a fifth less")
+            self.combo(self.battery_group, "power.quick", "Full speed", [("use", "While you use it"), ("always", "Always"), ("never", "Never")],
+                       "In the balanced mode, on battery until 20 % are left. Always: the battery lasts about a fifth less")
             row = self.switch(self.battery_group, "display.calm_on_battery", "Calm screen on battery", "The built-in screen runs at about 60 Hz without the charger, and at full speed with it")
             run_async(system.outputs, lambda outs: row.set_visible(rates.can_calm(outs)), lambda _e: None)        # a panel that knows one rate only has no choice
         g = self.group("Power mode")
@@ -661,7 +661,7 @@ class Power(Page):
             found = system.prop(n, p, n, "Profiles")
             # The service lists its modes even where nothing carries them out: every driver is then "placeholder".
             real = any(x.get(k) not in (None, "", "placeholder") for x in found for k in ("CpuDriver", "PlatformDriver", "Driver"))
-            return [x["Profile"] for x in found] if real else [], system.prop(n, p, n, "ActiveProfile")
+            return [x["Profile"] for x in found] if real else [], system.chosen(system.prop(n, p, n, "ActiveProfile"), system.prop(n, p, n, "ActiveProfileHolds"))
         run_async(work, got, lambda _e: got(([], "")))
 
     def hidden(self):
@@ -672,8 +672,7 @@ class Power(Page):
         if self.loading or not self.profiles:
             return
         name = self.profiles[row.get_selected()]
-        n, p = PROFILES
-        self.run(lambda: system.call(n, p, "org.freedesktop.DBus.Properties", "Set", "ssv", n, "ActiveProfile", GLib.Variant("s", name), timeout=8000), what="Couldn't change the power mode")
+        self.run(lambda: system.choose_mode(name), what="Couldn't change the power mode")
 
 
 TIMES = [60, 120, 180, 300, 600, 900, 1200, 1500, 1800, 2700, 3600, 7200, 10800, 18000, 0]

@@ -53,6 +53,7 @@
 										<property name="name">input-field</property>
 										<property name="width-chars">14</property>
 										<property name="visibility">0</property>
+										<property name="invisible-char">●</property>
 										<property name="caps-lock-warning">0</property>
 										<property name="input-purpose">password</property>
 										<property name="has-frame">0</property>

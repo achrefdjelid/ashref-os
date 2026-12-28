@@ -1,4 +1,4 @@
-"""5.1.1: music and its words, what other players play, the lock screen's scene, windows that move into their icons."""
+"""5.1.2: music and its words, what other players play, the lock screen's scene, windows that move into their icons."""
 import json
 import os
 import re
@@ -197,6 +197,12 @@ class Lock(unittest.TestCase):
         self.assertIn("on_exit(leave, NULL);", source)
         self.assertIn("alarm(30);", source)
 
+    def test_what_is_typed_is_seen(self):
+        """gtklock has made its window before it tells the scene: whoever waits for that never hears that something was typed."""
+        made = (ROOT / "src/lock/music.c").read_text().split("void on_window_create(")[1].split("\n}")[0]
+        self.assertIn("if(gtk_widget_get_realized(win->window)) on_window(win->window, v);", made)
+        self.assertIn('<property name="invisible-char">●</property>', (ROOT / "data/css/lock.ui").read_text())
+
     def test_the_volume_can_be_changed_there(self):
         source, shell = (ROOT / "src/lock/music.c").read_text(), (ROOT / "src/ashref/shell/main.py").read_text()
         for key in ("RaiseVolume", "LowerVolume", "Mute", "Play", "Next", "Prev"):
@@ -294,8 +300,8 @@ class Quick(unittest.TestCase):
         from types import SimpleNamespace as N
         from ashref.shell import extras
         told = []
-        shell = N(status=N(battery={"charging": False, "percent": 60}, profiles=["balanced"], set_quick=told.append), settings={"power.quick": "use"}, windows=N(used=False))
-        me = N(shell=shell, quick=None)
+        shell = N(status=N(battery={"charging": False, "percent": 60}, profile="balanced", profiles=["balanced"], set_quick=told.append, set_boost=lambda on: None), settings={"power.quick": "use"}, windows=N(used=False, busy=False))
+        me = N(shell=shell, quick=None, boost=False)
         for used in (False, True, True, True, False, False):
             shell.windows.used = used
             extras.Extras.speed(me)
@@ -305,10 +311,56 @@ class Quick(unittest.TestCase):
         extras.Extras.speed(me)
         self.assertEqual(told, [])
 
+    def test_at_its_fastest_while_it_is_touched(self):
+        from ashref.shell import extras
+        run, full, low = ({"charging": c, "percent": p} for c, p in ((False, 60), (True, 9), (False, 20)))
+        for battery, wished, used, profile, wanted in ((run, "use", True, "balanced", True), (full, "use", True, "balanced", True), (None, "always", True, "balanced", True), (run, "use", False, "balanced", False),
+                                                       (low, "use", True, "balanced", False), (run, "never", True, "balanced", False), (run, "use", True, "power-saver", False), (run, "use", True, "performance", False)):
+            self.assertIs(extras.boost_now(battery, wished, used, profile), wanted, (battery, wished, used, profile))
+
+    def test_the_chosen_mode_stays_the_chosen_one(self):
+        from ashref.core import system
+        ours, other = [{"ApplicationId": system.HOLDER}], [{"ApplicationId": "a.game"}]
+        self.assertEqual([system.chosen("performance", h) for h in (ours, other, [])], ["balanced", "performance", "performance"])
+        self.assertEqual(system.chosen("power-saver", ours), "power-saver")
+        told = []
+        with mock.patch.object(system, "prop", return_value=ours), mock.patch.object(system, "call", side_effect=lambda *a, **k: told.append(a[-1].unpack())):
+            system.choose_mode("performance")
+            system.choose_mode("power-saver")
+        self.assertEqual(told, ["balanced", "performance", "power-saver"])
+
+    def test_what_the_service_says_is_understood(self):
+        from types import SimpleNamespace as N
+        from ashref.core import system
+        from ashref.shell import status
+        said = {"ActiveProfile": "performance", "ActiveProfileHolds": [{"ApplicationId": system.HOLDER, "Profile": "performance"}],
+                "Profiles": [{"Profile": n, "CpuDriver": "intel_pstate"} for n in ("performance", "balanced", "power-saver")]}
+        me = N(profile="", profiles=[], emit=lambda *_: None)
+        with mock.patch.object(system, "call", return_value=said), mock.patch.object(status, "run_async", lambda work, done, _failed: done(work())):
+            status.Status.load_profiles(me)
+        self.assertEqual((me.profile, me.profiles), ("balanced", ["power-saver", "balanced", "performance"]))
+
+    def test_the_speed_is_held_once_and_let_go(self):
+        from types import SimpleNamespace as N
+        from ashref.core import system
+        from ashref.shell import status
+        told = []
+
+        def call(_n, _p, _i, method, _s, *args, **_k):
+            told.append((method, args[-1]))
+            if len(told) == 2:
+                raise system.SystemProblem("gone")
+            return 0                                   # a number like any other
+        me = N(boost=True, _hold=None)
+        with mock.patch.object(system, "call", call):
+            for me.boost in (True, True, False, False, True):
+                status.Status._follow_boost(me)
+        self.assertEqual([m for m, _ in told], ["HoldProfile", "ReleaseProfile", "HoldProfile"])
+
     def test_the_compositor_says_when_and_nothing_else(self):
         source = (ROOT / "src/wayfire/overview.cpp").read_text()
         self.assertEqual(source.count("send_json"), 1)
-        self.assertIn('{{"event", "ashref-in-use"}, {"used", used}}', source)
+        self.assertIn('{{"event", "ashref-in-use"}, {"used", used}, {"busy", busy}}', source)
 
 
 if __name__ == "__main__":

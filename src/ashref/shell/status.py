@@ -6,13 +6,13 @@ import logging
 import gi
 
 from ..core import nets, radios, system
+from ..core.system import HOLDER, PROFILES, PROFILES_AT
 from ..core.ui import Gio, GLib, GObject, run_async
 
 gi.require_version("NM", "1.0")
 from gi.repository import NM  # noqa: E402
 
 log = logging.getLogger("ashref.status")
-PROFILES, PROFILES_AT = "org.freedesktop.UPower.PowerProfiles", "/org/freedesktop/UPower/PowerProfiles"
 
 
 class Status(GObject.Object):
@@ -26,6 +26,7 @@ class Status(GObject.Object):
         self.bt: Gio.DBusObjectManagerClient | None = None
         self._audio_timer = 0
         self.wish = {"wifi": radios.Wish(), "bluetooth": radios.Wish()}
+        self.boost, self._boosting, self._hold = False, False, None
         self.profile, self.profiles = "", []              # power-profiles-daemon: the one in use, and those this computer has
         NM.Client.new_async(None, self._nm_ready)
         bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
@@ -56,7 +57,7 @@ class Status(GObject.Object):
             order = ["power-saver", "balanced", "performance"]
             # The service lists its modes even where nothing carries them out: every driver is then "placeholder".
             real = any(x.get(k) not in (None, "", "placeholder") for x in p["Profiles"] for k in ("CpuDriver", "PlatformDriver", "Driver"))
-            return p["ActiveProfile"], sorted((x["Profile"] for x in p["Profiles"] if real), key=lambda n: order.index(n) if n in order else 9)
+            return system.chosen(p["ActiveProfile"], p.get("ActiveProfileHolds", [])), sorted((x["Profile"] for x in p["Profiles"] if real), key=lambda n: order.index(n) if n in order else 9)
 
         def done(found):
             if found != (self.profile, self.profiles):
@@ -65,8 +66,33 @@ class Status(GObject.Object):
         run_async(ask, done, lambda e: log.info("no power profiles: %s", e))
 
     def set_profile(self, name: str):
-        run_async(lambda: system.call(PROFILES, PROFILES_AT, "org.freedesktop.DBus.Properties", "Set", "ssv", PROFILES, "ActiveProfile", GLib.Variant("s", name)),
+        run_async(lambda: system.choose_mode(name),
                   failed=lambda e: log.warning("power profile: %s", e))
+
+    def set_boost(self, on: bool):
+        """The fastest mode for as long as it is held; the one that was chosen stays the chosen one, and is what is shown."""
+        self.boost = on
+        if not self._boosting:
+            self._boosting = True
+            run_async(self._follow_boost, self._boost_done, self._boost_done)
+
+    def _follow_boost(self):
+        while (self._hold is not None) is not self.boost:
+            if self.boost:
+                self._hold = system.call(PROFILES, PROFILES_AT, PROFILES, "HoldProfile", "sss", "performance", "Somebody uses the computer", HOLDER, timeout=8000)
+            else:
+                hold, self._hold = self._hold, None
+                try:
+                    system.call(PROFILES, PROFILES_AT, PROFILES, "ReleaseProfile", "u", hold, timeout=8000)
+                except system.SystemProblem as e:            # another mode was chosen meanwhile: that has ended it already
+                    log.info("power mode: %s", e)
+
+    def _boost_done(self, problem=None):
+        self._boosting = False
+        if problem is not None:
+            log.info("the processor speeds up by itself only: %s", problem)
+        elif (self._hold is not None) is not self.boost:     # it changed while the last one was being told
+            self.set_boost(self.boost)
 
     def set_quick(self, on: bool):
         """In the balanced mode the service slows the processor down as soon as the charger is gone: whatever is pressed takes about twice as long.

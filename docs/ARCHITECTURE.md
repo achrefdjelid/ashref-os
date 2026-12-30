@@ -65,7 +65,16 @@ one scene, with OpenGL where there is a graphics chip and with cairo elsewhere. 
 keeps the display covered. What plays comes from the players themselves over MPRIS (`core/playing.py`). A cover or words that a player names
 on the internet or does not tell are fetched by the shell (`core/liner.py`), never by the lock screen, and only while `music.online` is on.
 A second part of the module (`src/lock/finger.c`) asks fprintd for a finger while the field waits for the password. Its answer is taken only from the owner of that name on the
-system's bus; PAM is not changed, five wrong fingers end it, and the sign-in screen after a start always wants the password. Settings adds and removes fingers (`core/finger.py`).
+system's bus; PAM is not changed, and five wrong fingers end it. Settings adds and removes fingers (`core/finger.py`).
+The service uses a newer library than the system's (`src/finger`, `build/finger.sh`), which also knows the secure connection many readers ask for. A new finger is tried at once,
+because some readers report success and keep nothing.
+
+After a start the sign-in screen takes a finger as well. A finger is only a yes, but signing in needs the password (it also opens the saved passwords), so `org.ashrefos.Finger1`
+(`daemon/fingerd.py`, root, callable by the sign-in screen alone) hands it over after a match and the screen signs in through greetd and PAM as if it had been typed. The password lies
+in `/var/lib/ashref/finger-login`, encrypted by systemd-creds with a key in the TPM 2 and one of root's (`core/seal.py`). The TPM's key is bound to the measured start (PCR 4, 7 and 8:
+boot loader and kernel, Secure Boot, their options). It is sealed after a typed sign-in when a finger was added, and is void after a change of the password or of the start. Without a
+TPM 2 or a measured start nothing is kept. What this doesn't cover: the drive itself isn't encrypted, so somebody who takes the computer apart, changes the system on the drive and puts
+it back could have it opened at the next start.
 
 ## Processes and privileges
 

@@ -17,7 +17,7 @@ cp "$P"/bin/* "$D/usr/bin/"; mv "$D/usr/bin/ashref-recovery" "$D/usr/sbin/"
 cp "$P"/misc/{greeter-session,recovery-gate,refresh-bootloader,no-display,faillock-tally,ashref-update,ashref-extras,brave,ashref-guard,ashref-fence,graphics-floor,speakers,mend-formats,lock-run} "$D/usr/lib/ashref/"; cp "$P/misc/greetd.toml" "$D/usr/share/ashref/"
 mkdir -p "$D/usr/lib/systemd/system/multi-user.target.wants"; ln -s ../ashref-oldname.service "$D/usr/lib/systemd/system/multi-user.target.wants/"
 cp "$P"/systemd-user/* "$D/usr/lib/systemd/user/"; cp "$P"/systemd-system/* "$D/usr/lib/systemd/system/"
-cp "$P/dbus/org.ashrefos.System1.service" "$D/usr/share/dbus-1/system-services/"; cp "$P/dbus/org.ashrefos.System1.conf" "$D/usr/share/dbus-1/system.d/"
+cp "$P"/dbus/org.ashrefos.*.service "$D/usr/share/dbus-1/system-services/"; cp "$P"/dbus/org.ashrefos.*.conf "$D/usr/share/dbus-1/system.d/"
 cp "$P/polkit/org.ashrefos.system.policy" "$D/usr/share/polkit-1/actions/"; install -Dm644 "$P/polkit/40-ashref-everyday.rules" "$D/usr/share/polkit-1/rules.d/40-ashref-everyday.rules"
 mkdir -p "$D/usr/share/ashref/keys"; cp "$P"/keys/*.gpg "$D/usr/share/ashref/keys/"      # of the makers whose archives the Store can add
 # Signing in waits until everything of the last session has ended. Debian's document portal sometimes never does, and the next
@@ -55,6 +55,11 @@ install -Dm644 "$P/misc/ashref-languages.xml" "$D/usr/share/mime/packages/ashref
 cp -a "$WORK/llama" "$D/usr/lib/ashref/"        # the engine of the built-in assistant
 "$ROOT/build/steady.sh"; mkdir -p "$D/usr/lib/x86_64-linux-gnu/wayfire" "$D/usr/share/wayfire/metadata"
 install -m644 "$WORK"/steady/libashref-*.so "$D/usr/lib/x86_64-linux-gnu/wayfire/"; install -m755 "$WORK/steady/ashref-night" "$D/usr/lib/ashref/"; install -m644 "$WORK/steady/ashref-soft.so" "$WORK/steady/ashref-lock-music.so" "$D/usr/lib/ashref/"; install -m644 "$ROOT"/src/wayfire/*.xml "$D/usr/share/wayfire/metadata/"
+# Readers for fingerprints: a newer library that also knows the secure connection many of them ask for (src/finger). Only the service for them uses it.
+"$ROOT/build/finger.sh"; mkdir -p "$D/usr/lib/ashref/finger" "$D/usr/lib/systemd/system/fprintd.service.d"
+install -m644 "$WORK/finger/libfprint-2.so.2" "$D/usr/lib/ashref/finger/"; install -Dm644 "$WORK/finger/COPYING" "$D/usr/share/doc/ashref-desktop/finger-library.copyright"
+install -Dm644 "$WORK/finger/ashref-finger.hwdb" "$D/usr/lib/udev/hwdb.d/61-ashref-finger.hwdb"
+printf '[Service]\nEnvironment=LD_LIBRARY_PATH=/usr/lib/ashref/finger\n' > "$D/usr/lib/systemd/system/fprintd.service.d/ashref.conf"
 cp -r "$ROOT"/data/{css,looks,wallpapers,plugins,brand,store,styles,brave-pdf,share} "$D/usr/share/ashref/"; cp -r "$ROOT"/data/icons/{hicolor,Ashref*} "$D/usr/share/icons/"
 I="$(mktemp -d)"; mv "$D"/usr/share/icons/* "$I/"      # in a short folder: the library that reads SVG does not take long paths
 python3 "$ROOT/tools/icon_sizes.py" "$I"; mv "$I"/* "$D/usr/share/icons/"; rmdir "$I"
@@ -105,7 +110,7 @@ if [ -n "${ASHREF_UPDATE_URL:-}" ]; then
 else
   log "no update channel in this build (ASHREF_UPDATE_URL is not set)"
 fi
-deps="python3, libglib2.0-bin, python3-gi, python3-gi-cairo, python3-psutil, python3-icalendar, python3-dateutil, gir1.2-gtk-4.0, gir1.2-adw-1, gir1.2-gtk4layershell-1.0, gir1.2-webkit-6.0, gir1.2-gtksource-5, gir1.2-vte-3.91, gir1.2-nm-1.0, gir1.2-packagekitglib-1.0, gir1.2-poppler-0.18, gir1.2-secret-1, gir1.2-polkit-1.0, wayfire, cage, greetd, gtklock, swayidle, wlr-randr, wl-clipboard, grim, slurp, wf-recorder, python3-cryptography, python3-nacl, libqrencode4, libjs-pdf, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, brightnessctl, ddcutil, wlsunset, pipewire-pulse, pulseaudio-utils, network-manager, bluez, fprintd, upower, udisks2, eject, packagekit, ufw, polkitd, bubblewrap, xdg-dbus-proxy, flatpak, gir1.2-flatpak-1.0, wtype, wireplumber, libarchive-tools, 7zip, rsync, plymouth, fonts-quicksand, fonts-vazirmatn-variable, fonts-droid-fallback, fonts-inter, fonts-roboto-unhinted, fonts-manrope, fonts-open-sans, fonts-jetbrains-mono, librsvg2-common, adwaita-icon-theme, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, systemd"
+deps="python3, libglib2.0-bin, python3-gi, python3-gi-cairo, python3-psutil, python3-icalendar, python3-dateutil, gir1.2-gtk-4.0, gir1.2-adw-1, gir1.2-gtk4layershell-1.0, gir1.2-webkit-6.0, gir1.2-gtksource-5, gir1.2-vte-3.91, gir1.2-nm-1.0, gir1.2-packagekitglib-1.0, gir1.2-poppler-0.18, gir1.2-secret-1, gir1.2-polkit-1.0, wayfire, cage, greetd, gtklock, swayidle, wlr-randr, wl-clipboard, grim, slurp, wf-recorder, python3-cryptography, python3-nacl, libqrencode4, libjs-pdf, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, brightnessctl, ddcutil, wlsunset, pipewire-pulse, pulseaudio-utils, network-manager, bluez, fprintd, libtss2-esys-3.0.2-0t64, libtss2-rc0t64, libtss2-mu-4.0.1-0t64, libtss2-tcti-device0t64, upower, udisks2, eject, packagekit, ufw, polkitd, bubblewrap, xdg-dbus-proxy, flatpak, gir1.2-flatpak-1.0, wtype, wireplumber, libarchive-tools, 7zip, rsync, plymouth, fonts-quicksand, fonts-vazirmatn-variable, fonts-droid-fallback, fonts-inter, fonts-roboto-unhinted, fonts-manrope, fonts-open-sans, fonts-jetbrains-mono, librsvg2-common, adwaita-icon-theme, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, systemd"
 control() { printf 'Package: %s\nVersion: %s\nArchitecture: %s\nMaintainer: Ashref OS <packages@ashref-os.invalid>\nSection: misc\nPriority: optional\n%sDescription: %s\n' "$1" "$VERSION" "$2" "$3" "$4"; }
 # What this version brings, in a sentence or two: the first paragraph under the newest heading of CHANGELOG.md. It travels
 # in the signed package list, so that a computer can show it before anything is installed.

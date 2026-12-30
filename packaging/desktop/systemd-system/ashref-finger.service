@@ -1,0 +1,33 @@
+[Unit]
+Description=Ashref OS, the finger at the sign-in screen
+Documentation=file:/usr/share/doc/ashref-desktop/ARCHITECTURE.md
+
+[Service]
+Type=dbus
+BusName=org.ashrefos.Finger1
+Environment=PYTHONPATH=/usr/lib/ashref PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -m ashref.daemon.fingerd
+StateDirectory=ashref/finger-login
+StateDirectoryMode=0700
+# It holds a password for a moment: never on the drive, in no report of a crash, and nothing of the network within reach.
+LimitCORE=0
+MemorySwapMax=0
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+DevicePolicy=closed
+DeviceAllow=/dev/tpmrm0 rw
+DeviceAllow=/dev/tpm0 rw
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectHostname=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native

@@ -18,6 +18,8 @@ AGAIN = {"enroll-retry-scan": "That didn't work. Lay the finger on it once more"
          "enroll-too-fast": "Too quick. Leave the finger on it a little longer"}
 ENDS = {"enroll-duplicate": "This finger is known already. Take another one", "enroll-data-full": "The reader has no room for another finger",
         "enroll-disconnected": "The reader is no longer there"}
+NOT_KEPT = "The reader of this computer didn't keep the finger, so it can't open the lock. Your password works as before"
+TRIES = 5                                              # touches that may go wrong while a new finger is tried
 
 
 def reader() -> dict | None:
@@ -48,13 +50,15 @@ def remove(path: str, finger: str) -> None:
 
 
 class Adding:
-    """One finger being added. `step(text, done, wrong)` is told after every touch, `end(problem)` once, with None when the finger is known."""
+    """One finger being added, and tried at once: some readers say that all went well and keep nothing. `step(text, done, wrong)` is told after every
+    touch, `end(problem)` once, with None when the reader has recognised the finger."""
 
     def __init__(self, found: dict, finger: str, step: Callable, end: Callable):
         self.path, self.stages, self.step, self.end = found["path"], found["stages"], step, end
-        self.count, self.over, self.claimed, self.asked = 0, False, False, False
+        self.finger, self.count, self.wrong, self.over, self.claimed, self.asked, self.trying = finger, 0, 0, False, False, False, False
         self.bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
-        self.heard = self.bus.signal_subscribe(BUS, DEVICE, "EnrollStatus", self.path, None, Gio.DBusSignalFlags.NONE, self.on_status)
+        self.heard = [self.bus.signal_subscribe(BUS, DEVICE, name, self.path, None, Gio.DBusSignalFlags.NONE, told)
+                      for name, told in (("EnrollStatus", self.on_status), ("VerifyStatus", self.on_try))]
 
         def begin():
             system.call(BUS, self.path, DEVICE, "Claim", "s", "", timeout=10_000)
@@ -75,10 +79,12 @@ class Adding:
 
     def on_status(self, _bus, _sender, _path, _iface, _name, args):
         result, done = args.unpack()
-        if self.over:
+        if self.over or self.trying:
             return
         if result == "enroll-completed":
-            self.finish(None)
+            self.trying = True
+            self.step("One moment", 0.97, False)
+            self.try_it("EnrollStop")
         elif result == "enroll-stage-passed":
             self.count += 1
             self.step("Good. Once more, a little differently", min(0.97, self.count / self.stages), False)
@@ -87,6 +93,46 @@ class Adding:
         else:
             log.info("adding a finger ended: %s", result)
             self.finish(ENDS.get(result, "The finger wasn't added. Clean the reader and try again"))
+
+    def try_it(self, before: str):
+        """Ask the reader for the new finger, just as the lock screen does. `before` ends what it was doing."""
+        self.asked = False
+
+        def work():
+            system.call(BUS, self.path, DEVICE, before, timeout=10_000)
+            system.call(BUS, self.path, DEVICE, "VerifyStart", "s", self.finger, timeout=10_000)
+
+        def begun(_r):
+            self.asked = True
+            if self.over:
+                self.let_go()
+            elif not self.wrong:
+                self.step("Lift it, then lay it on once more to try it", 0.97, False)
+
+        def refused(e):
+            self.asked = True
+            log.info("the new finger can't be tried: %s", e)
+            self.let_go() if self.over else self.finish(NOT_KEPT)
+        run_async(work, begun, refused)
+
+    def on_try(self, _bus, _sender, _path, _iface, _name, args):
+        result, done = args.unpack()
+        if self.over or not self.trying:
+            return
+        if result == "verify-match":
+            return self.finish(None)
+        if result == "verify-no-match":
+            self.wrong += 1
+            if self.wrong >= TRIES:
+                return self.finish("The reader doesn't recognise this finger. Remove it and add it again")
+            self.step("Not recognised. Lay it on once more", 0.97, True)
+        elif result.startswith("verify-retry") or result in ("verify-swipe-too-short", "verify-finger-not-centered", "verify-remove-and-retry", "verify-too-fast"):
+            self.step(AGAIN.get(result.replace("verify", "enroll"), AGAIN["enroll-retry-scan"]), 0.97, True)
+        else:
+            log.info("trying the finger ended: %s", result)
+            return self.finish(NOT_KEPT)
+        if done:
+            self.try_it("VerifyStop")
 
     def finish(self, problem: str | None):
         self.cancel()
@@ -97,8 +143,9 @@ class Adding:
         if self.over:
             return
         self.over = True
-        self.bus.signal_unsubscribe(self.heard)
-        if self.asked:                                 # else the answer to the password is still to come, and it lets go then
+        for heard in self.heard:
+            self.bus.signal_unsubscribe(heard)
+        if self.asked:                                 # else an answer is still to come, and it lets go then
             self.let_go()
 
     def let_go(self):
@@ -107,7 +154,7 @@ class Adding:
         self.claimed = False
 
         def work():
-            for method in ("EnrollStop", "Release"):
+            for method in ("VerifyStop" if self.trying else "EnrollStop", "Release"):
                 try:
                     system.call(BUS, self.path, DEVICE, method, timeout=10_000)
                 except system.SystemProblem as e:

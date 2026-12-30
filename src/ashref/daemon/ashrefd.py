@@ -22,7 +22,7 @@ import gi
 gi.require_version("Polkit", "1.0")
 from gi.repository import Gio, GLib, Polkit  # noqa: E402
 
-from ..core import guardian, looks, makers, security, sensors, sets, sizes, snapshots, updates, validate  # noqa: E402
+from ..core import guardian, looks, makers, seal, security, sensors, sets, sizes, snapshots, updates, validate  # noqa: E402
 from ..core.config import ACCENTS  # noqa: E402
 from ..core.log import setup  # noqa: E402
 
@@ -208,6 +208,7 @@ class Service:
         if subprocess.run(["pgrep", "-u", str(entry.pw_uid)], capture_output=True).returncode == 0:
             raise Failure(f"{name} is still signed in.")
         run(["userdel", *(["--remove"] if remove_files else []), name])
+        seal.Seal().forget(entry.pw_uid)
 
     def SetAdministrator(self, uid, name, admin):
         self._regular(name)

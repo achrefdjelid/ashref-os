@@ -1,4 +1,4 @@
-"""5.2.0: music and its words, what other players play, the lock screen's scene, windows that move into their icons."""
+"""5.2.1: music and its words, what other players play, the lock screen's scene, windows that move into their icons."""
 import json
 import os
 import re
@@ -212,7 +212,8 @@ class Lock(unittest.TestCase):
             def __init__(self, name, scale=1.0): self.name, self.scale = name, scale
             def get_connector(self): return self.name
             def get_scale(self): return self.scale
-        with mock.patch.object(main.sizes, "connected", return_value=[("eDP-1", 2880, 1800, (302, 189)), ("HDMI-A-1", 1920, 1080, (530, 300))]):
+        with mock.patch.object(main.sizes, "connected", return_value=[("eDP-1", 2880, 1800, (302, 189)), ("HDMI-A-1", 1920, 1080, (530, 300))]), \
+                mock.patch.object(main, "LOOK", ROOT / "nobody-has-chosen-yet.json"):
             self.assertEqual([main.fineness(d) for d in (Display("eDP-1"), Display("eDP-1", 2.0), Display("HDMI-A-1"), Display("DP-9"), None)], [2.0, 1.0, 1.0, 1.0, 1.0])
 
     def test_the_sign_in_screen_has_the_field_of_the_lock_screen(self):

@@ -108,9 +108,45 @@ class Finger(unittest.TestCase):
             tell("enroll-retry-scan")
             self.assertEqual(said[-1][1:], (0.5, True))
             tell("enroll-completed", True)
-            tell("enroll-failed", True)                       # after the end nothing counts any more
+            tell("enroll-failed", True)                       # after the end of adding nothing of it counts any more
+            self.assertEqual(ended, [])                       # first the reader has to know the finger
+            tried = lambda r, done=False: a.on_try(0, 0, 0, 0, 0, mock.Mock(**{"unpack.return_value": (r, done)}))  # noqa: E731
+            tried("verify-no-match", True)
+            self.assertTrue(said[-1][2])
+            tried("verify-match", True)
+            tried("verify-no-match", True)
             self.assertEqual(ended, [None])
-            self.assertEqual(asked, ["Claim", "EnrollStart", "EnrollStop", "Release"])
+            self.assertEqual(asked, ["Claim", "EnrollStart", "EnrollStop", "VerifyStart", "VerifyStop", "VerifyStart", "VerifyStop", "Release"])
+
+    def test_a_finger_the_reader_did_not_keep(self):
+        """Some readers say that the finger is added and keep nothing: that is said, instead of "Done"."""
+        kept, said, ended = [], [], []
+
+        def answer(_n, _p, _i, method, *_a, **_k):
+            kept.append(method)
+            if method == "VerifyStart":
+                raise system.SystemProblem("NoEnrolledPrints")
+
+        def at_once(work, done=None, failed=None):
+            try:
+                got = work()
+            except system.SystemProblem as e:
+                return failed(e)
+            return done and done(got)
+        with mock.patch.object(system, "call", side_effect=answer), mock.patch.object(finger.Gio, "bus_get_sync"), mock.patch.object(finger, "run_async", side_effect=at_once):
+            a = finger.Adding({"path": "/x", "stages": 4}, "left-thumb", lambda *s: said.append(s), ended.append)
+            a.on_status(0, 0, 0, 0, 0, mock.Mock(**{"unpack.return_value": ("enroll-completed", True)}))
+        self.assertEqual(ended, [finger.NOT_KEPT])
+        self.assertEqual(kept[-1], "Release")
+
+    def test_a_new_finger_that_is_never_recognised(self):
+        for a, asked, _said, ended in self.adding():
+            a.on_status(0, 0, 0, 0, 0, mock.Mock(**{"unpack.return_value": ("enroll-completed", True)}))
+            for _ in range(finger.TRIES + 2):
+                a.on_try(0, 0, 0, 0, 0, mock.Mock(**{"unpack.return_value": ("verify-no-match", True)}))
+            self.assertEqual(len(ended), 1)
+            self.assertIn("doesn't recognise", ended[0])
+            self.assertEqual(asked[-1], "Release")
 
     def test_closing_the_window_gives_the_reader_back(self):
         for a, asked, _said, ended in self.adding():
@@ -125,6 +161,14 @@ class Finger(unittest.TestCase):
         self.assertIn("G_BUS_TYPE_SYSTEM", text)
         self.assertNotIn("G_BUS_TYPE_SESSION", text)
         self.assertIn("MISSES = 5", text)
+
+    def test_only_the_service_for_fingers_uses_the_newer_library(self):
+        packing = (ROOT / "build/02-packages.sh").read_text()
+        self.assertIn("LD_LIBRARY_PATH=/usr/lib/ashref/finger", packing)
+        self.assertEqual(packing.count("LD_LIBRARY_PATH"), 1)
+        self.assertIn('fprintd.service.d/ashref.conf"', packing)
+        self.assertIn("systemctl stop fprintd.service", (ROOT / "packaging/desktop.postinst").read_text())
+        self.assertRegex((ROOT / "build/finger.sh").read_text(), r"COMMIT=[0-9a-f]{40};")          # the source is one known state, not whatever is there today
 
     def test_the_password_stays_as_it_was(self):
         """No rule of the system for signing in is touched, and the service comes with the desktop."""

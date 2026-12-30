@@ -12,7 +12,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from ..core import fileops, finger, keyring, nets, radios, rates, security, system
+from ..core import fileops, finger, keyring, nets, radios, rates, seal, security, system
 from ..core.tone import test_tone
 from ..core.ui import Adw, Gio, GLib, Gtk, box, button, label, run_async
 from .widgets import Page, Rows, action, choice_row, duration_choices, info, note, secret_entry
@@ -702,8 +702,9 @@ class Lock(Page):
                                   ("weather-clear-night-symbolic", "After sleep, and when the lid was closed", "The screen is locked before the computer goes to sleep")):
             note(g, title, text, icon)
         self.away = note(g, "", "", "video-display-symbolic")
-        self.reader, self.fingers = None, self.group("Fingerprint", "A finger opens the lock screen, and the password goes on working beside it. After a start the password is asked for "
-                                                     "once, because it also opens your saved passwords.")
+        self.reader, self.fingers = None, self.group("Fingerprint", "A finger opens the lock screen, and the password goes on working beside it. " + (
+            "It opens the sign-in screen after a start too, once you have signed in there with your password. After some updates the password is asked for once."
+            if seal.measured() else "After a start the password is asked for once, because it also opens your saved passwords."))
         self.known = Rows(self.fingers)
         self.fingers.set_visible(False)                  # until a reader was found
         action(self.group(), "When the screen goes off", "The lock follows it", "Screen and sleep", lambda: self.app.open_page("sleep"))
@@ -842,8 +843,9 @@ class AddFinger(Adw.Dialog):
             self.say(problem, 0.0, True)
             self.which.set_sensitive(True)
             self.go.set_label("Try again")
+            self.page.look_for_reader()
             return
-        self.say("Done. From now on this finger opens the lock screen", 1.0, False)
+        self.say("Done. From now on this finger opens the lock screen" + (", and the sign-in screen once you have signed in there with your password" if seal.measured() else ""), 1.0, False)
         self.go.set_visible(False)
         self.page.look_for_reader()
 

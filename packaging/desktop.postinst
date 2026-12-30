@@ -53,6 +53,8 @@ if [ -d /run/systemd/system ]; then
   systemctl reload 'user@*.service' 2>/dev/null || true      # who is signed in now, for the sign-out after this update
   systemctl reload dbus || true
   systemctl try-restart ashrefd.service || true
+  systemctl stop ashref-finger.service 2>/dev/null || true
+  systemctl stop fprintd.service 2>/dev/null || true          # comes back by itself, with the library of this version
   systemctl start --no-block ashref-extras.timer || true
 fi
 # What was written here is on the drive before the update counts as done: the battery may be empty a moment later.

@@ -13,6 +13,7 @@ from ..core import account, looks, paths, sizes, system, theme, ui
 from ..core.config import ACCENTS
 from ..core.log import setup
 from ..core.ui import Adw, Gdk, Gio, GLib, Gtk, box, button, label
+from .finger import Finger
 from .greetd import AuthError, Greetd
 
 SESSION = ["/usr/bin/ashref-session"]
@@ -59,7 +60,7 @@ def larger(sheet: str, k: float) -> str:
 class Greeter(Adw.Application):
     def __init__(self):
         super().__init__(application_id="org.ashrefos.Greeter", flags=Gio.ApplicationFlags.NON_UNIQUE)
-        self.log, self.busy = setup("ashref-greeter"), False
+        self.log, self.busy, self.finger, self.listens, self.waits = setup("ashref-greeter"), False, None, False, 0
 
     def do_activate(self):
         Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
@@ -113,6 +114,7 @@ class Greeter(Adw.Application):
         self.tick()
         GLib.timeout_add_seconds(5, lambda: self.tick() or True)
         if self.people:
+            self.finger = Finger(self.heard)
             self.choose(0)
         else:
             self.say("No user accounts exist. Start Ashref OS recovery from the boot menu.")
@@ -121,7 +123,7 @@ class Greeter(Adw.Application):
 
     def say(self, wrong: str = ""):
         """The line below the password: what went wrong, or what to do."""
-        self.message.set_label(wrong or "Enter your password to log in")
+        self.message.set_label(wrong or ("Enter your password or use your finger" if self.listens else "Enter your password to log in"))
         (self.message.add_css_class if wrong else self.message.remove_css_class)("wrong")
 
     def tick(self):
@@ -131,6 +133,8 @@ class Greeter(Adw.Application):
     def choose(self, i: int):
         self.user, full = self.people[i]
         self.name.set_label(full)
+        self.listens = False
+        self.finger.begin(self.user)
         self.say()
         self.entry.set_text("")
         self.entry.grab_focus()
@@ -143,21 +147,63 @@ class Greeter(Adw.Application):
         for w in (self.entry, self.go, self.picker):
             w.set_sensitive(not on)
 
-    def login(self):
+    def heard(self, what: str, secret: str):
+        """What the reader for fingerprints says. While a password is being checked it has no say."""
+        if what in ("open", "off") and self.waits:     # the answer after a recognised finger
+            GLib.source_remove(self.waits)
+            self.waits = 0
+            self.set_busy(False)
+            if what == "open":
+                return self.login(secret)
+            self.entry.grab_focus()
+        if self.busy:
+            return
+        self.listens = what in ("on", "again", "wrong", "match")
+        if what == "match":
+            self.set_busy(True)
+            self.message.set_label("One moment")
+            self.message.remove_css_class("wrong")
+
+            def late():
+                self.waits = 0
+                self.set_busy(False)
+                self.heard("off", "")
+                return False
+            self.waits = GLib.timeout_add_seconds(20, late)
+        elif what == "again":
+            self.message.set_label("Lay your finger on it once more")
+            self.message.remove_css_class("wrong")
+        elif what in ("wrong", "over"):
+            self.say("Finger not recognised. Try again" if what == "wrong" else "Too many tries. Enter your password")
+        elif what == "off" or not self.message.has_css_class("wrong"):
+            self.say()
+
+    def login(self, opened: str = ""):
+        """With the typed password, or with the one a finger has opened."""
         if self.busy:
             return
         self.set_busy(True)
-        self.say()
-        secret, user = self.entry.get_text(), self.user
+        self.listens = False
+        if not opened:
+            self.finger.end()
+            self.say()
+        secret, user = opened or self.entry.get_text(), self.user
+
+        def work():
+            Greetd().login(user, secret, SESSION)
+            if not opened:
+                self.finger.keep(user, secret)
 
         def failed(e):
             self.set_busy(False)
             self.entry.set_text("")
             self.say(str(e) if isinstance(e, AuthError) else "The login service isn't responding.")
+            if not opened:
+                self.finger.begin(user)
             # The journal gets the reason for a refusal, never what was typed.
             (self.log.error if not isinstance(e, AuthError) else self.log.warning)("login refused: %s", e)
             self.entry.grab_focus()
-        ui.run_async(lambda: Greetd().login(user, secret, SESSION), lambda _r: self.quit(), failed)
+        ui.run_async(work, lambda _r: self.quit(), failed)
 
 
 if __name__ == "__main__":

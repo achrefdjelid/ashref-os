@@ -2,6 +2,16 @@
 
 The newest version comes first.
 
+## 5.2.1 (30 December 2026)
+
+Your finger opens the sign-in screen after a start too, and the lock on more laptops.
+
+### New
+- Sign in with your finger after a start, a restart or a shutdown. Sign in once with your password after adding a finger; from then on a touch is enough, and your saved passwords open with it. The password works beside it at any time.
+- For this your password is sealed by the security chip of your computer. It opens once your finger was recognised and the computer was started as usual. After some updates it is asked for once. Computers without such a chip keep asking for the password after a start.
+- Over forty more readers for fingerprints are known, among them those of many Samsung Galaxy Books, which ask for a secure connection.
+- A new finger is tried right after it was added: one more touch, and you see at once that the reader knows it.
+
 ## 5.2.0 (30 December 2026)
 
 Open the lock with your finger, and a clearer end of the bar.

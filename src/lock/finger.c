@@ -15,19 +15,29 @@
 enum { MISSES = 5, SOON = 700, LATER = 3000 };
 
 static struct {
+	GDBusConnection *bus;                                       /* held to the end: what is still to be said must go out */
 	GDBusProxy *device;
 	void (*say)(const char *text, gboolean wrong);
 	void (*open)(void);
-	gboolean claimed, over;
+	gboolean claimed, over, known;
 	int misses, faults;
 	guint again;
 } F;
 
 static void begin(void);
+static void look(void);
 
 static void plan(guint wait) {
 	if(F.over || F.again) return;
 	F.again = g_timeout_add_once(wait, (GSourceOnceFunc)begin, NULL);
+}
+
+/* The next try asks for the reader anew: one that has started itself again comes back under another name. */
+static void forget(void) {
+	if(!F.device) return;
+	g_signal_handlers_disconnect_by_data(F.device, &F);
+	g_clear_object(&F.device);
+	F.claimed = FALSE;
 }
 
 /* A call whose answer changes nothing. */
@@ -37,7 +47,8 @@ static void lost(const char *what, GError *e) {
 	F.again = 0;
 	if(F.faults++ == 0) g_message("fingerprint: %s: %s", what, e ? e->message : "");
 	g_clear_error(&e);
-	plan(F.faults > 5 ? 3 * LATER : LATER);                    /* another program holds the reader, or it has just woken up */
+	forget();
+	plan(F.faults > 5 ? 3 * LATER : F.faults > 1 ? LATER : SOON);                    /* another program holds the reader, or it has just woken up */
 }
 
 static void started(GObject *o, GAsyncResult *r, gpointer d) {
@@ -68,7 +79,8 @@ static void claimed(GObject *o, GAsyncResult *r, gpointer d) {
 static void begin(void) {
 	F.again = 0;
 	if(F.over) return;
-	if(F.claimed) g_dbus_proxy_call(F.device, "VerifyStart", g_variant_new("(s)", "any"), G_DBUS_CALL_FLAGS_NONE, 10000, NULL, started, NULL);
+	if(!F.device) look();
+	else if(F.claimed) g_dbus_proxy_call(F.device, "VerifyStart", g_variant_new("(s)", "any"), G_DBUS_CALL_FLAGS_NONE, 10000, NULL, started, NULL);
 	else g_dbus_proxy_call(F.device, "Claim", g_variant_new("(s)", ""), G_DBUS_CALL_FLAGS_NONE, 10000, NULL, claimed, NULL);
 }
 
@@ -101,6 +113,7 @@ static void on_said(GDBusProxy *p, const char *sender, const char *name, GVarian
 		F.say("Finger not recognised. Try again", TRUE);
 	} else if(!strcmp(result, "verify-disconnected") || !strcmp(result, "verify-unknown-error")) {
 		let_go();
+		forget();
 		plan(LATER);
 		return;
 	} else F.say("Lay your finger on it once more", FALSE);         /* too short, not in the middle, too quick */
@@ -114,21 +127,29 @@ static void on_said(GDBusProxy *p, const char *sender, const char *name, GVarian
 static void on_owner(GObject *o, GParamSpec *s, gpointer d) {
 	(void)s; (void)d;
 	char *who = g_dbus_proxy_get_name_owner(G_DBUS_PROXY(o));
-	if(!who && F.claimed) {
+	gboolean gone = !who && F.claimed;
+	g_free(who);
+	if(gone) {
 		F.claimed = FALSE;
 		plan(LATER);
 	}
-	g_free(who);
+}
+
+/* No reader, or none with a finger. That is the end of it, unless one was there a moment ago: then it is just coming back. */
+static void missing(void) {
+	forget();
+	if(F.known && F.faults++ < 20) plan(LATER);
 }
 
 static void listed(GObject *o, GAsyncResult *r, gpointer d) {
 	(void)d;
 	GVariant *v = g_dbus_proxy_call_finish(G_DBUS_PROXY(o), r, NULL);     /* an error is the usual answer where no finger was added */
-	if(!v) return;
+	if(!v) { missing(); return; }
 	GVariant *all = g_variant_get_child_value(v, 0);
 	if(g_variant_n_children(all)) {
-		g_signal_connect(F.device, "g-signal", G_CALLBACK(on_said), NULL);
-		g_signal_connect(F.device, "notify::g-name-owner", G_CALLBACK(on_owner), NULL);
+		g_signal_connect(F.device, "g-signal", G_CALLBACK(on_said), &F);
+		g_signal_connect(F.device, "notify::g-name-owner", G_CALLBACK(on_owner), &F);
+		F.known = TRUE;
 		begin();
 	}
 	g_variant_unref(all);
@@ -137,14 +158,14 @@ static void listed(GObject *o, GAsyncResult *r, gpointer d) {
 
 static void device_there(GObject *o, GAsyncResult *r, gpointer d) {
 	(void)o; (void)d;
-	if((F.device = g_dbus_proxy_new_for_bus_finish(r, NULL)))
-		g_dbus_proxy_call(F.device, "ListEnrolledFingers", g_variant_new("(s)", ""), G_DBUS_CALL_FLAGS_NONE, 10000, NULL, listed, NULL);
+	if(!(F.device = g_dbus_proxy_new_for_bus_finish(r, NULL))) missing();
+	else g_dbus_proxy_call(F.device, "ListEnrolledFingers", g_variant_new("(s)", ""), G_DBUS_CALL_FLAGS_NONE, 10000, NULL, listed, NULL);
 }
 
 static void found(GObject *o, GAsyncResult *r, gpointer d) {
 	(void)d;
 	GVariant *v = g_dbus_connection_call_finish(G_DBUS_CONNECTION(o), r, NULL);
-	if(!v) return;                                              /* no reader in this computer */
+	if(!v) { missing(); return; }                               /* no reader in this computer */
 	const char *path;
 	g_variant_get(v, "(&o)", &path);
 	g_dbus_proxy_new_for_bus(G_BUS_TYPE_SYSTEM, G_DBUS_PROXY_FLAGS_DO_NOT_LOAD_PROPERTIES, NULL, BUS, path, DEVICE, NULL, device_there, NULL);
@@ -155,13 +176,16 @@ static void bus_there(GObject *o, GAsyncResult *r, gpointer d) {
 	(void)o; (void)d;
 	GDBusConnection *bus = g_bus_get_finish(r, NULL);
 	if(!bus) return;
+	g_clear_object(&F.bus);
+	F.bus = bus;
 	g_dbus_connection_call(bus, BUS, "/net/reactivated/Fprint/Manager", BUS ".Manager", "GetDefaultDevice", NULL, G_VARIANT_TYPE("(o)"), G_DBUS_CALL_FLAGS_NONE,
 		10000, NULL, found, NULL);
-	g_object_unref(bus);
 }
+
+static void look(void) { g_bus_get(G_BUS_TYPE_SYSTEM, NULL, bus_there, NULL); }
 
 void finger_begin(void (*say)(const char *, gboolean), void (*open)(void)) {
 	F.say = say;
 	F.open = open;
-	g_bus_get(G_BUS_TYPE_SYSTEM, NULL, bus_there, NULL);
+	look();
 }

@@ -2,6 +2,13 @@
 
 The newest version comes first.
 
+## 5.2.2 (30 December 2026)
+
+A taskbar that hides leaves the whole screen to your windows.
+
+### New
+- With “Hide automatically” the taskbar, the dock and the bar along the top now glide out completely, in all eleven templates and at every edge. Touch the edge with the pointer and they are back.
+
 ## 5.2.1 (30 December 2026)
 
 Your finger opens the sign-in screen after a start too, and the lock on more laptops.

@@ -1,7 +1,7 @@
-# Status of Ashref OS 5.2.1
+# Status of Ashref OS 5.2.2
 
-    ashref-os-5.2.1-amd64.iso    1417803776 bytes
-    SHA-256  03d0dcf7992972881a3f446f8d0ab95997a0b5d8237e31e56bffc7b5566e5902
+    ashref-os-5.2.2-amd64.iso    1417807872 bytes
+    SHA-256  f1f2c486944318f3bc16608f5a33d45bcef4c229a430107565dfe74acc908469
 
 ## Tested
 

@@ -21,6 +21,7 @@ from .tray import Menu
 
 SMALLEST = 22                # an icon on a crowded bar
 GAP = 8                      # distance of a floating bar from the edges of the screen
+CALL, FADE = 2, 12            # of a hidden bar: the edge that feels the pointer, and the last stretch on which it fades
 SYSTEM_MENU = [[("about", "About this computer"), ("settings", "Settings"), ("store", "Store"), ("monitor", "System monitor"), ("terminal", "Terminal")],
                [("bar", "Taskbar and dock"), ("shortcuts", "Keyboard shortcuts"), ("theme", "Switch between light and dark")],
                [("lock", "Lock"), ("power-menu", "Log out or shut down…")]]
@@ -375,9 +376,11 @@ class Taskbar(Gtk.Window):
         self.connect("notify::default-width", lambda *_: GLib.idle_add(self.shape))
         if self.style in ("islands", "dock"):       # islands change their length: looked at after each picture that is drawn, so a still bar costs nothing
             self.connect("realize", lambda *_: self.get_frame_clock().connect("after-paint", lambda *_: self.shape() and None))
-        self.slide = motion.Glide(self, lambda at: Layer.set_margin(self, EDGES[self.position], -round(at)))
+        self.slide = motion.Glide(self, self.place)
         if self.auto:
             self.watch_pointer()
+            for side in ("default-width", "default-height"):          # it has grown out of sight: a little further out
+                self.connect(f"notify::{side}", lambda *_: self.slide.goal and self.glide(self.depth() - CALL))
             GLib.timeout_add(1500, lambda: self.conceal() or False)
 
     # -- construction
@@ -751,7 +754,17 @@ class Taskbar(Gtk.Window):
             self.queue_draw()                             # the compositor hears of it with the next picture, and an idle bar draws none
         return False
 
-    # -- hiding by itself: the bar slides out and leaves two pixels to call it back with
+    # -- hiding by itself: the bar slides out and leaves two pixels to call it back with. They feel the pointer and show nothing
+    def depth(self) -> int:
+        """How far the bar reaches into the screen. Some templates make it larger than the room it was given."""
+        return max(self.room, self.get_width() if self.upright else self.get_height())
+
+    def place(self, at: float):
+        """`at` pixels out of sight. The last bit fades, so that the edge that stays is empty."""
+        Layer.set_margin(self, EDGES[self.position], -round(at))
+        left = self.depth() - at - CALL
+        self.get_child().set_opacity(max(0.0, min(1.0, left / FADE)))
+
     def watch_pointer(self):
         m = Gtk.EventControllerMotion()
         m.connect("enter", lambda *_: self.reveal())
@@ -777,7 +790,7 @@ class Taskbar(Gtk.Window):
     def conceal(self) -> bool:
         self.hide_timer = 0
         if self.auto and not self.held and not self.shell.carrying and not self.pointer.contains_pointer() and not any(p.is_open() for p in self.shell.panels.values()):
-            self.glide(self.room - 2)
+            self.glide(self.depth() - CALL)
         return False
 
     def glide(self, target: float):

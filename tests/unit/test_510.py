@@ -1,4 +1,4 @@
-"""5.1.3: music and its words, what other players play, the lock screen's scene, windows that move into their icons."""
+"""5.2.0: music and its words, what other players play, the lock screen's scene, windows that move into their icons."""
 import json
 import os
 import re

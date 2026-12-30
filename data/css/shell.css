@@ -95,6 +95,9 @@ button.small { padding: 3px 11px; min-height: 26px; }
 .role-top.islands .piece-brand, .role-top.islands .piece-status, .role-top.islands .piece-clock { padding: 0; }
 .role-top.islands .no-glass { text-shadow: 0 1px 6px var(--nx-halo, rgba(255, 255, 255, 0.55)); }
 .nx-spark image { color: var(--nx-accent-text); }
+/* the right end of the bar: signs of one size (shell/signs.py draws those of the state), numbers a little smaller than the time */
+.bar .nx-status image, .bar .nx-sky image, .bar .nx-spark image, .bar .nx-bell image, .bar .nx-tray image { -gtk-icon-size: 15px; }
+.bar-number { font-size: 0.86em; font-weight: 600; }
 .bar button.nx-update { background-image: var(--nx-accent-fill); color: var(--nx-accent-ink); border-radius: 99px; padding: 5px 14px; font-size: 0.92em; font-weight: 700; box-shadow: var(--nx-raise); }
 .bar button.nx-update:hover { filter: brightness(1.12); }
 /* the screen is being recorded */

@@ -378,7 +378,9 @@ class Templates(Temp):
         f = self.dir / "state" / "login-look.json"
         with unittest.mock.patch.object(ashrefd, "LOGIN_LOOK", f):
             ashrefd.Service().SetLoginLook(1000, "onyx", "electric")
-            self.assertEqual(json.loads(f.read_text()), {"template": "onyx", "accent": "electric"})
+            self.assertEqual(json.loads(f.read_text()), {"template": "onyx", "accent": "electric", "scales": {}})
+            ashrefd.Service().SetLoginLook(1000, "onyx", "electric", {"eDP-1": 1.5, "../x": 1.5, "DP-1": 40.0, "DP-2": float("nan")})
+            self.assertEqual(json.loads(f.read_text())["scales"], {"eDP-1": 1.5})
             self.assertEqual(f.stat().st_mode & 0o777, 0o644)
             for template, accent in (("../../etc/passwd", "electric"), ("onyx", "x; }"), ("", "")):
                 with self.assertRaises(ashrefd.Failure):

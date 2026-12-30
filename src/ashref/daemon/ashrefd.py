@@ -22,7 +22,7 @@ import gi
 gi.require_version("Polkit", "1.0")
 from gi.repository import Gio, GLib, Polkit  # noqa: E402
 
-from ..core import guardian, looks, makers, security, sensors, sets, snapshots, updates, validate  # noqa: E402
+from ..core import guardian, looks, makers, security, sensors, sets, sizes, snapshots, updates, validate  # noqa: E402
 from ..core.config import ACCENTS  # noqa: E402
 from ..core.log import setup  # noqa: E402
 
@@ -60,7 +60,7 @@ XML = f"""<node><interface name="{IFACE}">
   <method name="GetAutomaticUpdates"><arg type="b" direction="out"/></method>
   <method name="SetAutomaticUpdates"><arg type="b" direction="in"/></method>
   <method name="CheckForUpdates"/>
-  <method name="SetLoginLook"><arg type="s" direction="in"/><arg type="s" direction="in"/></method>
+  <method name="SetLoginLook"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a{{sd}}" direction="in"/></method>
   <method name="InstallUpdate"/>
   <method name="SetAutomaticVersions"><arg type="b" direction="in"/></method>
   <method name="SetAskPassword"><arg type="b" direction="in"/></method>
@@ -291,12 +291,14 @@ class Service:
         out += run(["apt-get", "--yes", "--fix-broken", "install"], timeout=1800)
         return out[-4000:]
 
-    def SetLoginLook(self, uid, template, accent):
-        """Let the login screen wear a template of the desktop. Only the names of designs that come with the system are taken."""
+    def SetLoginLook(self, uid, template, accent, scales=None):
+        """Let the login screen wear a template of the desktop, in the size somebody chose for each display. Only the names of designs that come
+        with the system are taken, and sizes the settings offer."""
         if template not in looks.LOOKS or accent not in ACCENTS:
             raise Failure("There is no such design.")
         LOGIN_LOOK.parent.mkdir(parents=True, exist_ok=True)
-        note(LOGIN_LOOK, json.dumps({"template": template, "accent": accent}))
+        sized = {str(n): float(k) for n, k in (scales or {}).items() if re.fullmatch(r"[A-Za-z0-9-]{1,32}", str(n)) and sizes.STEPS[0] <= k <= sizes.STEPS[-1]}
+        note(LOGIN_LOOK, json.dumps({"template": template, "accent": accent, "scales": dict(list(sized.items())[:16])}))
 
     # -- snapshots of the system
     @staticmethod

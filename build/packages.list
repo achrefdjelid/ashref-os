@@ -16,6 +16,9 @@ firmware-brcm80211 firmware-nvidia-graphics intel-microcode amd64-microcode blue
 network-manager wpasupplicant iw rfkill wireless-regdb iproute2 iputils-ping netbase ca-certificates curl wget
 openssh-client bluez libspa-0.2-bluetooth ufw nftables
 
+# --- fingerprints
+fprintd
+
 # --- audio
 pipewire pipewire-pulse pipewire-alsa wireplumber pulseaudio-utils alsa-utils alsa-ucm-conf alsa-topology-conf
 gstreamer1.0-pipewire

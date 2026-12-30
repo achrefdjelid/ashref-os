@@ -14,6 +14,7 @@ window { background-size: cover; background-position: center; font-family: "Quic
 #unlock-button { min-width: 28px; min-height: 28px; padding: 0; border-radius: 14px; background-image: linear-gradient(to bottom, @key@, @key-low@); color: @key-ink@; border: none; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; }
 #unlock-button:hover { background-image: linear-gradient(to bottom, @key@, @key@); }
 #hint { font-size: 12px; font-weight: 600; margin-top: 8px; color: rgba(255, 255, 255, 0.86); text-shadow: 0 1px 6px rgba(6, 12, 24, 0.60); }
+#hint.wrong { color: #ffd9d4; font-weight: 700; }
 #error-label, #warning-label { font-size: 12px; font-weight: 700; margin-top: 8px; color: #ffd9d4; text-shadow: 0 1px 6px rgba(6, 12, 24, 0.70); }
 /* What the system says while it checks the password, such as the pause after too many wrong ones. */
 #message-box { margin-top: 10px; }

@@ -196,7 +196,7 @@ class Status(GObject.Object):
         if conn.get_connection_type() == "802-11-wireless":
             dev = next(iter(conn.get_devices()), None)
             ap = dev.get_active_access_point() if dev and hasattr(dev, "get_active_access_point") else None
-            return {"kind": "wifi", "label": conn.get_id(), "icon": wifi_icon(ap.get_strength() if ap else 0)}
+            return {"kind": "wifi", "label": conn.get_id(), "icon": wifi_icon(ap.get_strength() if ap else 0), "strength": ap.get_strength() if ap else 0}
         return {"kind": "wired", "label": "Wired" if conn.get_connection_type() == "802-3-ethernet" else conn.get_id(),
                 "icon": "network-wired-symbolic"}
 

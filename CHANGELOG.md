@@ -2,6 +2,17 @@
 
 The newest version comes first.
 
+## 5.2.0 (30 December 2026)
+
+Open the lock with your finger, and a clearer end of the bar.
+
+### New
+- The readers for fingerprints in many laptops are recognised by themselves. Add a finger under Settings, Password and lock, and every lock opens by touching it: after the lid, after sleep, when the screen went off, and after Super + L. The password works beside it at any time.
+- Up to ten fingers can be added and removed there, each with its name. After five wrong ones only the password opens. After a start the password is asked for once, because it also opens your saved passwords.
+- New signs for Bluetooth, network, sound and battery in the bar, all of one size and one family, drawn sharply on every display and in all eleven templates.
+- The battery is filled exactly as far as it is. It turns green with a bolt while it charges, and red when little is left. Signal and volume show in the signs too.
+- The sign-in screen is as large as you chose for your desktop, with a smaller card, field and clock.
+
 ## 5.1.3 (30 December 2026)
 
 A sign-in screen in the look of the lock screen, and a quicker start of everything.

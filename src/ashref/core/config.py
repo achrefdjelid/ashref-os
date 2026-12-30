@@ -137,6 +137,7 @@ SCHEMA: dict[str, Opt] = {
     "side.places": Opt([]),                  # the entries of the side panel, once the person has changed them (shell/side.py)
     "top.apps": Opt([]),                     # applications that were dropped on the bar along the top
     "desktop.widgets": Opt(["clock", "music", "weather", "performance", "storage", "calendar"]),
+    "finger.told": Opt(False),               # that this computer has a reader for fingerprints was said once
     "lock.music": Opt(True),                 # what plays is shown on the lock screen, with its keys
     "music.folders": Opt([]),                # besides the user's own Music folder
     "music.volume": Opt(1.0, lo=0.0, hi=1.0),

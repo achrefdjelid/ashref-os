@@ -64,6 +64,8 @@ The lock screen is gtklock with a layout of ours (`data/css/lock.ui`) and a modu
 one scene, with OpenGL where there is a graphics chip and with cairo elsewhere. It has no access to the password. gtklock asks PAM in a child it forks; the module lets that child leave at once (`in_child`), because the graphics driver would keep it from ending, and ends it after 30 seconds if it hangs. For the volume it asks the shell (`Volume` on the bus). `lock-run` starts both, and after a fault of either the plain lock screen, while the compositor
 keeps the display covered. What plays comes from the players themselves over MPRIS (`core/playing.py`). A cover or words that a player names
 on the internet or does not tell are fetched by the shell (`core/liner.py`), never by the lock screen, and only while `music.online` is on.
+A second part of the module (`src/lock/finger.c`) asks fprintd for a finger while the field waits for the password. Its answer is taken only from the owner of that name on the
+system's bus; PAM is not changed, five wrong fingers end it, and the sign-in screen after a start always wants the password. Settings adds and removes fingers (`core/finger.py`).
 
 ## Processes and privileges
 

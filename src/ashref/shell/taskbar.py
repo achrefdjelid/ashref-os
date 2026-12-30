@@ -16,6 +16,7 @@ from ..core.ui import Gdk, Gio, GLib, GObject, Gtk, Pango, box, label
 from . import glass, pins
 from .glass import Graphene, Gsk
 from .layer import EDGES, Layer, attach
+from .signs import Sign
 from .tray import Menu
 
 SMALLEST = 22                # an icon on a crowded bar
@@ -1006,21 +1007,21 @@ class Taskbar(Gtk.Window):
     def load_status(self):
         ui.clear(self.status)
         s = self.shell.status
-        icons = []
         for name, tip in self.shell.privacy.signs() if self.shell.privacy else ():
             self.status.append(Gtk.Image(icon_name=name, tooltip_text=tip, css_classes=["in-use"]))
         if self.shell.settings.get("notifications.dnd"):
             mode, left = focus.mode(self.shell.settings), focus.left(self.shell.settings)
-            icons.append((mode.icon, mode.name + (f", {left}" if left else "")))
+            self.status.append(Gtk.Image(icon_name=mode.icon, tooltip_text=mode.name + (f", {left}" if left else "")))
         if s.bluetooth_on():
-            icons.append(("bluetooth-active-symbolic", "Bluetooth on"))
-        net = s.network()
-        icons.append((net["icon"], f"Network: {net['label']}"))
-        icons.append((s.volume_icon(), f"Volume {s.audio['volume']}%" if s.audio else "No sound device"))
-        for name, tip in icons:
-            self.status.append(Gtk.Image(icon_name=name, tooltip_text=tip))
-        if s.battery:
-            self.status.append(box(Gtk.Image(icon_name=s.battery["icon"]), label(f"{s.battery['percent']}%", "small"), spacing=4, vertical=self.upright))
+            self.status.append(Sign("bluetooth", tooltip_text="Bluetooth on"))
+        net, sound = s.network(), s.audio or {"volume": 0, "muted": True}
+        kind = net["kind"] if net["kind"] in ("wifi", "wired", "connecting") else "offline"
+        self.status.append(Sign(kind, net.get("strength", 0), tooltip_text=f"Network: {net['label']}"))
+        self.status.append(Sign("sound", sound["volume"], sound["muted"] or not sound["volume"], tooltip_text=f"Volume {sound['volume']}%" if s.audio else "No sound device"))
+        if b := s.battery:
+            tip = f"Battery {b['percent']}%" + (", charging" if b["charging"] else "")
+            self.status.append(box(Sign("battery", b["percent"], b["charging"], tooltip_text=tip), label(f"{b['percent']}%", ("bar-number", "tnum"), xalign=0.5), spacing=5 if not self.upright else 2,
+                                   vertical=self.upright))
         quiet(self.status, self.shell.settings)
 
     def load_film(self):
@@ -1036,7 +1037,7 @@ class Taskbar(Gtk.Window):
         if now:
             ui.clear(inner)
             inner.append(Gtk.Image(icon_name=weather.icon(now["now"]["code"], now["now"]["day"])))
-            inner.append(label(weather.degrees(now["now"]["temp"]), ("small", "tnum"), xalign=0.5))
+            inner.append(label(weather.degrees(now["now"]["temp"]), ("bar-number", "tnum"), xalign=0.5))
             self.sky.set_tooltip_text(f"{now['place']['name']}: {weather.words(now['now']['code'])}, {weather.degrees(now['now']['temp'])}")
             quiet(inner, self.shell.settings)
 

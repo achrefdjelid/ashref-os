@@ -15,6 +15,7 @@
 #include <glib/gstdio.h>
 #include <math.h>
 #include <string.h>
+#include "finger.h"
 
 struct Window {
 	GdkMonitor *monitor;
@@ -1674,6 +1675,22 @@ static void on_error(GObject *l, GParamSpec *s, gpointer data) {
 	if(!strcmp(said, "Login failed")) gtk_label_set_text(GTK_LABEL(l), "Wrong password. Try again");
 }
 
+/* What the reader for fingers has to say stands where the hint is. */
+static void finger_says(const char *text, gboolean wrong) {
+	for(guint n = 0; n < S.views->len; n++) {
+		struct Window *w = ((View *)g_ptr_array_index(S.views, n))->win;
+		gtk_label_set_text(GTK_LABEL(w->error_label), "");
+		GList *all = gtk_container_get_children(GTK_CONTAINER(gtk_widget_get_parent(w->error_label)));
+		for(GList *i = all; i; i = i->next) if(!g_strcmp0(gtk_widget_get_name(i->data), "hint")) {
+			GtkStyleContext *c = gtk_widget_get_style_context(i->data);
+			gtk_label_set_text(GTK_LABEL(i->data), text);
+			(wrong ? gtk_style_context_add_class : gtk_style_context_remove_class)(c, "wrong");
+		}
+		g_list_free(all);
+	}
+}
+static void finger_opens(void) { g_application_quit(g_application_get_default()); }      /* what the lock does after a right password: it opens as it ends */
+
 static void on_time(GObject *l, GParamSpec *s, View *v) { (void)l; (void)s; renew(v, &(Box){ 0, 0, 4000, 224 }, 0); }
 
 /* Whether the desktop is drawn by a graphics chip: the shell has noted it for all. */
@@ -1715,6 +1732,7 @@ void on_activation(struct GtkLock *lock, int id) {
 	char *path = wish();
 	S.wordy = !g_file_test(path, G_FILE_TEST_EXISTS);
 	g_free(path);
+	finger_begin(finger_says, finger_opens);
 	if(g_strcmp0(g_getenv("ASHREF_LOCK_MUSIC"), "no")) g_bus_get(G_BUS_TYPE_SESSION, NULL, bus_there, NULL);
 }
 

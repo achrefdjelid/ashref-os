@@ -12,7 +12,7 @@ import psutil
 
 from . import layer  # noqa: F401  (must come first: loads the layer-shell library before GTK)
 from . import glass
-from ..core import account, brightness, focus, fonts, forms, glprobe, guard, iconset, keyring, liner, localai, motion, paths, playing, plugins, rates, recording, sizes, snapshots, system, ui, usage, wfconfig
+from ..core import account, brightness, finger, focus, fonts, forms, glprobe, guard, iconset, keyring, liner, localai, motion, paths, playing, plugins, rates, recording, sizes, snapshots, system, ui, usage, wfconfig
 from ..core.reminders import Reminders
 from ..core.config import Settings
 from ..core.log import setup
@@ -131,6 +131,8 @@ class Shell(Adw.Application):
         self.drives = Drives(self)
         self.tries = Tries(self)
         GLib.timeout_add_seconds(90, self.tell_of_store)
+        GLib.timeout_add_seconds(45, self.tell_of_finger)
+        GLib.timeout_add_seconds(8, self.size_login)
         self.panel("clipboard")
         self.reminders, self.reminder_timer = Reminders(), 0
         self.arm_reminders()
@@ -184,6 +186,21 @@ class Shell(Adw.Application):
     def reminders_due(self):
         self.reminder_timer = 0
         self.arm_reminders()
+        return False
+
+    def tell_of_finger(self):
+        """Once: this computer has a reader for fingerprints, and nobody uses it yet."""
+        def look():
+            found = finger.reader()
+            return bool(found) and not finger.added(found["path"])
+
+        def said(unused):
+            if unused:
+                self.settings.set("finger.told", True)
+                self.notifications.post("Open the lock with your finger", "This computer has a reader for fingerprints. Add a finger, and the lock screen opens without typing.",
+                                        "auth-fingerprint-symbolic", actions=(("Add a finger", lambda: self.settings_page("lock")),))
+        if not self.settings.get("finger.told") and not Path("/run/live/medium").exists():
+            ui.run_async(look, said, lambda _e: None)
         return False
 
     def tell_of_store(self):
@@ -436,7 +453,7 @@ class Shell(Adw.Application):
                 if p := self.panels.pop(name, None):
                     p.dispose_panel()
             self.ready_soon()
-        if key in ("appearance.template", "appearance.accent"):
+        if key in ("appearance.template", "appearance.accent", "display.outputs", "display.size"):
             self.login_due = self.login_due or GLib.timeout_add(1500, self.dress_login)
         if key in ("appearance.effects", "appearance.high_contrast") or key.startswith("motion."):
             self.styler.apply()
@@ -480,11 +497,22 @@ class Shell(Adw.Application):
         s, name = self.settings, monitor.get_connector()
         return (s.get("display.outputs").get(name) or {}).get("scale") or s.get("display.size").get(name, 1.0)
 
+    def size_login(self) -> bool:
+        """The sign-in screen is told once how large each display is shown; after that only when something changes."""
+        try:
+            known = json.loads(Path("/var/lib/ashref/login-look.json").read_text()).get("scales") or {}
+        except (OSError, ValueError, AttributeError):
+            known = {}
+        if any(m.get_connector() not in known for m in self.connected()) and not Path("/run/live/medium").exists():
+            self.dress_login()
+        return False
+
     def dress_login(self) -> bool:
         """The login screen follows the template."""
         self.login_due = 0
         look, accent = self.settings.get("appearance.template"), self.settings.get("appearance.accent")
-        ui.run_async(lambda: system.ashrefd("SetLoginLook", "ss", look, accent), failed=lambda e: self.log.warning("login screen: %s", e))
+        scales = {m.get_connector(): self.scale_of(m) for m in self.connected() if m.get_connector()}
+        ui.run_async(lambda: system.ashrefd("SetLoginLook", "ssa{sd}", look, accent, scales), failed=lambda e: self.log.warning("login screen: %s", e))
         return False
 
     def apply_look(self):

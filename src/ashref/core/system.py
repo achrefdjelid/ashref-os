@@ -82,6 +82,12 @@ def can(method: str) -> bool:
         return False
 
 
+def battery_icon(percent: float, charging: bool) -> str:
+    """UPower's own names know four levels, and the battery looked full from 60 % on. There are pictures for every ten percent."""
+    level = max(0, min(100, int(percent / 10 + 0.5) * 10))
+    return f"battery-level-{level}{('-charged' if level == 100 else '-charging') if charging else ''}-symbolic"
+
+
 def battery() -> dict | None:
     """The combined battery reported by UPower, or None on machines without one."""
     path, name = "/org/freedesktop/UPower/devices/DisplayDevice", "org.freedesktop.UPower"
@@ -91,7 +97,7 @@ def battery() -> dict | None:
         return None
     if not p.get("IsPresent") or p.get("Type") != 2:
         return None
-    return {"percent": round(p["Percentage"]), "charging": p["State"] in (1, 4, 5), "icon": p["IconName"],
+    return {"percent": round(p["Percentage"]), "charging": p["State"] in (1, 4, 5), "icon": battery_icon(p["Percentage"], p["State"] in (1, 4, 5)),
             "to_empty": p["TimeToEmpty"], "to_full": p["TimeToFull"]}
 
 

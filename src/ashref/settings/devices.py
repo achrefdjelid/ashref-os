@@ -12,7 +12,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from ..core import fileops, keyring, nets, radios, rates, security, system
+from ..core import fileops, finger, keyring, nets, radios, rates, security, system
 from ..core.tone import test_tone
 from ..core.ui import Adw, Gio, GLib, Gtk, box, button, label, run_async
 from .widgets import Page, Rows, action, choice_row, duration_choices, info, note, secret_entry
@@ -697,11 +697,15 @@ class Lock(Page):
     """When the password is asked for. That is the same on every computer and not a choice; what can be put right here is the store of passwords."""
     def build(self):
         self.loading = True
-        g = self.group("Your password is always asked for", "This protects what is on this computer when somebody else opens it. It can't be switched off.")
+        self.always = g = self.group("Your password is always asked for", "This protects what is on this computer when somebody else opens it. It can't be switched off.")
         for icon, title, text in (("system-shutdown-symbolic", "After every start and restart", "The sign-in screen comes before the desktop"),
                                   ("weather-clear-night-symbolic", "After sleep, and when the lid was closed", "The screen is locked before the computer goes to sleep")):
             note(g, title, text, icon)
         self.away = note(g, "", "", "video-display-symbolic")
+        self.reader, self.fingers = None, self.group("Fingerprint", "A finger opens the lock screen, and the password goes on working beside it. After a start the password is asked for "
+                                                     "once, because it also opens your saved passwords.")
+        self.known = Rows(self.fingers)
+        self.fingers.set_visible(False)                  # until a reader was found
         action(self.group(), "When the screen goes off", "The lock follows it", "Screen and sleep", lambda: self.app.open_page("sleep"))
         self.switch(self.group("On the lock screen"), "lock.music", "What plays now", "The song with its cover and its keys. Anybody who passes by can see and use them")
         self.store = self.group("Saved passwords")
@@ -719,6 +723,7 @@ class Lock(Page):
         self.ask.set_active(security.asks())
         self.loading = False
         self.tell()
+        self.look_for_reader()
         self.store.set_visible(False)
         plain = keyring.state() == "open"
 
@@ -728,6 +733,34 @@ class Lock(Page):
             self.kept.set_subtitle("Whoever can read your home folder can read them. Locked with your password they open by themselves when you sign in" if plain else
                                    "That is why a grey window asks for it after a start. With the same password they open by themselves when you sign in")
         run_async(keyring.shut, seen, lambda _e: seen(False))
+
+    def look_for_reader(self):
+        def look():
+            found = finger.reader()
+            return found, finger.added(found["path"]) if found else []
+
+        def seen(got):
+            self.reader, there = got
+            self.fingers.set_visible(bool(self.reader))
+            self.always.set_title("Your password or your finger is always asked for" if there else "Your password is always asked for")
+            rows = []
+            for name in there:
+                row = Adw.ActionRow(title=finger.FINGERS[name])
+                row.add_prefix(Gtk.Image(icon_name="auth-fingerprint-symbolic"))
+                b = button(None, label="Remove", click=lambda name=name: self.forget(name))
+                b.set_valign(Gtk.Align.CENTER)
+                row.add_suffix(b)
+                rows.append(row)
+            row = Adw.ActionRow(title="Add another finger" if there else "Add a finger", subtitle="" if there else "This computer has a reader for fingerprints")
+            b = button(None, label="Add…", click=lambda: AddFinger(self, there), css=() if there else ("suggested-action",))
+            b.set_valign(Gtk.Align.CENTER)
+            row.add_suffix(b)
+            self.known.set(rows + [row] if len(there) < len(finger.FINGERS) else rows)
+        run_async(look, seen, lambda _e: None)
+
+    def forget(self, name: str):
+        self.run(lambda: finger.remove(self.reader["path"], name), what="The finger wasn't removed", after=self.look_for_reader,
+                 done=lambda _r: self.app.toast(f"{finger.FINGERS[name]} removed"))
 
     def tell(self):
         after = security.locks_after(self.settings)
@@ -767,6 +800,52 @@ class Lock(Page):
         if not self.loading:
             on = row.get_active()
             self.run(lambda: system.ashrefd("SetAskPassword", "b", on), what="The setting wasn't changed", after=self.shown)
+
+
+class AddFinger(Adw.Dialog):
+    """Lays one finger on the reader as often as it asks for, and shows how far that is."""
+    __gtype_name__ = "AshrefAddFinger"
+
+    def __init__(self, page: Lock, there: list[str]):
+        super().__init__(title="Add a finger", content_width=400)
+        self.page, self.work = page, None
+        self.free = [f for f in finger.FINGERS if f not in there]
+        self.which = choice_row("Finger", [finger.FINGERS[f] for f in self.free])
+        rows = Adw.PreferencesGroup()
+        rows.add(self.which)
+        self.sign = Gtk.Image(icon_name="auth-fingerprint-symbolic", pixel_size=72, css_classes=["dim-label"])
+        self.words = Gtk.Label(label="Choose a finger. Your password is asked for before it is added.", wrap=True, justify=Gtk.Justification.CENTER, width_chars=30, max_width_chars=36, height_request=44)
+        self.far = Gtk.ProgressBar()
+        self.go = button(None, label="Start", click=self.start, css=("suggested-action", "pill"))
+        self.go.set_halign(Gtk.Align.CENTER)
+        view = Adw.ToolbarView(content=box(self.sign, self.words, self.far, rows, self.go, vertical=True, spacing=18, margin_top=6, margin_bottom=24, margin_start=24, margin_end=24))
+        view.add_top_bar(Adw.HeaderBar())
+        self.set_child(view)
+        self.connect("closed", lambda _d: self.work and self.work.cancel())
+        self.present(page.app.get_active_window())
+
+    def start(self):
+        self.which.set_sensitive(False)
+        self.go.set_sensitive(False)
+        self.far.set_fraction(0)
+        self.say("One moment", 0.0, False)
+        self.work = finger.Adding(self.page.reader, self.free[self.which.get_selected()], self.say, self.ended)
+
+    def say(self, text: str, far: float, wrong: bool):
+        self.words.set_label(text)
+        self.far.set_fraction(far)
+        self.sign.set_css_classes(["error" if wrong else "accent" if far else "dim-label"])
+
+    def ended(self, problem: str | None):
+        self.go.set_sensitive(True)
+        if problem:
+            self.say(problem, 0.0, True)
+            self.which.set_sensitive(True)
+            self.go.set_label("Try again")
+            return
+        self.say("Done. From now on this finger opens the lock screen", 1.0, False)
+        self.go.set_visible(False)
+        self.page.look_for_reader()
 
 
 def spell(seconds: int) -> str:

@@ -26,7 +26,7 @@ PAGES = [  # id, title, keywords, icon
     ("mouse", "Mouse and touchpad", "pointer speed acceleration scroll scrolling wheel buttons left-handed cursor tap", "input-mouse-symbolic"),
     ("power", "Power and battery", "energy performance saver mode charge", "battery-symbolic"),
     ("sleep", "Screen and sleep", "suspend idle screen off never stay awake turn off shut down by itself minutes", "weather-clear-night-symbolic"),
-    ("lock", "Password and lock", "lock screen password login sign in restart wake lid sleep ask keyring saved passwords grey window authentication", "system-lock-screen-symbolic"),
+    ("lock", "Password and lock", "lock screen password fingerprint finger reader biometric login sign in restart wake lid sleep ask keyring saved passwords grey window authentication", "system-lock-screen-symbolic"),
     ("storage", "Storage", "disk partition drive usb mount space", "drive-harddisk-symbolic"),
     ("network", "Network", "wifi wi-fi internet ethernet wireless hotspot", "network-wireless-symbolic"),
     ("bluetooth", "Bluetooth", "headset pair wireless device", "bluetooth-symbolic"),

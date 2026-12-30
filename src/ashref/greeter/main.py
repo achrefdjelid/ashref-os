@@ -37,10 +37,16 @@ def login_look() -> tuple[str, str]:
 
 
 def fineness(monitor) -> float:
-    """How much larger everything has to be drawn. The compositor of this screen knows no scale, and a display with fine dots showed it half as large
-    as the desktop after it."""
+    """How much larger everything has to be drawn: as large as the desktop after it. The compositor of this screen knows no scale. What somebody chose
+    for this display goes first, else the size that suits it."""
     if monitor is None:
         return 1.0
+    try:
+        chosen = float(json.loads(LOOK.read_text())["scales"][monitor.get_connector()])
+        if sizes.STEPS[0] <= chosen <= sizes.STEPS[-1]:
+            return chosen / monitor.get_scale()
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
     found = next((sizes.suits(name, w, h, mm) for name, w, h, mm in sizes.connected() if name == monitor.get_connector()), 1.0)
     return max(1.0, found / monitor.get_scale())
 
@@ -71,7 +77,7 @@ class Greeter(Adw.Application):
             Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), p, Gtk.STYLE_PROVIDER_PRIORITY_USER)
         self.people = users()
         self.clock, self.date = label(css="g-clock", xalign=0.5), label(css="g-date", xalign=0.5)
-        logo = Gtk.Image(icon_name=account.LOGO, pixel_size=px(54), halign=Gtk.Align.CENTER, hexpand=True)          # nobody's own picture can be read before they log in
+        logo = Gtk.Image(icon_name=account.LOGO, pixel_size=px(42), halign=Gtk.Align.CENTER, hexpand=True)          # nobody's own picture can be read before they log in
         self.avatar = box(logo, halign=Gtk.Align.CENTER, css=("g-ring",))
         self.name = label(css="g-name", xalign=0.5)
         self.entry = Gtk.PasswordEntry(show_peek_icon=True, placeholder_text="Enter Password", css_classes=["g-entry"], hexpand=True)
@@ -80,12 +86,12 @@ class Greeter(Adw.Application):
         self.go = button("go-next-symbolic", tip="Log in", click=self.login, css=("g-go", "circular"))
         self.go.set_valign(Gtk.Align.CENTER)
         self.message = label(css="g-msg", xalign=0.5, wrap=True)
-        self.message.set_size_request(-1, px(20))
+        self.message.set_size_request(-1, px(16))
         self.say()
         self.picker = box(spacing=px(8), halign=Gtk.Align.CENTER, visible=len(self.people) > 1)
         self.toggles = []
         for i, (_u, full) in enumerate(self.people):
-            b = Gtk.ToggleButton(child=box(Adw.Avatar(size=px(26), text=full, show_initials=True), label(full), spacing=px(8)), css_classes=["g-user"])
+            b = Gtk.ToggleButton(child=box(Adw.Avatar(size=px(22), text=full, show_initials=True), label(full), spacing=px(8)), css_classes=["g-user"])
             if self.toggles:
                 b.set_group(self.toggles[0])
             b.connect("toggled", lambda b, i=i: b.get_active() and self.choose(i))
@@ -93,11 +99,11 @@ class Greeter(Adw.Application):
             self.picker.append(b)
         form = box(self.avatar, self.name, box(self.entry, self.go, halign=Gtk.Align.CENTER, css=("g-pill",)), self.message, self.picker, vertical=True,
                    valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER, css=("g-form",))
-        top = box(self.date, self.clock, vertical=True, valign=Gtk.Align.START, halign=Gtk.Align.CENTER, margin_top=px(36))
+        top = box(self.date, self.clock, vertical=True, valign=Gtk.Align.START, halign=Gtk.Align.CENTER, margin_top=px(40))
         foot = box(*[button(i, tip=t, click=lambda m=m: self.power(m), css=("g-power", "circular")) for i, t, m in (
             ("weather-clear-night-symbolic", "Suspend", "Suspend"), ("system-reboot-symbolic", "Restart", "Reboot"), ("system-shutdown-symbolic", "Shut down", "PowerOff")) if system.can(m)],
             spacing=px(10), halign=Gtk.Align.END, valign=Gtk.Align.END, margin_end=px(26), margin_bottom=px(26))
-        mark = box(Gtk.Image(icon_name="ashref-mark-symbolic", pixel_size=px(20)), label("Ashref OS", "g-mark"), spacing=px(9), halign=Gtk.Align.START, valign=Gtk.Align.END, margin_start=px(26), margin_bottom=px(34))
+        mark = box(Gtk.Image(icon_name="ashref-mark-symbolic", pixel_size=px(18)), label("Ashref OS", "g-mark"), spacing=px(9), halign=Gtk.Align.START, valign=Gtk.Align.END, margin_start=px(26), margin_bottom=px(34))
         layers = Gtk.Overlay(child=Gtk.Picture(file=Gio.File.new_for_path(str(theme.wallpaper("dark", look))), content_fit=Gtk.ContentFit.COVER))
         for w in (box(hexpand=True, vexpand=True, css=("g-shade",)), top, form, foot, mark):
             layers.add_overlay(w)

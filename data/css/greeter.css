@@ -1,23 +1,33 @@
 /* The words between @ signs are colours that ashref.core.theme.cover() fills in for the template in use. */
-window { font-family: "Quicksand", "Vazirmatn", sans-serif; color: @ink@; }
+window { font-family: "Quicksand", "Vazirmatn", sans-serif; font-size: 15px; color: @ink@; }
+/* Every length is given for a usual display; ashref.greeter.main multiplies them for one with finer dots. */
+image { -gtk-icon-size: 16px; }
 .g-shade { background: linear-gradient(to bottom, rgba(13, 26, 42, 0.34), rgba(13, 26, 42, 0.04) 42%, rgba(13, 26, 42, 0.46)); }
-.g-clock { font-family: "Quicksand", "Vazirmatn"; font-size: 92px; font-weight: 700; letter-spacing: -0.045em; font-feature-settings: "tnum"; text-shadow: 0 3px 24px rgba(8, 18, 31, 0.40); }
-.g-date { font-size: 18px; font-weight: 600; text-shadow: 0 1px 6px rgba(8, 18, 31, 0.5); }
-.g-form { margin-top: 84px; padding: 28px 34px 24px; border-radius: 28px; background: linear-gradient(to bottom, @pane@, @pane-low@);
-  border: 1px solid @edge@; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30), 0 26px 60px rgba(6, 15, 28, 0.46); }
-.g-name { font-size: 23px; font-weight: 700; letter-spacing: -0.01em; }
-.g-entry { min-width: 270px; min-height: 44px; border-radius: 22px; background: @well@; color: @ink@; padding: 0 18px; border: 1px solid @edge@;
-  box-shadow: inset 0 2px 4px rgba(6, 15, 28, 0.36); }
-.g-entry:focus-within { border-color: @accent-text@; outline: none; box-shadow: inset 0 2px 4px rgba(6, 15, 28, 0.36), 0 0 0 4px @glow@; }
-button.suggested-action { min-width: 44px; min-height: 44px; border-radius: 22px; background-image: linear-gradient(to bottom, @key@, @key-low@); color: @key-ink@;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.40), 0 5px 14px rgba(6, 15, 28, 0.34); }
-.g-msg { font-size: 15px; font-weight: 600; color: #ffe6e3; }
-.g-user { border-radius: 22px; padding: 5px 16px 5px 6px; background: @well@; color: @ink@; border: 1px solid @edge@; }
+/* The time, the ring with the mark, the name and the field are those of the lock screen (lock.css), here on a card of glass. */
+.g-date { font-size: 16px; font-weight: 600; text-shadow: 0 1px 7px rgba(6, 12, 24, 0.40); }
+.g-clock { font-family: "Quicksand", "Vazirmatn"; font-size: 105px; font-weight: 700; letter-spacing: -0.02em; font-feature-settings: "tnum"; margin-top: -11px;
+  color: rgba(255, 255, 255, 0.86); text-shadow: 0 2px 15px rgba(6, 12, 24, 0.30); }
+.g-form { margin-top: 98px; min-width: 321px; padding: 31px 36px 25px; border-radius: 30px; color: #ffffff;
+  background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.17), rgba(255, 255, 255, 0.07)), linear-gradient(to bottom, rgba(10, 14, 24, 0.30), rgba(10, 14, 24, 0.42));
+  border: 1px solid rgba(255, 255, 255, 0.30); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 21px 49px rgba(6, 12, 24, 0.40); }
+.g-ring { min-width: 76px; min-height: 76px; border-radius: 39px; background-color: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.34); box-shadow: 0 7px 18px rgba(6, 12, 24, 0.28); }
+.g-name { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; margin: 11px 0 15px; text-shadow: 0 1px 5px rgba(6, 12, 24, 0.55); }
+.g-pill { min-width: 279px; min-height: 43px; padding: 0 5px 0 5px; border-radius: 22px; background-color: rgba(10, 14, 24, 0.44); border: 1px solid rgba(255, 255, 255, 0.34); box-shadow: 0 5px 15px rgba(6, 12, 24, 0.26); }
+.g-pill:focus-within { border-color: rgba(255, 255, 255, 0.62); }
+.g-entry, .g-entry:focus-within { min-height: 41px; padding: 0 8px 0 11px; background: none; border: none; outline: none; box-shadow: none; color: #ffffff; caret-color: #ffffff; font-size: 14px; font-weight: 600; }
+.g-entry > text > placeholder { color: rgba(255, 255, 255, 0.66); }
+.g-entry image { color: rgba(255, 255, 255, 0.78); }
+.g-entry image:hover { color: #ffffff; }
+button.g-go { min-width: 33px; min-height: 33px; padding: 0; border-radius: 16px; background-image: linear-gradient(to bottom, @key@, @key-low@); color: @key-ink@; border: none; box-shadow: none; }
+button.g-go:hover { background-image: linear-gradient(to bottom, @key@, @key@); }
+.g-msg { font-size: 11px; font-weight: 600; margin-top: 11px; color: rgba(255, 255, 255, 0.86); text-shadow: 0 1px 5px rgba(6, 12, 24, 0.60); }
+.g-msg.wrong { color: #ffd9d4; font-weight: 700; }
+.g-user { margin-top: 14px; border-radius: 22px; padding: 5px 16px 5px 6px; background: @well@; color: @ink@; border: 1px solid @edge@; }
 .g-user:checked { background-image: linear-gradient(to bottom, @pill@, @pill-low@); color: @pill-ink@; }
-.g-power { min-width: 46px; min-height: 46px; border-radius: 23px; background: linear-gradient(to bottom, @pane@, @pane-low@); color: @ink@; border: 1px solid @edge@;
+.g-power { min-width: 42px; min-height: 42px; padding: 0; border-radius: 21px; background: linear-gradient(to bottom, @pane@, @pane-low@); color: @ink@; border: 1px solid @edge@;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 6px 16px rgba(6, 15, 28, 0.32); }
 .g-power:hover { background: linear-gradient(to bottom, @pane-lit@, @pane@); }
 .g-mark { font-weight: 700; letter-spacing: 0.01em; }
 /* a key answers at once when it is pressed */
-button.suggested-action, .g-power, .g-user { transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms ease; }
-button.suggested-action:active, .g-power:active, .g-user:active { transform: scale(0.97); }
+button.g-go, .g-power, .g-user { transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms ease; }
+button.g-go:active, .g-power:active, .g-user:active { transform: scale(0.97); }

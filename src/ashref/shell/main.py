@@ -122,7 +122,7 @@ class Shell(Adw.Application):
         GLib.timeout_add_seconds(60, self.count_minute)
         GLib.timeout_add(2500, self.went_back)
         self.warmed, self.ready_timer = set(), 0          # the panels that have been drawn once as they look now
-        self.ready_soon(3000)
+        self.ready_soon(1200)
         self.spaces = Keeper(self)
         layer.give_back = self.windows.give_back
         self.focus = Focus(self)
@@ -602,11 +602,12 @@ class Shell(Adw.Application):
         self.ready_timer = GLib.timeout_add(wait, lambda: self.ready_panels() and False)
 
     def ready_panels(self) -> None:
-        """Those that are opened most are built, and drawn once, before anybody asks for them: one step at a time, and none while a panel is open."""
+        """Those that are opened most are built, and drawn once, before anybody asks for them: one step at a time, and none while a panel is open
+        or a hand is at work or a program starts."""
         self.ready_timer = 0
         often = ("quick", "launcher", "apps", "center", *(("clipboard",) if self.settings.get("clipboard.enabled") else ()))
         monitor = self.focused_monitor()
-        if monitor is not None and not any(p.get_visible() for p in self.panels.values()):
+        if monitor is not None and not self.windows.busy and time.monotonic() > self.extras.still and not any(p.get_visible() for p in self.panels.values()):
             name = next((n for n in often if n not in self.panels), None) or next((n for n in often if n not in self.warmed), None)
             if name is None:
                 return
@@ -618,7 +619,7 @@ class Shell(Adw.Application):
                 self.warmed.add(name)
                 if not self.styler.software:              # without a graphics card there is nothing to make ready, only work to do
                     self.panels[name].warm(monitor)
-        self.ready_timer = GLib.timeout_add(700, lambda: self.ready_panels() and False)
+        self.ready_timer = GLib.timeout_add(300, lambda: self.ready_panels() and False)
 
     def toggle(self, name: str, monitor=None):
         p = self.panel(name)
@@ -846,6 +847,7 @@ class Shell(Adw.Application):
 
     # -- launching: every app runs in its own systemd scope, so it outlives the shell and has its own resource accounting
     def spawn(self, argv: list[str]):
+        self.extras.hurry(8)
         try:
             guard.start(argv)
         except OSError as e:

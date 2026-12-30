@@ -1,8 +1,8 @@
 # NVIDIA cards that run with NVIDIA's own driver may sleep while nobody uses them; the kernel wakes them when they are needed.
 # Not the sound chip: the kernel lets those sleep by itself that are known to wake again.
 ACTION=="add|bind", SUBSYSTEM=="pci", ATTR{vendor}=="0x10de", ATTR{class}=="0x030[02]*", DRIVER=="nvidia", TEST=="power/control", ATTR{power/control}="auto"
-# Intel graphics inside the processor: a higher lowest clock while the computer is plugged in, so that movements do not begin in jerks.
+# Intel graphics inside the processor: a higher lowest clock, unless a battery is nearly empty, so that movements do not begin in jerks.
 ACTION=="add", SUBSYSTEM=="drm", KERNEL=="card[0-9]", RUN+="/usr/lib/ashref/graphics-floor"
-ACTION=="add|change", SUBSYSTEM=="power_supply", ATTR{type}=="Mains|USB", RUN+="/usr/lib/ashref/graphics-floor"
+ACTION=="add|change", SUBSYSTEM=="power_supply", ATTR{type}=="Mains|USB|Battery", RUN+="/usr/lib/ashref/graphics-floor"
 # Laptops whose loudspeakers stay silent because the kernel does not know the model yet.
 ACTION=="add", SUBSYSTEM=="sound", KERNEL=="hwC*D*", RUN+="/usr/lib/ashref/speakers"

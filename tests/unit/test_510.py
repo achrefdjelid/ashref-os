@@ -1,4 +1,4 @@
-"""5.1.2: music and its words, what other players play, the lock screen's scene, windows that move into their icons."""
+"""5.1.3: music and its words, what other players play, the lock screen's scene, windows that move into their icons."""
 import json
 import os
 import re
@@ -203,6 +203,25 @@ class Lock(unittest.TestCase):
         self.assertIn("if(gtk_widget_get_realized(win->window)) on_window(win->window, v);", made)
         self.assertIn('<property name="invisible-char">●</property>', (ROOT / "data/css/lock.ui").read_text())
 
+    def test_the_sign_in_screen_grows_with_the_display(self):
+        from ashref.greeter import main
+        self.assertEqual(main.larger("a { min-width: 40px; margin: -14px 0 1.5px; opacity: 0.4; color: rgba(1, 2, 3, 0.5); }", 2),
+                         "a { min-width: 80px; margin: -28px 0 3px; opacity: 0.4; color: rgba(1, 2, 3, 0.5); }")
+
+        class Display:
+            def __init__(self, name, scale=1.0): self.name, self.scale = name, scale
+            def get_connector(self): return self.name
+            def get_scale(self): return self.scale
+        with mock.patch.object(main.sizes, "connected", return_value=[("eDP-1", 2880, 1800, (302, 189)), ("HDMI-A-1", 1920, 1080, (530, 300))]):
+            self.assertEqual([main.fineness(d) for d in (Display("eDP-1"), Display("eDP-1", 2.0), Display("HDMI-A-1"), Display("DP-9"), None)], [2.0, 1.0, 1.0, 1.0, 1.0])
+
+    def test_the_sign_in_screen_has_the_field_of_the_lock_screen(self):
+        source, sheet = (ROOT / "src/ashref/greeter/main.py").read_text(), (ROOT / "data/css/greeter.css").read_text()
+        self.assertIn('set_invisible_char("●")', source)
+        for part in ("g-ring", "g-pill", "g-go", "g-entry", "g-form"):
+            self.assertIn(part, source)
+            self.assertIn("." + part, sheet)
+
     def test_the_volume_can_be_changed_there(self):
         source, shell = (ROOT / "src/lock/music.c").read_text(), (ROOT / "src/ashref/shell/main.py").read_text()
         for key in ("RaiseVolume", "LowerVolume", "Mute", "Play", "Next", "Prev"):
@@ -301,7 +320,7 @@ class Quick(unittest.TestCase):
         from ashref.shell import extras
         told = []
         shell = N(status=N(battery={"charging": False, "percent": 60}, profile="balanced", profiles=["balanced"], set_quick=told.append, set_boost=lambda on: None), settings={"power.quick": "use"}, windows=N(used=False, busy=False))
-        me = N(shell=shell, quick=None, boost=False)
+        me = N(shell=shell, quick=None, boost=False, until=0.0)
         for used in (False, True, True, True, False, False):
             shell.windows.used = used
             extras.Extras.speed(me)
@@ -317,6 +336,80 @@ class Quick(unittest.TestCase):
         for battery, wished, used, profile, wanted in ((run, "use", True, "balanced", True), (full, "use", True, "balanced", True), (None, "always", True, "balanced", True), (run, "use", False, "balanced", False),
                                                        (low, "use", True, "balanced", False), (run, "never", True, "balanced", False), (run, "use", True, "power-saver", False), (run, "use", True, "performance", False)):
             self.assertIs(extras.boost_now(battery, wished, used, profile), wanted, (battery, wished, used, profile))
+
+    def test_at_its_fastest_until_what_was_started_is_there(self):
+        from types import SimpleNamespace as N
+        from ashref.shell import extras
+        told, now = [], [100.0]
+        shell = N(status=N(battery={"charging": False, "percent": 60}, profile="balanced", profiles=["balanced"], set_quick=lambda on: None, set_boost=told.append),
+                  settings={"power.quick": "use"}, windows=N(used=False, busy=False))
+        me = extras.Extras.__new__(extras.Extras)
+        me.shell, me.quick, me.boost, me.waited = shell, None, False, 0
+        timers = []
+        with mock.patch.object(extras.time, "monotonic", lambda: now[0]), mock.patch.object(extras.GLib, "timeout_add", lambda ms, f: timers.append((ms, f)) or len(timers)), \
+                mock.patch.object(extras.GLib, "source_remove"):
+            me.hurry(8)
+            now[0] += 2
+            me.arrived()                                   # the window is there: a little longer, and no more
+            self.assertEqual((told, timers[-1][0]), ([True], 1520))
+            self.assertEqual(me.still, now[0] + 1.5)       # and nothing else is made ready meanwhile
+            now[0] += 0.5
+            me.arrived()
+            self.assertEqual(len(timers), 2)
+            now[0] += 1.2
+            timers[-1][1]()
+            self.assertEqual(told, [True, False])
+            me.hurry(12, True)                             # the desktop itself: a window that opens meanwhile does not end it
+            me.arrived()
+            me.hurry(8)
+        self.assertEqual((told, me.until, me.still), ([True, False, True], now[0] + 12, now[0] + 8))
+        self.assertIn("time.monotonic() > self.extras.still", (ROOT / "src/ashref/shell/main.py").read_text().split("def ready_panels")[1].split("\n    def ")[0])
+
+    def test_no_picture_is_read_while_a_page_is_drawn(self):
+        """Neither one that is kept nor, after an update, the theme's: the page asks, draws nothing, and is told."""
+        import tempfile
+        import time
+        from types import SimpleNamespace as N
+        from ashref.core import picture
+        from ashref.core.ui import GLib, Gtk
+        with tempfile.TemporaryDirectory() as d:
+            png = Path(d, "a.png")
+            picture.GdkPixbuf.Pixbuf.new(picture.GdkPixbuf.Colorspace.RGB, True, 8, 64, 64).savev(str(png), "png", [], [])
+            broken = Path(d, "b.png")
+            broken.write_text("no picture")
+            found = lambda name, *_a: N(get_file=lambda: N(get_path=lambda: str(png if name == "a" else broken)), is_symbolic=lambda: False)
+            theme = N(lookup_icon=found, connect=lambda *_: None)
+            loop = GLib.MainContext.default()
+
+            def until(what):
+                end = time.monotonic() + 5
+                while not what() and time.monotonic() < end:
+                    loop.iteration(False)
+                self.assertTrue(what())
+            fresh = {k: type(getattr(picture, k))() for k in ("_held", "_asked", "_known", "_rough", "_broken")}
+            slow, make = [False], picture.make
+            with mock.patch.multiple(picture, FOLDER=Path(d, "kept"), _themes=[theme], **fresh), mock.patch.object(picture.Gdk.Display, "get_default"), \
+                    mock.patch.object(Gtk.IconTheme, "get_for_display", return_value=theme), \
+                    mock.patch.object(picture, "make", side_effect=lambda *a: (until_free(), make(*a))):
+                def until_free():
+                    while slow[0]:
+                        time.sleep(0.002)
+                told, slow[0] = [], True
+                ask = lambda name: picture.get(None, name, 20, lambda: told.append(name), patient=True)
+                self.assertIsNone(ask("a"))
+                until(lambda: told)                                           # the theme's is read; the right one is still being made
+                self.assertEqual(ask("a").get_width(), 64)
+                slow[0] = False
+                until(lambda: len(told) == 2)
+                self.assertEqual((ask("a").get_width(), dict(picture._rough), dict(picture._asked)), (20, {}, {}))
+                picture._held.clear()                                         # the next start: kept, only to be read
+                self.assertIsNone(ask("a"))
+                until(lambda: len(told) == 3)
+                self.assertEqual(ask("a").get_width(), 20)
+                self.assertIsNone(ask("b"))                                   # nobody can read it: the theme says what is shown, and it is not tried again
+                until(lambda: told[-1] == "b")
+                self.assertIsNotNone(ask("b"))
+                self.assertFalse(picture._asked)
 
     def test_the_chosen_mode_stays_the_chosen_one(self):
         from ashref.core import system

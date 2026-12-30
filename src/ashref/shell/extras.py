@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from pathlib import Path
 
 from ..core import ollama, paths, sets
@@ -60,6 +61,9 @@ def save_mode(name: str) -> None:
 
 
 class Extras:
+    still = 0.0                               # so long a program starts, and nothing is made ready beside it
+    until, start = 0.0, False                 # so long somebody waits for something that starts (monotonic), and whether that is the desktop
+
     def __init__(self, shell):
         self.shell, self.before, self.told = shell, saved_mode(), set()
         self.seen = {"sets": sets.state().get("time", 0), "ollama": ollama.state().get("time", 0)}
@@ -73,9 +77,36 @@ class Extras:
             self.watches.append(watch)
         shell.status.connect("changed", lambda *_: self.power())
         shell.windows.connect("in-use", lambda *_: self.speed())
+        shell.windows.connect("opened", lambda *_: self.arrived())
+        self.waited = 0
+        self.hurry(12, True)                  # what starts together with the desktop
         self.phone()
         GLib.timeout_add_seconds(3, self.came_back)
         GLib.timeout_add_seconds(6, self.offer_driver)
+
+    def hurry(self, seconds: float, start: bool = False):
+        """Something starts, and somebody waits for it: the full speed until it is there, for so long at the most."""
+        if not start:
+            self.still = time.monotonic() + seconds
+        if time.monotonic() + seconds <= self.until:
+            return
+        self.until, self.start = time.monotonic() + seconds, start
+        if self.waited:
+            GLib.source_remove(self.waited)
+
+        def over():
+            self.waited = 0
+            self.speed()
+            return False
+        self.waited = GLib.timeout_add(round(seconds * 1000) + 20, over)
+        self.speed()
+
+    def arrived(self):
+        """A window has opened: it still has to fill itself."""
+        self.still = time.monotonic() + 1.5
+        if not self.start and self.until > time.monotonic() + 1.5:
+            self.until = 0.0
+            self.hurry(1.5)
 
     # -- installed or fetched while nobody looked
     def news(self, name: str):
@@ -150,7 +181,7 @@ class Extras:
         st, wished = self.shell.status, self.shell.settings.get("power.quick")
         if not st.profiles:
             return
-        boost = boost_now(st.battery, wished, self.shell.windows.busy, st.profile)
+        boost = boost_now(st.battery, wished, self.shell.windows.busy or time.monotonic() < self.until, st.profile)
         if boost is not self.boost:
             self.boost = boost
             st.set_boost(boost)

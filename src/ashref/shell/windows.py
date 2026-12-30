@@ -41,7 +41,7 @@ def beside(g: dict, old: dict, new: dict) -> tuple[int, int, int, int] | None:
 class Windows(GObject.Object):
     __gsignals__ = {"changed": (GObject.SignalFlags.RUN_FIRST, None, ()),
                     "workspace": (GObject.SignalFlags.RUN_FIRST, None, ()),
-                    "in-use": (GObject.SignalFlags.RUN_FIRST, None, (bool,))}
+                    "in-use": (GObject.SignalFlags.RUN_FIRST, None, (bool,)), "opened": (GObject.SignalFlags.RUN_FIRST, None, ())}
 
     def __init__(self):
         super().__init__()
@@ -74,6 +74,8 @@ class Windows(GObject.Object):
             self.emit("in-use", self.used)
             return
         if e.get("event") == "view-mapped":
+            if (e.get("view") or {}).get("role") == "toplevel":
+                self.emit("opened")
             GLib.timeout_add(450, lambda: self.keep_inside() or False)       # when the window has opened
         if e.get("event", "").startswith(("view-", "wset-", "output-", "plugin-")) and not self._pending:
             self._pending = GLib.timeout_add(25, self._flush)  # merge bursts of events into one refresh

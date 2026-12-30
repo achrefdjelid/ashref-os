@@ -40,7 +40,7 @@ class Floor(unittest.TestCase):
     def run_it(self):
         subprocess.run(["sh", str(FLOOR), str(self.root)], check=True, timeout=10)
 
-    def test_half_on_mains_and_the_old_value_on_battery(self):
+    def test_half_until_the_battery_is_nearly_empty(self):
         lowest = self.chip()
         self.supply("BAT1", type="Battery")
         self.supply("ADP1", type="Mains", online=1)
@@ -48,12 +48,18 @@ class Floor(unittest.TestCase):
         self.assertEqual(lowest.read_text().strip(), "700")
         self.supply("ADP1", online=0)
         self.supply("ucsi", type="USB", online=1)         # a laptop with a plug of its own goes by the plug
+        for left, clock in ((80, "700"), (21, "700"), (20, "100"), (5, "100"), (22, "700")):
+            self.supply("BAT1", capacity=left)
+            self.run_it()
+            self.assertEqual(lowest.read_text().strip(), clock, left)
+        self.supply("BAT1", capacity=9)
+        self.supply("ADP1", online=1)
         self.run_it()
-        self.assertEqual(lowest.read_text().strip(), "100")
+        self.assertEqual(lowest.read_text().strip(), "700")
 
     def test_a_computer_without_a_battery_is_on_mains(self):
         lowest = self.chip(top=1200, low=300)
-        self.supply("mouse", type="Battery", scope="Device")
+        self.supply("mouse", type="Battery", scope="Device", capacity=4)
         self.run_it()
         self.assertEqual(lowest.read_text().strip(), "600")
 

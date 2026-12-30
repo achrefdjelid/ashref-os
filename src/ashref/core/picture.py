@@ -3,7 +3,8 @@
 The icon themes hold finished pictures in a few sizes (tools/icon_sizes.py). A display at 150 % asks for others: the graphics card then made a
 larger one smaller, or GTK drew for 200 % and had that reduced, and every icon was a little soft beside the same one on a web page. Here the
 picture is made from the drawing itself for the very number of dots it covers, once, by a thread, and kept on the disk. Until it is there the
-one of the theme is shown."""
+one of the theme is shown. That one is read by a thread too: read while the page was drawn, the pictures held the desktop for 285 ms at the
+first look at all applications, and for 600 ms after an update, when none was kept yet."""
 from __future__ import annotations
 
 import hashlib
@@ -24,11 +25,14 @@ MOST = 400                                                 # held in memory; a p
 _held: OrderedDict[str, Gdk.Texture] = OrderedDict()
 _asked: dict[str, list] = {}
 _known: dict[tuple, str] = {}                              # (icon, dots) -> key: to look in a theme takes 4 ms, and a page has thirty icons
+_rough: dict[str, Gdk.Texture] = {}                        # the theme's, for as long as the right one is being made
+_broken: set[str] = set()                                  # those nobody could read or make
 _themes: set = set()
 _pictures: weakref.WeakSet = weakref.WeakSet()            # every Picture there is
 _watched: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()     # window -> whether a look at its pictures is due
 REST = 150                                                 # milliseconds
 _hands: ThreadPoolExecutor | None = None                   # two: a page has thirty icons, and the desktop goes on meanwhile
+_eyes: ThreadPoolExecutor | None = None                    # only reads: nothing that is there already waits for one that has to be made
 
 
 def original(file: str) -> Path:
@@ -50,8 +54,9 @@ def make(source: Path, dots: int, to: Path) -> None:
     os.replace(part, to)
 
 
-def get(icon: Gio.Icon | None, name: str | None, dots: int, ready=None) -> Gdk.Paintable:
-    """The picture in `dots` x `dots`. `ready()` is called when a better one than this can be had by asking again."""
+def get(icon: Gio.Icon | None, name: str | None, dots: int, ready=None, patient: bool = False) -> Gdk.Paintable | None:
+    """The picture in `dots` x `dots`. `ready()` is called when a better one than this can be had by asking again. Who is `patient` gets None
+    while nothing has been read yet, and hears of it in any case."""
     theme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
     if theme not in _themes:
         _themes.add(theme)
@@ -78,24 +83,45 @@ def get(icon: Gio.Icon | None, name: str | None, dots: int, ready=None) -> Gdk.P
     if key in _held:
         _held.move_to_end(key)
         return _held[key]
+    if key in _broken:
+        return usual
+    to = FOLDER / f"{key}.png"
+    first = _rough.get(key) or (None if patient and ready else usual)
     if key in _asked:
         _asked[key].append(ready)
-        return usual
+        return first
     _asked[key] = [ready]
-    to = FOLDER / f"{key}.png"
+    drawn = usual.get_file().get_path() if usual.get_file() else None
 
-    def work():
-        """Read on a thread too: a page full of icons that were read as they were drawn held the desktop for 160 ms."""
+    def meanwhile(texture):
+        """The theme's picture is read, the right one still has to be made."""
+        if key in _asked:
+            _rough[key] = texture
+            waiting, _asked[key] = _asked[key], []         # they ask again, and are told again
+            for f in waiting:
+                if f:
+                    f()
+
+    def read():
         if to.is_file():
             try:
                 os.utime(to)                               # in use, see tidy()
-                return Gdk.Texture.new_from_filename(str(to))
+                texture = Gdk.Texture.new_from_filename(str(to))
             except (GLib.Error, OSError):                             # half a picture, after the power went
                 to.unlink(missing_ok=True)
-        make(source, dots, to)
-        return Gdk.Texture.new_from_filename(str(to))
+            else:
+                GLib.idle_add(lambda: done(texture) and False)
+                return
+        _hands.submit(job)
+        if drawn and drawn.endswith(".png"):               # to read a drawing takes as long as to make the picture
+            try:
+                rough = Gdk.Texture.new_from_filename(drawn)
+            except GLib.Error:
+                return
+            GLib.idle_add(lambda: meanwhile(rough) and False)
 
     def done(texture):
+        _rough.pop(key, None)
         _held[key] = texture
         while len(_held) > MOST:
             _held.popitem(last=False)
@@ -103,20 +129,28 @@ def get(icon: Gio.Icon | None, name: str | None, dots: int, ready=None) -> Gdk.P
             if f:
                 f()
 
+    def failed():
+        _rough.pop(key, None)
+        _broken.add(key)
+        for f in _asked.pop(key, ()):
+            if f:
+                f()
+
     def job():
         try:
-            texture = work()
+            make(source, dots, to)
+            texture = Gdk.Texture.new_from_filename(str(to))
         except Exception as e:                             # a drawing nobody can read, a full disk: the theme's picture stays
             ui.log.info("picture of %s: %s", source, e)
-            GLib.idle_add(lambda: _asked.pop(key, None) and False)
+            GLib.idle_add(failed)
             return
         GLib.idle_add(lambda: done(texture) and False)
-    global _hands
+    global _hands, _eyes
     if _hands is None:
-        _hands = ThreadPoolExecutor(2, "pictures")
+        _hands, _eyes = ThreadPoolExecutor(2, "pictures"), ThreadPoolExecutor(1, "reads")
         _hands.submit(tidy)
-    _hands.submit(job)
-    return usual
+    _eyes.submit(read)
+    return first
 
 
 def off(at: float, k: float) -> float:
@@ -235,7 +269,9 @@ class Picture(Gtk.Widget):
             return
         dots = max(1, round(self.size * k))
         if self.shown is None or k != self.sharp:
-            found = get(self.icon, self.called, dots, self.anew)
+            found = get(self.icon, self.called, dots, self.anew, patient=self.shown is None)
+            if found is None:
+                return                                     # it is being read, and drawn as soon as it is there
             if self.shown is None or not isinstance(found, Gtk.IconPaintable):
                 self.shown = found                         # else the one for the scale before does until the new one is made
             self.sharp = k

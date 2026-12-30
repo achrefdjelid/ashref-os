@@ -2,6 +2,17 @@
 
 The newest version comes first.
 
+## 5.1.3 (30 December 2026)
+
+A sign-in screen in the look of the lock screen, and a quicker start of everything.
+
+### New
+- The sign-in screen has the look of the lock screen: the time as large glass with the date above it, the logo of your template in a ring, your name, and one field with the eye and the arrow in it, all on a card of glass. It is as large as your display asks for.
+- Dots of the password are larger there too, and a line below says what to do or what went wrong.
+- The first opening is as smooth as the later ones: the applications, the Control Center and the menu are made ready earlier after signing in, and never while your hand is at work. Their icons are read beside the drawing, so the first look after an update is quick too.
+- What you start opens at the full speed of the processor until its window is there, and so does the desktop itself in its first seconds.
+- The graphics chip stays ready on battery too, so a window appears more evenly. At 20 % and below the laptop saves energy as before.
+
 ## 5.1.2 (28 December 2026)
 
 The lock screen with your music, and more speed under your hand.

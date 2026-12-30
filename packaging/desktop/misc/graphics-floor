@@ -1,26 +1,26 @@
 #!/bin/sh
-# The lowest clock of Intel graphics inside the processor, called by 60-ashref-power.rules at start-up and when the charger comes or goes.
+# The lowest clock of Intel graphics inside the processor, called by 60-ashref-power.rules at start-up and when something changes about the power.
 # Left alone, the chip begins every movement at its slowest and is still climbing when the movement is over, so a menu opens in jerks on a
-# large screen. On mains power it begins at half of its highest clock; on battery its own lowest clock comes back. A chip that nobody uses
-# sleeps in both cases. The first argument is another root folder, for the tests.
+# large screen. It begins at half of its highest clock, and at its own lowest one while a battery is nearly empty (20 %). A chip that nobody
+# uses sleeps in both cases. The first argument is another root folder, for the tests.
 root=${1:-}
 is() { [ "$(cat "$1/type" 2>/dev/null)" = "$2" ]; }
-battery=no plug=none
+battery=no plug=none left=100
 for p in "$root"/sys/class/power_supply/*; do
   # The battery of a mouse or a headset says scope=Device and does not make a computer a laptop.
-  if is "$p" Battery && [ "$(cat "$p/scope" 2>/dev/null)" != Device ]; then battery=yes; fi
+  if is "$p" Battery && [ "$(cat "$p/scope" 2>/dev/null)" != Device ]; then battery=yes; now=$(cat "$p/capacity" 2>/dev/null); [ "${now:-100}" -lt "$left" ] 2>/dev/null && left=$now; fi
   if is "$p" Mains; then [ "$plug" = in ] || plug=out; [ "$(cat "$p/online" 2>/dev/null)" = 1 ] && plug=in; fi
 done
 # A laptop without a "Mains" of its own is charged through USB.
 if [ $plug = none ]; then
   for p in "$root"/sys/class/power_supply/*; do if is "$p" USB && [ "$(cat "$p/online" 2>/dev/null)" = 1 ]; then plug=in; fi; done
 fi
-mains=yes; if [ $battery = yes ] && [ $plug != in ]; then mains=no; fi
+spare=no; if [ $battery = yes ] && [ $plug != in ] && [ "$left" -le 20 ]; then spare=yes; fi
 floor() {   # file with the lowest clock, file with the highest the chip can do, file with the lowest it can do
   [ -w "$1" ] && [ -r "$2" ] && [ -r "$3" ] || return 0
   top=$(cat "$2") low=$(cat "$3")
   [ "$top" -gt 0 ] 2>/dev/null && [ "$low" -ge 0 ] 2>/dev/null || return 0
-  if [ $mains = yes ]; then want=$((top / 2 / 50 * 50)); else want=$low; fi
+  if [ $spare = no ]; then want=$((top / 2 / 50 * 50)); else want=$low; fi
   [ "$want" -ge "$low" ] || want=$low
   [ "$(cat "$1")" = "$want" ] || echo "$want" > "$1" || true
 }

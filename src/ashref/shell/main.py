@@ -18,7 +18,7 @@ os.environ |= {"GDK_DEBUG": ",".join(filter(None, (KEPT["GDK_DEBUG"], "no-portal
 
 from . import layer  # noqa: E402,F401  (must come first: loads the layer-shell library before GTK)
 from . import glass
-from ..core import account, brightness, finger, focus, fonts, forms, glprobe, guard, iconset, keyring, liner, localai, motion, paths, playing, plugins, profiles, rates, receipt, recording, sizes, snapshots, system, ui, usage, wfconfig, why
+from ..core import account, brightness, finger, focus, fonts, forms, glprobe, guard, iconset, keyring, liner, motion, paths, playing, plugins, profiles, rates, receipt, recording, sizes, snapshots, system, ui, usage, wfconfig, why
 from ..core.alive import alive
 from ..core.reminders import Reminders
 from ..core.config import Settings
@@ -36,6 +36,7 @@ from .dimmer import Dimmer, Number
 from . import clipboard as copied
 from .clipboard import Clipboard
 from .drives import Drives
+from .dusk import Dusk
 from .extras import Extras
 from .focus import Focus
 from .privacy import Privacy
@@ -126,6 +127,7 @@ class Shell(Adw.Application):
         self.recorder = Recorder(self)
         self.recorder.connect("changed", lambda *_: self.notifications.covered())
         self.osd = Osd(self)
+        self.dusk = Dusk(self)
         self.island = Island(self)
         self.agent = Agent(self)
         self.agent.start()
@@ -336,6 +338,7 @@ class Shell(Adw.Application):
                 for strut in self.struts[m]:
                     strut.present()
         self.apply_dimming()
+        self.island.moved()                                 # the main display, or what lies on it, may be another now
         ui.run_async(brightness.find_monitors)              # which displays take brightness commands
         GLib.timeout_add(300, self.fit_displays)
         GLib.timeout_add(1500, self.faster_displays)
@@ -794,10 +797,11 @@ class Shell(Adw.Application):
             self.logout()
         elif action == "theme":
             s.set("appearance.scheme", "light" if s.get("appearance.scheme") == "dark" else "dark")
-        elif action in ("assistant-setup-small", "assistant-setup-large"):      # chosen in Settings: fetch it, and show how far it is
-            self.panel("assistant").fetch.begin(localai.MODELS[action.rsplit("-", 1)[1]])
-            if not self.panel("assistant").is_open():
-                self.toggle("assistant")
+        elif action == "assistant-sign-in":
+            self.panel("assistant").sign_in()
+        elif action == "assistant-account":     # signed out in Settings
+            if "assistant" in self.panels:
+                self.panels["assistant"].signed(None)
         elif action == "reminders":             # the Clock app changed the list
             self.arm_reminders()
         elif action.startswith("space-"):
@@ -818,7 +822,7 @@ class Shell(Adw.Application):
             focus.begin(s, name, int(minutes) if minutes.isdigit() else s.get("focus.length"))
         elif action == "record":                # a key that starts the recorder, and ends a recording
             recording.stop() if self.recorder.now else self.spawn(["ashref-app", "recorder"])
-        elif action.startswith(("undo-last", "routine ")):
+        elif action.startswith("undo-last"):
             self.acts.do(action)
         elif action.startswith("profile-"):
             self.profile(action.removeprefix("profile-"))

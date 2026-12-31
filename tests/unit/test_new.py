@@ -1,5 +1,4 @@
-"""Unit tests for what version 2.0 brought: arranging displays, the Store's catalogue, the clock, the assistant's own
-language model (against stand-ins: no model and no network are needed).
+"""Unit tests for what version 2.0 brought: arranging displays, the Store's catalogue, the clock.
 
 python3 -m unittest discover -s tests/unit"""
 import datetime as dt
@@ -20,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, os.environ.get("ASHREF_CODE") or str(ROOT / "src"))
-from ashref.core import ai, catalogue, layout, localai  # noqa: E402
+from ashref.core import catalogue, layout  # noqa: E402
 
 
 class Temp(unittest.TestCase):
@@ -107,139 +106,6 @@ class Clock(unittest.TestCase):
         self.assertEqual(self.clock.seconds_until(22, 45, now), 900)
         self.assertEqual(self.clock.seconds_until(6, 30, now), 8 * 3600)
         self.assertEqual(self.clock.seconds_until(22, 30, now), 86400)
-
-
-class Server(http.server.BaseHTTPRequestHandler):
-    data, whole, seen = b"", True, []
-
-    def do_GET(self):
-        start = int(re.match(r"bytes=(\d+)-", self.headers["Range"])[1])
-        Server.seen.append(start)
-        part = Server.data[start:]
-        cut = len(part) // 2 if not Server.whole else len(part)
-        self.send_response(206)
-        self.send_header("Content-Length", str(len(part)))
-        self.end_headers()
-        self.wfile.write(part[:cut])
-        Server.whole = True
-
-    def log_message(self, *_):
-        pass
-
-
-class Model(Temp):
-    def setUp(self):
-        super().setUp()
-        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Server)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        self.addCleanup(self.server.server_close)
-        self.addCleanup(self.server.shutdown)
-        Server.data, Server.whole, Server.seen = os.urandom(900_000), True, []
-        self.model = localai.Model("t", "Test", "", f"http://127.0.0.1:{self.server.server_port}/m.gguf", len(Server.data), hashlib.sha256(Server.data).hexdigest(), 1)
-        p = unittest.mock.patch.object(localai, "FOLDER", self.dir)
-        p.start()
-        self.addCleanup(p.stop)
-
-    def test_download(self):
-        shares = []
-        localai.download(self.model, shares.append, lambda: False)
-        self.assertTrue(self.model.ready())
-        self.assertEqual((self.model.path.read_bytes(), shares[-1]), (Server.data, 1.0))
-
-    def test_it_goes_on_where_it_stopped(self):
-        self.model.path.with_suffix(".part").write_bytes(Server.data[:300_000])
-        localai.download(self.model, lambda _s: None, lambda: False)
-        self.assertEqual((Server.seen, self.model.path.read_bytes() == Server.data), ([300_000], True))
-
-    def test_a_wrong_file_is_thrown_away(self):
-        self.model.path.with_suffix(".part").write_bytes(b"x" * 300_000)
-        with self.assertRaises(localai.LocalError):
-            localai.download(self.model, lambda _s: None, lambda: False)
-        self.assertEqual(list(self.dir.iterdir()), [])
-
-    def test_stopping_keeps_what_arrived(self):
-        localai.download(self.model, lambda _s: None, lambda: bool(Server.seen))
-        self.assertFalse(self.model.ready())
-
-
-class Questions(unittest.TestCase):
-    def test_only_questions_of_fact_are_looked_up(self):
-        for q in ("Who invented the telephone?", "كم عدد ولايات الجزائر؟", "شكون هو الأمير عبد القادر؟", "quelle est la hauteur de la tour Eiffel ?"):
-            self.assertTrue(localai.wants_facts(q), q)
-        for q in ("write a poem about the sea", "اكتبلي رسالة لصاحبي", "واش راك؟", "how are you?", "what is my password?", "كيف حالك؟", "translate this: hello?", "x" * 400 + "?"):
-            self.assertFalse(localai.wants_facts(q), q)
-
-    def test_only_the_subject_leaves_the_computer(self):
-        self.assertEqual(localai.keywords("Can you tell me who invented the telephone please?"), "invented telephone")
-        self.assertEqual(localai.keywords("كم عدد ولايات الجزائر؟"), "ولايات الجزائر")
-        self.assertEqual(localai.keywords("عاصمة الجزائر وكم عدد ولاياتها؟"), "عاصمة الجزائر ولايات")
-        self.assertEqual(localai.keywords("C'est quoi l'intelligence artificielle ?").split()[-2:], ["intelligence", "artificielle"])
-
-    def test_articles_about_something_else_are_dropped(self):
-        self.assertTrue(localai.fits_question("ولايات الجزائر", "ولايات الجزائر", "التقسيم الإداري"))
-        self.assertFalse(localai.fits_question("السما زرقا", "مصطفى الزرقا", "فقيه سوري"))
-        self.assertEqual([localai.language(t) for t in ("السلام", "Où est la gare ?", "Where is it?")], ["ar", "fr", "en"])
-
-
-class BuiltIn(Temp):
-    def ask(self, bot, text):
-        said = []
-        bot.ask(text, said.append, None, lambda: False)
-        return "".join(said)
-
-    def test_commands_first_then_the_model(self):
-        run, sent = [], []
-        tool = ai.Tool("set_volume", "", {"percent": {"type": "integer"}}, lambda percent: run.append(percent) or "done")
-        bot = ai.BuiltIn({"set_volume": tool}, "small", False)
-        with unittest.mock.patch.object(localai, "FOLDER", self.dir):
-            self.assertEqual((self.ask(bot, "volume 30"), run), ("done", [30]))
-            self.assertIn("لاباس", self.ask(bot, "واش راك؟"))
-            with self.assertRaises(ai.NeedsModel):
-                self.ask(bot, "why is the sky blue?")
-
-        class Engine:
-            def start(self, model, cancelled): pass
-
-            def chat(self, messages, on_text, cancelled):
-                sent.append(messages)
-                on_text("Because.")
-                return "Because."
-        with unittest.mock.patch.object(localai.Model, "ready", lambda _s: True), unittest.mock.patch.object(localai, "ENGINE_PROCESS", Engine()):
-            self.assertEqual(self.ask(bot, "why is the sky blue?"), "Because.")
-            self.ask(bot, "and at night?")
-        self.assertEqual([m["role"] for m in sent[1]], ["system", "user", "assistant", "user"])
-        self.assertEqual(sent[1][1]["content"], "why is the sky blue?")
-
-    def test_the_assistant_opens_a_space(self):
-        run = []
-        bot = ai.BuiltIn({"open_space": ai.Tool("open_space", "", {"name": {"type": "string"}}, lambda name: run.append(name) or "opened"),
-                          "switch_workspace": ai.Tool("switch_workspace", "", {"number": {"type": "integer"}}, lambda number: run.append(number) or "there")}, "small", False)
-        for text, name in (("open study workspace", "study"), ("open my clinic space", "clinic"), ("workspace 3", 3), ("افتح مساحة الدراسة", None)):
-            self.assertIn(self.ask(bot, text), ("opened", "there"), text)
-            if name:
-                self.assertEqual(run[-1], name, text)
-
-    def test_looked_up_text_is_named_and_not_kept(self):
-        sent = []
-
-        class Engine:
-            def start(self, model, cancelled): pass
-
-            def chat(self, messages, on_text, cancelled):
-                sent.append(messages[-1]["content"])
-                return "69"
-        bot = ai.BuiltIn({}, "small", True)
-        with unittest.mock.patch.object(localai.Model, "ready", lambda _s: True), unittest.mock.patch.object(localai, "ENGINE_PROCESS", Engine()), \
-                unittest.mock.patch.object(localai, "look_up", lambda _t: [("Title", "Beginning", "https://example.org/a")]):
-            self.assertIn("[Title](https://example.org/a)", self.ask(bot, "كم عدد ولايات الجزائر؟"))
-        self.assertIn("Beginning", sent[0])
-        self.assertEqual(bot.messages[0]["content"], "كم عدد ولايات الجزائر؟")
-
-    def test_the_engine_is_shut_in(self):
-        line = localai.Engine().command(localai.MODELS["small"])
-        self.assertIn("--unshare-all", line)           # no network
-        self.assertNotIn(str(Path.home()), [a for i, a in enumerate(line) if line[i - 1] in ("--bind", "--ro-bind")])
-        self.assertTrue(line[line.index("--host") + 1].endswith(".sock"))
 
 
 if __name__ == "__main__":

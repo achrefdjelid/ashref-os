@@ -692,7 +692,7 @@ class Power(Page):
         if self.loading or not self.profiles:
             return
         name = self.profiles[row.get_selected()]
-        self.run(lambda: system.choose_mode(name), what="Couldn't change the power mode")
+        self.run(lambda: system.choose_mode(name), what="Couldn't change the power mode", after=self.shown)          # the mode that is really on
 
 
 TIMES = [60, 120, 180, 300, 600, 900, 1200, 1500, 1800, 2700, 3600, 7200, 10800, 18000, 0]

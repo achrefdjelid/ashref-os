@@ -1017,6 +1017,12 @@ class ashref_overview_t : public wf::plugin_interface_t, public wf::per_output_t
         }
     };
 
+    /* Any program of the user can send anything here, and nobody above catches what the reader of it throws: that would end the session. */
+    static bool is_wanted(const nlohmann::json& data)
+    {
+        return !data.is_object() || !data.contains("wanted") || !data["wanted"].is_boolean() || data["wanted"].get<bool>();
+    }
+
   public:
     void init() override
     {
@@ -1025,7 +1031,7 @@ class ashref_overview_t : public wf::plugin_interface_t, public wf::per_output_t
         wf::get_core().bindings->add_activator(key, &on_key);
         others->register_method("ashref-overview/show", [=] (nlohmann::json data)
         {
-            show(wf::get_core().seat->get_active_output(), data.value("wanted", true));
+            show(wf::get_core().seat->get_active_output(), is_wanted(data));
             return wf::ipc::json_ok();
         });
         wf::get_core().connect(&on_button);

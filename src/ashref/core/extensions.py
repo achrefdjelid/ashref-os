@@ -23,7 +23,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat, PublicFormat
 
-from . import paths
+from . import fence, paths
 
 API = 1
 ENDING = ".ashx"
@@ -305,7 +305,9 @@ def container(x: Extension, home_: Path | None = None, root: Path = Path("/")) -
             args += ["--ro-bind-try", str(folder_of(k, home_)), f"/files/{k}"]
     for k, v in {"PATH": "/usr/bin", "HOME": "/data", "LANG": os.environ.get("LANG", "C.UTF-8"), "PYTHONPATH": "/sdk", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUNBUFFERED": "1", "ASHREF_DATA": "/data"}.items():
         args += ["--setenv", k, v]
-    return [*args, "--chdir", "/extension", "--", "/usr/bin/python3", f"/extension/{x.run}"]
+    # The number of programs is limited inside: outside, everything this person runs would count.
+    args += ["--chdir", "/extension", "--", "/usr/bin/prlimit", f"--nproc={PROCESSES}", "/usr/bin/python3", f"/extension/{x.run}"]
+    return fence.scoped(args) if "internet" in x.may else args
 
 
 def folder_of(name: str, home_: Path) -> Path:

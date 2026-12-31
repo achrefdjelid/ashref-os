@@ -10,7 +10,7 @@ shim-signed efibootmgr cryptsetup cryptsetup-initramfs os-prober systemd-zram-ge
 # --- firmware and microcode
 firmware-linux-free firmware-misc-nonfree firmware-amd-graphics firmware-intel-graphics firmware-intel-misc
 firmware-intel-sound firmware-sof-signed firmware-iwlwifi firmware-realtek firmware-atheros firmware-mediatek
-firmware-brcm80211 firmware-nvidia-graphics intel-microcode amd64-microcode bluez-firmware
+firmware-brcm80211 firmware-nvidia-graphics firmware-cirrus intel-microcode amd64-microcode bluez-firmware
 
 # --- network and bluetooth
 network-manager wpasupplicant iw rfkill wireless-regdb iproute2 iputils-ping netbase ca-certificates curl wget

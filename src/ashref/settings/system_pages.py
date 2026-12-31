@@ -556,7 +556,9 @@ class Updates(Page):
         def go():
             import copy
             from ..core.config import SCHEMA
-            self.settings.update({k: copy.deepcopy(o.default) for k, o in SCHEMA.items() if k != "session.welcomed"})
+            # what protects, what is kept elsewhere and what was added stays: the question below does not speak of it
+            kept = ("privacy.", "backup.", "focus.", "extensions.", "plugins.", "assistant.")
+            self.settings.update({k: copy.deepcopy(o.default) for k, o in SCHEMA.items() if k != "session.welcomed" and not k.startswith(kept)})
             self.app.toast("Desktop settings were reset")
         self.app.confirm("Reset desktop settings?", "Theme, wallpaper, panel, input, power and search settings return to their defaults. Your files and apps are not touched.",
                          "Reset", go, destructive=True)

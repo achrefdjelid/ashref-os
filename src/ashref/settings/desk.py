@@ -66,7 +66,7 @@ class Home(Page):
             line("display", f"{len(outs)} displays" if len(outs) > 1 else f"{mode['width']} × {mode['height']}, {mode['refresh']:.0f} Hz" if mode else "")
             line("sound", f"Volume {audio['volume']}%" + (" (muted)" if audio["muted"] else "") if audio else "No output device")
             line("network", {"wifi": "Wi-Fi connected", "wired": "Cable connected", "connecting": "Connecting"}.get(shell.get("network"), "Not connected"))
-            line("bluetooth", "Devices nearby" if any(Path("/sys/class/bluetooth").glob("hci*")) else "No adapter")
+            line("bluetooth", "Adapter found" if any(Path("/sys/class/bluetooth").glob("hci*")) else "No adapter")
             line("power", f"Battery {battery['percent']}%" if battery else "Screen, sleep and lock")
             new = up["available"]
             self.state.set_label(f"Update to {new}" if new else "Up to date" if up["checked"] else "Updates")

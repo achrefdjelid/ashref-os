@@ -1,4 +1,4 @@
-"""Optional parts of the system: developer tools, the graphics driver, the offline assistant and the link to a phone.
+"""Optional parts of the system: developer tools, the graphics driver and the link to a phone.
 
 The groups at the top are also used by the Welcome tour, so both show the same state and do the same work."""
 from __future__ import annotations
@@ -8,7 +8,7 @@ import pwd
 import grp
 from pathlib import Path
 
-from ..core import ollama, phone, sets, system
+from ..core import phone, sets, system
 from ..core.ui import Adw, GLib, Gtk, button, label, run_async
 from .widgets import Page, Rows, note
 
@@ -170,139 +170,6 @@ def restarted_since(when: float) -> bool:
     return psutil.boot_time() > when
 
 
-class OfflineGroup(Adw.PreferencesGroup):
-    """The offline assistant (Ollama): what suits this computer, what would be downloaded, and the switch."""
-
-    def __init__(self, app):
-        super().__init__(title="Offline assistant", description="An AI model that runs on this computer with Ollama. It is off until you turn it on, and after the download it works without internet. "
-                                                                "It never runs a command before you have seen it and allowed it.")
-        self.app, self.settings, self.here, self.mark = app, app.settings, None, None
-        self.advice = Adw.ActionRow(title="Looking at this computer…", subtitle_lines=6)
-        self.advice_icon = Gtk.Image(icon_name="ashref-chip-symbolic")
-        self.advice.add_prefix(self.advice_icon)
-        self.add(self.advice)
-        self.switch = Adw.SwitchRow(title="Offline assistant", subtitle="Answers questions and carries out what you allow. Off frees its memory; the files stay.", visible=False)
-        self.switch.connect("notify::active", self.switched)
-        self.add(self.switch)
-        self.now, self.bar = progress_row()
-        stop = button(label="Stop", click=lambda: (ollama.cancel(), self.look()))
-        stop.set_valign(Gtk.Align.CENTER)
-        self.now.add_suffix(stop)
-        self.stop = stop
-        self.now.set_visible(False)
-        self.add(self.now)
-        self.rows = {}
-        for m in ollama.MODELS:
-            row = Adw.ActionRow(title=m.title, subtitle=m.about, subtitle_lines=3)
-            use = button(label="Download", click=lambda m=m: self.use(m))
-            drop = button("user-trash-symbolic", tip="Delete this model", css=("flat",), click=lambda m=m: self.drop(m))
-            for b in (use, drop):
-                b.set_valign(Gtk.Align.CENTER)
-                row.add_suffix(b)
-            self.add(row)
-            self.rows[m.name] = row, use, drop
-        self.gone = Adw.ActionRow(title="Remove it completely", visible=False)
-        b = button(label="Remove…", css=("destructive-action",), click=self.remove)
-        b.set_valign(Gtk.Align.CENTER)
-        self.gone.add_suffix(b)
-        self.add(self.gone)
-        self.loading, self.have = False, []
-        Follow(self, self.look)
-        run_async(ollama.here, self.show_here)
-
-    def show_here(self, here: dict):
-        self.here = here
-        gpu = here["gpu"]["name"]
-        self.advice.set_title(here["title"])
-        self.advice.set_subtitle(GLib.markup_escape_text(here["text"] + (f" Graphics: {gpu}." if gpu else "")))
-        self.advice_icon.set_from_icon_name("dialog-warning-symbolic" if here["level"] == "no" else "ashref-chip-symbolic")
-        self.mark = None
-        self.look()
-
-    def look(self):
-        now, busy = ollama.state(), ollama.busy()
-        self.now.set_visible(busy or now.get("phase") == "failed")
-        self.bar.set_visible(busy); self.stop.set_visible(busy)
-        if busy:
-            m = ollama.model(now.get("model", ""))
-            self.now.set_title({"download": "Downloading the engine", "unpack": "Unpacking the engine", "model": "Downloading the model"}[now["phase"]])
-            self.now.set_subtitle(f"{now.get('done', 0) / GB:.2f} of {now.get('total', 0) / GB:.1f} GB" + (f" · {m.title}" if m else "") + ". You can close this window.")
-            self.bar.set_fraction(min(1.0, now.get("share", 0)))
-        elif now.get("phase") == "failed":
-            self.now.set_title("The download didn't finish")
-            self.now.set_subtitle(GLib.markup_escape_text(now.get("error", "")))
-        mark = now.get("phase"), busy, self.settings.get("ai.provider"), self.settings.get("ai.ollama_model")
-        if mark != self.mark:
-            self.mark = mark
-            run_async(self.read, self.show_have)
-
-    @staticmethod
-    def read() -> dict:
-        there = ollama.installed()
-        found = {"there": there, "on": there and ollama.running(), "space": ollama.space() if there else 0, "have": ollama.on_disk() if there else []}
-        return found
-
-    def show_have(self, found: dict):
-        self.have, busy, there = found["have"], ollama.busy(), found["there"]
-        ours = self.settings.get("ai.provider") == "ollama" and self.settings.get("ai.ollama_url") == ollama.URL
-        self.loading = True
-        self.switch.set_visible(there and bool(self.have) and not busy)
-        self.switch.set_active(found["on"] and ours)
-        self.loading = False
-        self.gone.set_visible(there and not busy)
-        self.gone.set_subtitle(f"Frees {found['space'] / GB:.1f} GB. Commands go on working without it.")
-        for m in ollama.MODELS:
-            row, use, drop = self.rows[m.name]
-            has, best = m.name in self.have, self.here and self.here["model"] == m.name and self.here["level"] != "no"
-            size = "On this computer" if has else f"{m.size / GB:.1f} GB" + ("" if there else f" + {ollama.SIZE / GB:.1f} GB for the engine, once") + " to download"
-            row.set_subtitle(GLib.markup_escape_text(f"{m.about}.\n{size}" + (" · Suits this computer" if best else "")))
-            used = has and ours and self.settings.get("ai.ollama_model") == m.name
-            use.set_label("In use" if used else "Use" if has else "Download")
-            use.set_sensitive(not busy and not used and not live())
-            use.set_css_classes(["suggested-action"] if best and not has else [])
-            drop.set_visible(has and not busy)
-
-    def use(self, m):
-        if m.name in self.have:
-            self.settings.update({"ai.provider": "ollama", "ai.ollama_url": ollama.URL, "ai.ollama_model": m.name})
-            return self.run(lambda: ollama.switch(True))
-        total, here = ollama.needed(m.name), self.here or {}
-        need = (here.get("memory", 0) / 1024 ** 3) < {8: 7, 16: 14.5}[m.memory]
-        body = f"{total / GB:.1f} GB are downloaded once: " + (f"{ollama.SIZE / GB:.1f} GB for the engine and {m.size / GB:.1f} GB for the model." if not ollama.installed() else "the model.") + " After that it works without internet."
-        if need:
-            body += f"\n\nNot recommended: this model needs {m.memory} GB of memory and this computer has {here.get('memory', 0) / 1024 ** 3:.1f} GB. It can become very slow, and programs may close by themselves."
-        self.app.confirm(f"Download “{m.title}”?" if not need else "Download it all the same?", body, f"Download {total / GB:.1f} GB", lambda: self.run(lambda: ollama.start(m.name)), destructive=need)
-
-    def run(self, work):
-        def done(_r=None):
-            self.mark = None
-            self.look()
-        run_async(work, done, lambda e: (self.app.error("That didn't work", e), done()))
-
-    def switched(self, row, _p):
-        if self.loading:
-            return
-        on = row.get_active()
-        if on:
-            name = self.settings.get("ai.ollama_model")
-            self.settings.update({"ai.provider": "ollama", "ai.ollama_url": ollama.URL, "ai.ollama_model": name if name in self.have else self.have[0]})
-        else:
-            self.settings.set("ai.provider", "local-commands")
-        self.run(lambda: ollama.switch(on))
-
-    def drop(self, m):
-        self.app.confirm(f"Delete “{m.title}”?", f"This frees {m.size / GB:.1f} GB. It can be downloaded again.", "Delete", lambda: self.run(lambda: ollama.drop(m.name)))
-
-    def remove(self):
-        def gone():
-            ollama.remove()
-        def go():
-            if self.settings.get("ai.provider") == "ollama":
-                self.settings.update({"ai.provider": "local-commands", "ai.ollama_model": ""})
-            self.run(gone)
-        self.app.confirm("Remove the offline assistant?", "The engine and all of its models are deleted from this computer. Your conversations stay until you clear them.", "Remove", go)
-
-
 # ------------------------------------------------------------------------------------------------------------- pages
 def in_docker() -> bool:
     try:
@@ -440,4 +307,4 @@ class Phone(Page):
 
 
 PAGES = {"developer": Developer, "driver": Driver, "phone": Phone}
-__all__ = ["PAGES", "SetsGroup", "DriverGroup", "OfflineGroup"]
+__all__ = ["PAGES", "SetsGroup", "DriverGroup"]

@@ -76,6 +76,10 @@ class Index:
                 if e.name.startswith(".") or e.name in SKIP_DIRS or e.is_symlink():
                     continue
                 try:
+                    e.path.encode()                          # a name that isn't UTF-8 (old archive, stick) can't be kept in the database
+                except UnicodeEncodeError:
+                    continue
+                try:
                     st = e.stat(follow_symlinks=False)
                 except OSError:
                     continue

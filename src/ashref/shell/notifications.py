@@ -37,6 +37,21 @@ def raw_texture(image: tuple) -> Gdk.Texture | None:
     return Gdk.MemoryTexture.new(w, h, fmt, GLib.Bytes.new(raw), stride)
 
 
+def arguments(params: GLib.Variant) -> list:
+    """What Notify was called with. The bytes of a picture are taken as one block: unpacked one by one, a large one held the desktop
+    up for seconds."""
+    hints, entries = {}, params.get_child_value(6)
+    for i in range(entries.n_children()):
+        entry = entries.get_child_value(i)
+        value = entry.get_child_value(1).get_variant()
+        if value.get_type_string() == "(iiibiiay)":
+            hint = (*(value.get_child_value(n).unpack() for n in range(6)), value.get_child_value(6).get_data_as_bytes().get_data() or b"")
+        else:
+            hint = value.unpack()
+        hints[entry.get_child_value(0).get_string()] = hint
+    return [hints if i == 6 else params.get_child_value(i).unpack() for i in range(8)]
+
+
 def plain(body: str) -> str:
     """Notification bodies may contain simple markup. Show the text only; never render untrusted markup."""
     return html.unescape(re.sub(r"<[^<>]{0,200}>", "", body))[:2000].strip()
@@ -86,7 +101,7 @@ class Notifications(GObject.Object):
 
     def called(self, _b, _sender, _p, _i, method, params, inv):
         if method == "Notify":
-            app, replaces, icon, title, body, actions, hints, timeout = params.unpack()
+            app, replaces, icon, title, body, actions, hints, timeout = arguments(params)
             image = hints.get("image-data") or hints.get("image_data") or hints.get("icon_data")
             note = Note(replaces if any(n.id == replaces for n in [*self.history, *self.waiting.values()]) else self.next, app[:100],
                         str(hints.get("image-path") or icon), title[:300], plain(body),
@@ -303,6 +318,12 @@ class Notifications(GObject.Object):
 
 
 class Popups(Gtk.Window):
+    def do_close_request(self) -> bool:
+        """The compositor takes the surface away, as when its display is pulled out. The window is used again, so it is only hidden."""
+        self.clear()
+        self.set_visible(False)
+        return True
+
     def __init__(self, owner: Notifications):
         super().__init__(application=owner.shell, css_classes=["nx-popups"], resizable=False)
         self.owner, self.cards, self.timers, self.monitor, self.right = owner, {}, {}, None, 0

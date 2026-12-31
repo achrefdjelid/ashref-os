@@ -22,7 +22,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import guard, paths
+from . import fence, guard, paths
 
 NEW, CHANGED, DELETED = "new", "changed", "deleted"
 OPAQUE = ("user.overlay.opaque", "trusted.overlay.opaque")
@@ -131,7 +131,8 @@ def container(t: Trial, env: dict, run: Path, root: Path = Path("/"), screen: Pa
         a += ["--setenv", name, value]
     if not t.internet:
         a += ["--unshare-net"]
-    return [*a, "--chdir", home, "--", "dbus-run-session", "--", *t.argv]
+    a += ["--chdir", home, "--", "dbus-run-session", "--", *t.argv]
+    return fence.scoped(a) if t.internet else a
 
 
 class Run:
@@ -145,10 +146,11 @@ class Run:
         for tool in ("bwrap", "dbus-run-session"):
             if not shutil.which(tool):
                 raise FileNotFoundError(f"{tool} is missing")
+        if t.internet and not fence.scopes():
+            raise OSError(f"{fence.OPEN_X11[0].upper()}{fence.OPEN_X11[1:]}. Try it without the internet.")
         run = Path(env.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
         screen, self.hold = None, None
         if env.get("WAYLAND_DISPLAY"):
-            from . import fence
             self.hold, theirs = os.pipe()                    # the pipe tells the display when all is over
             try:
                 screen = t.folder / "screen"

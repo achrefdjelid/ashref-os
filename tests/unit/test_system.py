@@ -19,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, os.environ.get("ASHREF_CODE") or str(ROOT / "src"))
-from ashref.core import ai, autologin, config, glprobe, looks, plugins, search, theme, wfconfig  # noqa: E402
+from ashref.core import autologin, config, glprobe, looks, plugins, search, theme, wfconfig  # noqa: E402
 from ashref.greeter import greetd  # noqa: E402
 
 try:

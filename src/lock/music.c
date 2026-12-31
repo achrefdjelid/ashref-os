@@ -206,7 +206,7 @@ static void art_work(GTask *task, gpointer src, gpointer data, GCancellable *c) 
 	const int dots = SIDE * 2;
 	GStatBuf st;
 	int w = 0, h = 0;
-	if(g_stat(data, &st) || st.st_size > 20000000 || !gdk_pixbuf_get_file_info(data, &w, &h) || w < 1 || h < 1 || w > 12000 || h > 12000) {
+	if(g_stat(data, &st) || st.st_size > 20000000 || !gdk_pixbuf_get_file_info(data, &w, &h) || w < 1 || h < 1 || w > 12000 || h > 12000 || MAX(w, h) > 8 * MIN(w, h)) {       /* one like a thread would be gigabytes, at the width that is needed */
 		g_task_return_pointer(task, NULL, NULL);
 		return;
 	}
@@ -285,7 +285,10 @@ static void art_there(GObject *src, GAsyncResult *res, gpointer data) {
 }
 
 static void take_art(const char *path) {
-	if(!g_strcmp0(path, S.art)) return;
+	if(!g_strcmp0(path ? path : "", S.art)) {
+		if(!path && !S.url) show();                    /* no cover, as before: nothing to wait for, and nothing changes */
+		return;
+	}
 	g_free(S.art);
 	S.art = g_strdup(path);
 	S.dots_w = 2 * SOFT_W;                             /* the chip makes it as large as the display by itself */
@@ -1763,7 +1766,7 @@ void on_window_create(struct GtkLock *lock, struct Window *win) {
 	g_signal_connect(win->window, "key-press-event", G_CALLBACK(on_key), NULL);
 	atk_object_set_name(gtk_widget_get_accessible(v->back), "Time and music");
 	GtkCssProvider *css = gtk_css_provider_new();
-	gtk_css_provider_load_from_data(css, "window.np-own { background-image: none; background-color: transparent; }", -1, NULL);
+	gtk_css_provider_load_from_data(css, "window.np-own { background-image: none; background-color: #05070d; }", -1, NULL);       /* the scene covers it; if that ever fails, nothing shows through */
 	gtk_style_context_add_provider(gtk_widget_get_style_context(win->window), GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_USER + 10);
 	g_object_unref(css);
 	g_object_ref(win->window_box);

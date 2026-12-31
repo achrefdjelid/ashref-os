@@ -352,6 +352,16 @@ class Overlay(Gtk.Window):
             GLib.source_remove(self.idle)
             self.idle = 0
 
+    def do_close_request(self) -> bool:
+        """The compositor takes the surface away, as when its display is pulled out. A panel is opened again later, so it is only
+        put away: at once, as nothing of it can be seen."""
+        self.close_panel()
+        if self.leaving:
+            GLib.source_remove(self.leaving)
+        if self.leaving or self.aside:
+            self.gone()
+        return True
+
     def finish(self) -> None:
         """It goes for good: no timer may come back to it."""
         if self.leaving:

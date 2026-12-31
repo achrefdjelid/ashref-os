@@ -2,6 +2,46 @@
 
 The newest version comes first.
 
+## 5.4.0 (31 December 2026)
+
+A new assistant that does things for you, after signing in once, and a desktop that is all there at the first moment.
+
+### New
+- The assistant is new from the ground up. Say what you want in your own words, in your own language: it answers questions, puts your files in order, changes settings, opens applications, and shows you the way step by step.
+- Sign in once with your own free account and it is ready. No keys to copy, no models to choose, nothing to download.
+- It asks first. Before files are moved you see the whole plan, one line for each file. Nothing is deleted, and every change has an Undo.
+- What leaves your computer is up to you: the names of your files, the text of one, your notes, your calendar or a picture of your screen are only sent after you allowed it.
+- Simple wishes such as "dark mode" or "volume 30" are done at once, without the internet and without an account.
+- Settings, Assistant: see your account, sign out, choose what it asks before, and whether it remembers the conversation. If an earlier assistant left its language models on your computer, you can delete them there and get the space back.
+- After you sign in, the taskbar, the side panel and the widgets are on the screen together with your wallpaper and your icons.
+
+### Better
+- Files, Archive Manager and Backup go on with their work when you close the window. A message says when it is done.
+- While you type, the keys belong to your text: Delete, Ctrl+A and the like act on the words and not on the files behind them.
+- Quitting with Ctrl+Q asks about unsaved work in every window, as the close button does.
+- Text Editor keeps every letter: when the file's old encoding can't hold what you wrote, it is saved as UTF-8 and you are told.
+- Calendar keeps all that other programs wrote into an event. One changed appointment of a series stays by itself, and several programs can write at the same time.
+- Backup copes with folders that are only to be read, never runs twice at the same time, and a second restore keeps what the first one set aside.
+- Emptying the trash works for folders too, however much is in them.
+- Music and the search find songs and files with unusual names.
+- Settings always shows what is in force, also when the assistant, a template or another window changed it.
+- Reset in Settings keeps your permissions, your backup, your focus times, your extensions and your assistant.
+- The desktop uses less memory over a long day, and a large picture in a message or in the taskbar no longer holds it up.
+- When a display is pulled out, panels, messages and the island move to the one that is left.
+- The assistant tells you when an answer was cut short, names the full place of every file it asks about, and asks before it writes down something from a private conversation.
+- Undo also removes the folders that were made on the way.
+
+### Safer
+- Programs in the sandbox, extensions and trials that may use the internet are kept away from what other programs draw and type.
+- An application with limits can't add itself to the start of the computer in any way through your settings folder.
+- When a permission given for a while can't be taken back at once, it is shown as it is and tried again.
+- Gestures do nothing while the screen is locked.
+- NVIDIA's own driver gets its security updates, and a driver that could not be installed is taken away again completely.
+- Going back to an earlier state of the system doesn't bring back an account that was deleted.
+
+### For more computers
+- Sound chips made by Cirrus Logic, found in many newer laptops, have their firmware on board.
+
 ## 5.3.0 (31 December 2026)
 
 One black drop at the top of the screen tells you everything, your work comes back as you left it, and every change has a way back.

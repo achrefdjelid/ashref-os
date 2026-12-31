@@ -489,6 +489,8 @@ class Taskbar(Gtk.Window):
             self.opens["center"] = [bell]
             if s.get("top.bell"):
                 tail.insert_child_after(bell, self.tray)
+        for passing in (self.update, self.film, self.tray, self.badge):
+            passing.fleeting = True                       # not in the picture for the next start (ashref.shell.dusk)
         clock = Gtk.Button(child=box(when, *([] if self.role == "top" else [self.badge]), spacing=8, vertical=upright, valign=Gtk.Align.CENTER), css_classes=["bar-button", "nx-clock"], has_frame=False, focus_on_click=False,
                            tooltip_text="Notifications and calendar (Super + N)")
         clock.connect("clicked", lambda *_: shell.toggle("center", self.monitor))
@@ -1002,13 +1004,14 @@ class Taskbar(Gtk.Window):
         """Update once a minute, exactly when the minute changes."""
         now, day = time.localtime(), self.shell.settings.get("panel.clock_24h")
         if self.upright:
-            self.clock.set_label(time.strftime("%H\n%M" if day else "%-I\n%M", now))
-            self.date.set_label(time.strftime("%-d\n%b", now))
+            self.clock.when, self.date.when = "%H\n%M" if day else "%-I\n%M", "%-d\n%b"
             self.clock.set_justify(Gtk.Justification.CENTER)
             self.date.set_justify(Gtk.Justification.CENTER)
         else:
-            self.clock.set_label(time.strftime("%H:%M" if day else "%-I:%M %p", now))
-            self.date.set_label(time.strftime("%A, %-d %b" if self.role == "top" and self.monitor.get_geometry().width >= 1500 else "%a %-d %b", now))
+            self.clock.when = "%H:%M" if day else "%-I:%M %p"
+            self.date.when = "%A, %-d %b" if self.role == "top" and self.monitor.get_geometry().width >= 1500 else "%a %-d %b"
+        for words in (self.clock, self.date):             # `when`: ashref.shell.dusk writes the time of the next start with it
+            words.set_label(time.strftime(words.when, now))
         self.date.set_visible(self.shell.settings.get("bar.date") and self.tight < 2)
         if self.clock_timer:
             GLib.source_remove(self.clock_timer)
@@ -1064,7 +1067,8 @@ class Taskbar(Gtk.Window):
             b = Gtk.Button(child=item.image(), css_classes=["bar-button", "nx-tray"], has_frame=False, focus_on_click=False, tooltip_text=item.title)
             b.connect("clicked", lambda b, item=item: Menu(item, b) if item.props.get("ItemIsMenu") else item.send("Activate"))
             g = Gtk.GestureClick(button=3)
-            g.connect("released", lambda _g, _n, _x, _y, item=item, b=b: Menu(item, b) if item.props.get("Menu") else item.send("ContextMenu"))
+            # The button is asked from the gesture: a handler that held it would keep it, and its picture, for good.
+            g.connect("released", lambda g, _n, _x, _y, item=item: Menu(item, g.get_widget()) if item.props.get("Menu") else item.send("ContextMenu"))
             b.add_controller(g)
             self.tray.append(b)
         quiet(self.tray, self.shell.settings)

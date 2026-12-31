@@ -8,6 +8,12 @@ if [ -e "$stamp" ] && [ -n "$(find "$stamp" -mmin -5)" ]; then
   exec ashref-session-end
 fi
 touch "$stamp"
-for f in settings.json settings.json.bak; do [ -e "$dir/$f" ] && mv "$dir/$f" "$dir/$f.broken"; done
+# The first copy set aside holds what the person had chosen, so a later round must not write over it.
+for f in settings.json settings.json.bak; do
+  [ -e "$dir/$f" ] || continue
+  to="$dir/$f.broken"
+  [ -e "$to" ] && to="$to-$(date +%Y%m%d-%H%M%S)"
+  mv "$dir/$f" "$to"
+done
 systemctl --user reset-failed ashref-shell.service
 systemctl --user start --no-block ashref-shell.service

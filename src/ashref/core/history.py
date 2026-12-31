@@ -1,4 +1,4 @@
-"""What was changed, and the way back: settings, and what the assistant or a routine has done.
+"""What was changed, and the way back: settings, and what the assistant has done.
 
 Each entry says in words what happened and holds a recipe that undoes it. A recipe only ever undoes its own change: a setting that was
 changed again since, or a file that is no longer where it was put, stays as it is. The file can be read by this account only."""
@@ -15,8 +15,8 @@ MOST, DAYS = 200, 30
 # Written by the system itself, or with a way back of their own; not something a person has decided in Settings.
 QUIET = {"appearance.kept", "finger.told", "desktop.places", "side.places", "music.known", "music.again", "music.volume", "display.offered", "display.refused", "display.fast", "display.calm", "display.dim", "desktop.new_apps", "power.quick", "notifications.known",
          "notifications.dnd", "focus.until", "focus.mode", "clipboard.told", "snapshots.told", "session.welcomed", "session.driver_offered", "updates.announced", "display.outputs", "display.size", "display.primary",
-         "privacy.muted", "privacy.leases", "shield.met", "assistant.routines", "weather.places"}
-NAMES = {"dnd": "do not disturb", "kb_layout": "layout", "kb_variant": "variant", "clock_24h": "24-hour clock", "bar": "taskbar", "ai": "assistant", "a11y": "accessibility", "side": "side panel", "top": "top bar", "input": "keyboard and mouse",
+         "privacy.muted", "privacy.leases", "shield.met", "weather.places"}
+NAMES = {"dnd": "do not disturb", "kb_layout": "layout", "kb_variant": "variant", "clock_24h": "24-hour clock", "bar": "taskbar", "a11y": "accessibility", "side": "side panel", "top": "top bar", "input": "keyboard and mouse",
          "motion": "animations", "panel": "taskbar", "usage": "time at the computer", "flow": "moments"}
 
 
@@ -143,11 +143,6 @@ def take_back(recipe: dict, settings, volume=None) -> tuple[int, int]:
         except OSError:
             pass
         left += 1
-    for folder in reversed(recipe.get("folders") or []):              # those made for it, when they are empty again
-        try:
-            Path(folder).rmdir()
-        except OSError:
-            pass
     for path, mark in recipe.get("made") or []:
         p = Path(path)
         try:
@@ -158,6 +153,11 @@ def take_back(recipe: dict, settings, volume=None) -> tuple[int, int]:
         except OSError:
             pass
         left += 1
+    for folder in reversed(recipe.get("folders") or []):              # those made for it, when they are empty again
+        try:
+            Path(folder).rmdir()
+        except OSError:
+            pass
     if "volume" in recipe and volume:
         volume(recipe["volume"])
         done += 1

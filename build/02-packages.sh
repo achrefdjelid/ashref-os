@@ -8,11 +8,6 @@ S="$WORK/staging"; rm -rf "$S"; mkdir -p "$S" "$OUT/packages"; rm -f "$OUT"/pack
 D="$S/ashref-desktop"; P="$ROOT/packaging/desktop"
 mkdir -p "$D"/{DEBIAN,usr/bin,usr/sbin,usr/lib/ashref,usr/lib/systemd/{user,system},usr/share/{ashref,applications,dbus-1/{system-services,system.d},polkit-1/actions,xdg-desktop-portal,doc/ashref-desktop,plymouth/themes/ashref,icons,wayland-sessions},etc/xdg}
 cp -r "$ROOT/src/ashref" "$D/usr/lib/ashref/"; find "$D" -name __pycache__ -prune -exec rm -rf {} +
-if compgen -G "$WORK/wheels/*.whl" >/dev/null; then
-  mkdir -p "$D/usr/lib/ashref/vendor"; for w in "$WORK"/wheels/*.whl; do unzip -qo "$w" -d "$D/usr/lib/ashref/vendor"; done
-elif [ -d "$WORK/vendor/anthropic" ]; then cp -r "$WORK/vendor" "$D/usr/lib/ashref/vendor"
-else die "the assistant's library is missing: put the wheels of build/requirements.txt into $WORK/wheels, or run build/vendor.sh"
-fi
 cp "$P"/bin/* "$D/usr/bin/"; mv "$D/usr/bin/ashref-recovery" "$D/usr/sbin/"
 cp "$P"/misc/{greeter-session,recovery-gate,refresh-bootloader,no-display,faillock-tally,ashref-update,ashref-extras,brave,ashref-guard,ashref-fence,graphics-floor,speakers,mend-formats,lock-run} "$D/usr/lib/ashref/"; cp "$P/misc/greetd.toml" "$D/usr/share/ashref/"
 mkdir -p "$D/usr/lib/systemd/system/multi-user.target.wants"; ln -s ../ashref-oldname.service "$D/usr/lib/systemd/system/multi-user.target.wants/"
@@ -51,8 +46,6 @@ install -Dm644 "$P/misc/modprobe-power.conf" "$D/usr/lib/modprobe.d/ashref-power
 install -Dm644 "$P/misc/60-ashref-power.rules" "$D/usr/lib/udev/rules.d/60-ashref-power.rules"
 install -Dm644 "$P/misc/modprobe-usb.conf" "$D/usr/lib/modprobe.d/ashref-usb.conf"
 install -Dm644 "$P/misc/ashref-languages.xml" "$D/usr/share/mime/packages/ashref-languages.xml"
-[ -x "$WORK/llama/llama-server" ] || "$ROOT/build/engine.sh"
-cp -a "$WORK/llama" "$D/usr/lib/ashref/"        # the engine of the built-in assistant
 "$ROOT/build/steady.sh"; mkdir -p "$D/usr/lib/x86_64-linux-gnu/wayfire" "$D/usr/share/wayfire/metadata"
 install -m644 "$WORK"/steady/libashref-*.so "$D/usr/lib/x86_64-linux-gnu/wayfire/"; install -m755 "$WORK/steady/ashref-night" "$D/usr/lib/ashref/"; install -m644 "$WORK/steady/ashref-soft.so" "$WORK/steady/ashref-lock-music.so" "$D/usr/lib/ashref/"; install -m644 "$ROOT"/src/wayfire/*.xml "$D/usr/share/wayfire/metadata/"
 # Readers for fingerprints: a newer library that also knows the secure connection many of them ask for (src/finger). Only the service for them uses it.
@@ -87,6 +80,7 @@ cp "$P/misc/52ashref-upgrades" "$P/misc/60ashref-snapshots" "$D/etc/apt/apt.conf
 mkdir -p "$D/etc/apt/sources.list.d"; cp "$P/misc/brave-browser-release.sources" "$D/etc/apt/sources.list.d/"; cp "$P/misc/brave-browser-archive-keyring.gpg" "$D/usr/share/ashref/"
 printf '/etc/apt/apt.conf.d/52ashref-upgrades\n/etc/apt/apt.conf.d/60ashref-snapshots\n/etc/apt/preferences.d/ashref\n/etc/apt/sources.list.d/brave-browser-release.sources\n/etc/systemd/user.conf.d/61-ashref-stop.conf\n' > "$D/DEBIAN/conffiles"
 printf '/etc/%s/policies/managed/60-ashref-downloads.json\n' brave chromium opt/chrome opt/edge >> "$D/DEBIAN/conffiles"; echo /etc/firefox/policies/policies.json >> "$D/DEBIAN/conffiles"
+install -Dm644 "$P/misc/ashref-logrotate" "$D/etc/logrotate.d/ashref"; echo /etc/logrotate.d/ashref >> "$D/DEBIAN/conffiles"
 # Protection that is part of the system and therefore reaches installed computers with an update: kernel settings
 # (one table in ashref.core.security writes the file and reads back which are in force), no memory dumps of crashed
 # programs, and a pause after repeated wrong passwords (applied by pam-auth-update in the package's postinst).
@@ -110,7 +104,7 @@ if [ -n "${ASHREF_UPDATE_URL:-}" ]; then
 else
   log "no update channel in this build (ASHREF_UPDATE_URL is not set)"
 fi
-deps="python3, libglib2.0-bin, python3-gi, python3-gi-cairo, python3-psutil, libnotify-bin, pipewire-bin, dbus-daemon, python3-icalendar, python3-dateutil, gir1.2-gtk-4.0, gir1.2-adw-1, gir1.2-gtk4layershell-1.0, gir1.2-webkit-6.0, gir1.2-gtksource-5, gir1.2-vte-3.91, gir1.2-nm-1.0, gir1.2-packagekitglib-1.0, gir1.2-poppler-0.18, gir1.2-secret-1, gir1.2-polkit-1.0, wayfire, cage, greetd, gtklock, swayidle, wlr-randr, wl-clipboard, grim, slurp, wf-recorder, python3-cryptography, python3-nacl, libqrencode4, libjs-pdf, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, brightnessctl, ddcutil, wlsunset, pipewire-pulse, pulseaudio-utils, network-manager, bluez, cups, cups-daemon, cups-client, cups-filters, cups-ipp-utils, ipp-usb, avahi-daemon, libnss-mdns, fprintd, libtss2-esys-3.0.2-0t64, libtss2-rc0t64, libtss2-mu-4.0.1-0t64, libtss2-tcti-device0t64, upower, udisks2, eject, packagekit, ufw, polkitd, bubblewrap, xdg-dbus-proxy, flatpak, gir1.2-flatpak-1.0, wtype, wireplumber, libarchive-tools, 7zip, rsync, plymouth, fonts-quicksand, fonts-vazirmatn-variable, fonts-droid-fallback, fonts-inter, fonts-roboto-unhinted, fonts-manrope, fonts-open-sans, fonts-jetbrains-mono, librsvg2-common, adwaita-icon-theme, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, systemd"
+deps="python3, libglib2.0-bin, python3-gi, python3-gi-cairo, python3-psutil, libnotify-bin, pipewire-bin, dbus-daemon, python3-icalendar, python3-dateutil, gir1.2-gtk-4.0, gir1.2-adw-1, gir1.2-gtk4layershell-1.0, gir1.2-webkit-6.0, gir1.2-gtksource-5, gir1.2-vte-3.91, gir1.2-nm-1.0, gir1.2-packagekitglib-1.0, gir1.2-poppler-0.18, gir1.2-secret-1, gir1.2-polkit-1.0, wayfire, cage, greetd, gtklock, swayidle, wlr-randr, wl-clipboard, grim, slurp, wf-recorder, python3-cryptography, python3-nacl, libqrencode4, libjs-pdf, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, brightnessctl, ddcutil, wlsunset, pipewire-pulse, pulseaudio-utils, network-manager, bluez, cups, cups-daemon, cups-client, cups-filters, cups-ipp-utils, ipp-usb, avahi-daemon, libnss-mdns, fprintd, libtss2-esys-3.0.2-0t64, libtss2-rc0t64, libtss2-mu-4.0.1-0t64, libtss2-tcti-device0t64, upower, udisks2, eject, packagekit, ufw, polkitd, bubblewrap, xdg-dbus-proxy, flatpak, gir1.2-flatpak-1.0, wtype, wireplumber, libarchive-tools, 7zip, rsync, plymouth, fonts-quicksand, fonts-vazirmatn-variable, fonts-droid-fallback, fonts-inter, fonts-roboto-unhinted, fonts-manrope, fonts-open-sans, fonts-jetbrains-mono, librsvg2-common, adwaita-icon-theme, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, systemd, firmware-cirrus"
 control() { printf 'Package: %s\nVersion: %s\nArchitecture: %s\nMaintainer: Ashref OS <packages@ashref-os.invalid>\nSection: misc\nPriority: optional\n%sDescription: %s\n' "$1" "$VERSION" "$2" "$3" "$4"; }
 # What this version brings, in a sentence or two: the first paragraph under the newest heading of CHANGELOG.md. It travels
 # in the signed package list, so that a computer can show it before anything is installed.

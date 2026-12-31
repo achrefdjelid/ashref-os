@@ -62,21 +62,12 @@ def web_defaults() -> None:
     mark.touch()
 
 
-def keep_model(s: Settings) -> None:
-    """Version 4.3.1: the assistant is without a language model until somebody turns one on. Who has fetched the built-in model
-    before that, when it was the default, goes on using it."""
-    mark = paths.STATE / "assistant-4.3.1"
-    if mark.exists():
-        return
-    try:
-        chosen = "ai.provider" in json.loads(s.path.read_text())
-    except (OSError, ValueError, TypeError):
-        chosen = False
-    from ..core import localai
-    if not chosen and any(m.ready() for m in localai.MODELS.values()):
-        s.set("ai.provider", "builtin")
-    paths.ensure(mark.parent)
-    mark.touch()
+def old_assistant() -> None:
+    """The assistant of earlier versions could run a language model here. Its service no longer exists; the model itself stays until
+    the person deletes it on the Assistant page in Settings."""
+    wants = paths.CONFIG.parent / "systemd/user/sockets.target.wants"
+    for name in ("ashref-ollama.socket", "ashref-ollama.service"):
+        (wants / name).unlink(missing_ok=True)
 
 
 def main() -> int:
@@ -110,7 +101,7 @@ def main() -> int:
     if not s.path.exists():
         layout, variant = system_keyboard()
         s.update({"input.kb_layout": layout, "input.kb_variant": variant})
-    keep_model(s)
+    old_assistant()
     if (fits := s.get("display.size") | sizes.plan(sizes.connected(), s.get("display.outputs"))) != s.get("display.size"):
         s.set("display.size", fits)              # before the first picture, so that nothing changes its size in front of the user
     mark = wfconfig.glass_mark()                 # the compositor that starts now knows these plugins of ours
@@ -120,6 +111,7 @@ def main() -> int:
         pass
     try:                                         # the picture for the first moment, if the desktop hasn't left it ready
         dawn.make(s, [d[1:3] for d in sizes.connected()])
+        dawn.compose(s)
     except Exception as e:                       # a picture nobody can read must not stand between a person and the desktop
         print(f"dawn: {e}", file=sys.stderr)
     wfconfig.write(s, software or safe, testing=paths.testing())

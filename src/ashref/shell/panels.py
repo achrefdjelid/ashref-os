@@ -108,6 +108,13 @@ class Osd(Gtk.Window):
         geo = m.get_geometry() if m else None
         return ((geo.width - self.get_width()) // 2, geo.height - self.above - self.get_height()) if geo else (0, 0)
 
+    def do_close_request(self) -> bool:
+        """The compositor takes the surface away, as when its display is pulled out. The window is used again, so it is only hidden."""
+        if self.timer:
+            GLib.source_remove(self.timer)
+        self._hide()
+        return True
+
     def flash(self, icon: str, value: int | None, text: str | None = None):
         if self.shell.island.on and self.shell.focused_monitor() is self.shell.main_monitor():
             return self.shell.island.flash(icon, value, text)

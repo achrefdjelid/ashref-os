@@ -84,7 +84,7 @@ class VBox(VM):
         parts = ["src/ashref", "data", "packaging", "VERSION", *(["build"] if (ROOT / "build").is_dir() else [])]
         tar = subprocess.run(["tar", "-C", str(ROOT), "--exclude=__pycache__", "-czf", "-", *parts], capture_output=True, check=True).stdout
         self.sh("rm -rf /run/new && mkdir -p /run/new /mnt/src && base64 -d | tar -xz -C /run/new && rsync -a --delete --exclude=.work /run/new/ /mnt/src/ && rm -rf /run/new; "
-                "mkdir -p /mnt/src/.work; [ -e /mnt/src/.work/llama ] || cp -r /usr/lib/ashref/llama /mnt/src/.work/llama", stdin=base64.b64encode(tar).decode(), check=True, timeout=90)
+                "mkdir -p /mnt/src/.work", stdin=base64.b64encode(tar).decode(), check=True, timeout=90)
         self.sh("mountpoint -q /mnt/src || mount --bind /mnt/src /mnt/src", check=True)
         super().sync()
 

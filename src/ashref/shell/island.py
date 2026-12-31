@@ -449,6 +449,7 @@ class Island:
     def build(self) -> None:
         self.window = Gtk.Window(application=self.shell, css_classes=["nx-island"], resizable=False, focusable=False)
         attach(self.window, "overlay", "top", "island", exclusive=-1)
+        self.window.connect("close-request", self.taken)
         self.blob = Blob(self.ended)
         self.window.set_child(self.blob)
         m = Gtk.EventControllerMotion()
@@ -474,6 +475,13 @@ class Island:
         self.mains, self.sides = [], []
         if self.window is not None:
             self.window.set_visible(False)
+
+    def taken(self, *_) -> bool:
+        """The compositor takes the surface away, as when its display is pulled out. The window is kept and shown again where the
+        desktop then is, once the displays have been looked at."""
+        self.ended()
+        GLib.timeout_add(300, lambda: self.soon())
+        return True
 
     def place(self) -> None:
         """On the main display, below the bar where that is at the top: the water comes out of the bar's edge then."""
@@ -655,6 +663,9 @@ class Island:
         if self.cards.pop(note.id, note) is not note and self.key and self.key[:2] == ("note", note.id):
             self.key = ("note", None)                    # other words under the same number: they are made anew
         self.cards[note.id] = note
+        for ident in list(self.timers):                  # one behind it must not run out unseen: it gets its whole time when it shows
+            if ident != note.id:
+                self.stop(ident)
         calm = [i for i, n in self.cards.items() if n.urgency < 2]
         for ident in calm[:-3]:                          # they are all in the list
             self.stop(ident)

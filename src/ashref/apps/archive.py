@@ -15,6 +15,7 @@ class Archive(AshrefApp):
     def __init__(self):
         super().__init__(flags=Gio.ApplicationFlags.HANDLES_OPEN)
         self.path, self.entries, self.prefix, self.pending = None, [], "", None
+        self.jobs = 0                                  # what is being written, see work()
 
     def title(self):
         return "Archive Manager"
@@ -48,6 +49,8 @@ class Archive(AshrefApp):
         drop = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
         drop.connect("drop", lambda _t, value, *_: self.dropped([Path(f.get_path()) for f in value.get_files() if f.get_path()]) or True)
         w.add_controller(drop)
+        self.win = w
+        w.connect("close-request", lambda *_: self.closing())
         self.pulse = GLib.timeout_add(120, lambda: (self.stack.get_visible_child_name() == "busy" and self.busy.get_child().pulse()) or True)
         self.update()
         if self.pending:
@@ -62,16 +65,45 @@ class Archive(AshrefApp):
         if self.get_active_window() is None:
             self.pending = path
             self.activate()
-        elif path:
-            self.open_path(path)
+        else:
+            self.win.present()                         # it may be hidden while it works
+            if path:
+                self.open_path(path)
 
-    def work(self, title: str, job, done):
+    def closing(self) -> bool:
+        """While something is being written, closing only hides the window: the work goes on (as in the Store)."""
+        if not self.jobs:
+            return False
+        self.win.set_visible(False)
+        return True
+
+    def work(self, title: str, job, done, said=None):
+        """Run `job` on a thread. `said` is given for work that writes: a window closed meanwhile ends when all is done and says so,
+        or comes back with what went wrong."""
         self.busy.set_title(title)
         self.stack.set_visible_child_name("busy")
+        if said:
+            self.jobs += 1
+
+        def over() -> bool:
+            if said:
+                self.jobs -= 1
+            return not self.win.get_visible()
+
+        def finished(result):
+            if not over():
+                done(result)
+                self.update()
+            elif said and not self.jobs:
+                self.send_notification(None, Gio.Notification.new(said(result)))
+                self.win.destroy()
+
         def failed(e):
+            if over():
+                self.win.present()
             self.update()
             self.error("That didn't work", e)
-        run_async(job, lambda r: (done(r), self.update()), failed)
+        run_async(job, finished, failed)
 
     def dropped(self, paths: list[Path]):
         if len(paths) == 1 and archive.is_archive(paths[0]):
@@ -143,7 +175,7 @@ class Archive(AshrefApp):
         def chosen(folders):
             def done(target):
                 self.toast(f"Extracted to {target.name}", "Open", lambda: Gio.AppInfo.launch_default_for_uri(target.as_uri(), None))
-            self.work("Extracting…", lambda: archive.extract(self.path, folders[0], members), done)
+            self.work("Extracting…", lambda: archive.extract(self.path, folders[0], members), done, lambda target: f"Extracted to {target.name}")
         self.pick_open(chosen, "Extract into", folder=True)
 
     # -- creating
@@ -162,7 +194,7 @@ class Archive(AshrefApp):
             if not archive.is_archive(name):
                 name += ".zip"
             target = fileops.unique(sources[0].parent / name)
-            self.work(f"Creating {target.name}…", lambda: archive.create(target, sources), lambda t: (self.toast(f"Created {t.name}"), self.open_path(t)))
+            self.work(f"Creating {target.name}…", lambda: archive.create(target, sources), lambda t: (self.toast(f"Created {t.name}"), self.open_path(t)), lambda t: f"Created {t.name}")
         self.prompt("New archive", default, "Create", named, body="Formats: " + ", ".join(f"{k} ({v})" for k, v in archive.FORMATS.items())
                     + f"\nIt is saved next to the files, in {sources[0].parent}.", select=(0, len(default) - 4))
 

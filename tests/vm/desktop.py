@@ -1324,12 +1324,11 @@ GLib.timeout_add_seconds(40, loop.quit); loop.run()
         self.close_all()
 
     def extras(self) -> None:
-        """The optional parts as the live system shows them, the title bar under the pointer, the touchpad's gestures, and the assistant's question before a command."""
+        """The optional parts as the live system shows them, the title bar under the pointer, and the touchpad's gestures."""
         self.close_all()
         put = "from ashref.core.config import Settings; s = Settings(); "
         missing = self.vm.sh("cat > /tmp/icons.py; systemd-run -q --machine=ashref@ --user --pipe --wait python3 -W ignore /tmp/icons.py", stdin=ICONS)[1].strip()
         self.check("every symbol the system uses has a picture", missing == "[]", missing[-300:])
-        self.check("the assistant starts without any AI", self.setting("ai.provider") == "local-commands", self.setting("ai.provider"))
         self.check("windows do not bend by themselves", self.setting("appearance.elastic") is False)
         # A window stays under the pointer, every time it is taken: from the second move on it used to jump back first.
         self.launch("calculator")
@@ -1393,30 +1392,6 @@ GLib.timeout_add_seconds(40, loop.quit); loop.run()
         time.sleep(1.5)
         self.check("the gestures can be switched off", place() == first, (first, place()))
         self.py(put + "s.set('input.gestures', True)")
-        # A model asks for a command: it is shown, and runs only after a yes. The model is a stand-in that always wants the same.
-        self.vm.sh("cat > /tmp/model.py", stdin=(ROOT / "tests/vm/fake_ollama.py").read_text())
-        self.ush("setsid -f python3 /tmp/model.py > /tmp/model.log 2>&1 < /dev/null")
-        self.py(put + "s.update({'ai.ollama_url': 'http://127.0.0.1:11499', 'ai.ollama_model': 'stand-in', 'ai.provider': 'ollama'})")
-        ran = lambda: self.ush("test -e ~/made-by-the-assistant && echo yes || echo no")  # noqa: E731
-        self.py(put + "s.set('side.side', 'left')")           # the keys below are measured with the side panel there
-        time.sleep(1.5)
-        self.vm.shell("assistant", user=USER)
-        time.sleep(1.5)
-        for want in (False, True):
-            self.vm.type("please make the file for me")
-            self.vm.key("enter")
-            time.sleep(3)
-            self.shot(f"command-{'allow' if want else 'decline'}")
-            self.check("a command is shown and does not run by itself", ran() == "no")
-            # The card is the last thing in the panel, right above the field: "Allow" at its left, "Decline" next to it.
-            self.vm.click(*(ALLOW if want else DECLINE))
-            time.sleep(2.5)
-            self.shot(f"command-{'allowed' if want else 'declined'}")
-            self.check("after Allow it runs" if want else "after Decline it does not run", ran() == ("yes" if want else "no"), ran())
-            self.vm.click(980, 678)                     # back into the field
-        self.vm.shell("assistant", user=USER)
-        self.ush("rm -f ~/made-by-the-assistant; pkill -f /tmp/model.py; true")
-        self.py(put + "s.update({'ai.provider': 'local-commands', 'ai.ollama_model': '', 'ai.ollama_url': 'http://127.0.0.1:11434'})")
 
     def daily(self) -> None:
         """The vault, the weather, Quick Share, a recording and a voice memo."""

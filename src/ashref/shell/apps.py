@@ -72,8 +72,14 @@ class Apps(Overlay):
 
     def fill(self):
         self.known = self.apps()
-        self.laid, self.tiles = None, {}
+        self.forget()
         self.show_apps()
+
+    def forget(self):
+        """The tiles are made anew: the old ones are let go of, or they and their pictures stay in memory."""
+        for tile in self.tiles.values():
+            ui.scrap(tile)
+        self.laid, self.tiles = None, {}
 
     def prepare(self, monitor):
         """Build the pages before anybody asks for them, so that they are there with the first push of the fingers."""
@@ -95,7 +101,7 @@ class Apps(Overlay):
             self.page.set_margin_top(round(geo.height * 0.055))
             self.page.set_margin_bottom(round(geo.height * 0.035))
             self.page.set_spacing(round(geo.height * 0.028))
-            self.laid, self.tiles = None, {}
+            self.forget()
             self.show_apps()
 
     def matching(self, text: str) -> list:

@@ -272,7 +272,10 @@ class Folders:
                             self.add(path, 0)
                         elif path in self.quiet:
                             self.one(path)
-                            out += [(e.path, CLOSE_WRITE) for e in os.scandir(path) if e.is_file()]
+                            try:
+                                out += [(e.path, CLOSE_WRITE) for e in os.scandir(path) if e.is_file()]
+                            except OSError:
+                                pass                     # gone again before it could be read
                         elif any(folder == t or folder.startswith(t + "/") for t in self.tops) and mask & (CREATE | MOVED_TO) and not name.startswith(b".") and os.fsdecode(name) not in SKIP:
                             self.add(path, folder.count("/") - min(t.count("/") for t in self.tops) + 1 if self.tops else 0)
                     elif mask & (CLOSE_WRITE | MOVED_TO):

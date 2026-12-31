@@ -76,8 +76,6 @@ def plain(group: str) -> str:
 def called(name: str, pid: int, proc: Path = Path("/proc")) -> str:
     """A name a person knows. Our own applications all start as `ashref-app`; which one it is stands in its command."""
     argv = [a for a in _read(proc / str(pid) / "cmdline").split("\0") if a] if pid else []
-    if "llama-server" in " ".join(argv[:1]):
-        return "Assistant (model on this computer)"
     for a in argv:
         if m := re.fullmatch(r"ashref\.(?:apps|shell|settings)\.(\w+)(?:\.main)?", a):
             return {"main": "Desktop", "memos": "Voice memos", "hub": "System Hub", "monitor": "System Monitor"}.get(m[1], m[1].replace("_", " ").capitalize())

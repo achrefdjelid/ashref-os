@@ -93,8 +93,7 @@ class Welcome(AshrefApp):
         links = box(spacing=10, halign=Gtk.Align.CENTER)
         for text, app in (("Open Settings", "settings"), ("Browse the Store", "store"), ("Set up backups", "backup")):
             links.append(button(label=text, css=("pill",), click=lambda app=app: GLib.spawn_async(["ashref-app", app], flags=GLib.SpawnFlags.SEARCH_PATH)))
-        self.carousel.append(self.page("You're set", "The assistant (Super + Space) carries out commands like “dark mode” or “open files” without any AI. "
-                                                     "An offline AI model, or an API with your own key, can be added in Settings whenever you want.", links, label("Powered by Achref", ("dim", "small"), xalign=0.5), icon="object-select-symbolic"))
+        self.carousel.append(self.page("You're set", "Super + Space opens the assistant. It answers questions, puts files in order and does things on the computer for you; it only needs you to sign in once.", links, label("Powered by Achref", ("dim", "small"), xalign=0.5), icon="object-select-symbolic"))
         self.back = button(label="Back", click=lambda: self.move(-1))
         self.next = button(label="Next", click=lambda: self.move(1), css=("suggested-action",))
         dots = Adw.CarouselIndicatorDots(carousel=self.carousel, hexpand=True)
@@ -115,7 +114,7 @@ class Welcome(AshrefApp):
     def offers(self):
         """The optional parts, one page each. Nothing is chosen in advance, and Next goes on without them."""
         from ..core import sets
-        from ..settings.extras import DriverGroup, OfflineGroup, SetsGroup
+        from ..settings.extras import DriverGroup, SetsGroup
         def scrolled(title, text, group):
             page = self.page(title, text, group)
             page.set_valign(Gtk.Align.START)
@@ -129,7 +128,6 @@ class Welcome(AshrefApp):
             scrolled("Do you write programs?", "Pick what you need, or go on without it. The installation continues while you use the computer.", SetsGroup(self, sets.DEVELOPER, "Developer pack", "", "Install all"))
         if not any(sets.SETS[n].group == "designer" for n in coming):
             scrolled("Do you draw, paint or edit?", "Free programs for pictures, 3D, print and film. Pick what you like, or go on without them.", SetsGroup(self, sets.DESIGNER, "Designer pack", "", "Install all"))
-        scrolled("An assistant that stays on this computer?", "Optional, and off unless you choose a model here. Nothing is downloaded before you have seen how much it is.", OfflineGroup(self))
 
     def try_it(self, what: str):
         if what.startswith("app "):

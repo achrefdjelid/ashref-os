@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import json
+import signal
 import subprocess
 import sys
+import time
 
 from ..core import guard, shield, ui, watcher
 from ..core.ui import Gio, GLib
@@ -16,6 +18,7 @@ class Shield:
         self.shell, self.settings, self.log = shell, shell.settings, shield.Log()
         self.process = self.lines = None
         self.falls, self.notes = 0, {}               # what was asked -> its notification
+        self.unwritten: dict[int, list] = {}         # a question the list couldn't take -> the programs it is about
         self.known = {p: shield.says(p) for p in self.start_files()}
         self.settings.on_change(lambda key, _v: key.startswith("shield.") and self.follow())
         self.follow()
@@ -62,7 +65,7 @@ class Shield:
                 return
             try:
                 self.event(json.loads(line))
-            except (ValueError, KeyError, TypeError) as e:
+            except Exception as e:                       # whatever it was, the next report has to be read
                 self.shell.log.warning("a report of the watcher wasn't understood: %s", e)
             self.next()
         self.lines.read_line_async(GLib.PRIORITY_DEFAULT, None, got)
@@ -111,15 +114,27 @@ class Shield:
 
     def ask(self, e: dict):
         kind, title, text = shield.told(e)
-        entry = self.log.add(kind, title, text, e.get("marks", ()), e.get("files", ()), "halted" if e.get("marks") else "")
+        title, text = (w.encode("utf-8", "replace").decode() for w in (title, text))              # a file's name need not be readable
+        try:
+            entry = self.log.add(kind, title, text, e.get("marks", ()), e.get("files", ()), "halted" if e.get("marks") else "")
+        except (OSError, ValueError) as err:             # a full disk: the programs are halted, so the question is asked all the same
+            self.shell.log.warning("the question couldn't be written down: %s", err)
+            entry = {"id": -time.monotonic_ns()}
+            self.unwritten[entry["id"]] = e.get("marks", [])
         self.shell.log.warning("%s: %s spoiled files", title, e.get("count"))
         choices = (("End it", lambda: self.settle(entry["id"], "ended")), ("Let it go on", lambda: self.settle(entry["id"], "allowed"))) if e.get("marks") else ()
         self.notes[entry["id"]] = self.shell.notifications.post(title, text, ICONS[kind], 2, 0, actions=(("Show", self.show), *choices))
 
     def settle(self, ident: int, state: str):
-        items = {e["id"]: e for e in self.log.load()}
         if (note := self.notes.pop(ident, None)) is not None:
             self.shell.notifications.close(note, 3)
+        if (marks := self.unwritten.pop(ident, None)) is not None:
+            if state == "allowed":
+                for pid, _start in marks:
+                    self.say(f"allow {pid}")
+            watcher.send(marks, signal.SIGKILL if state == "ended" else signal.SIGCONT)
+            return
+        items = {e["id"]: e for e in self.log.load()}
         if state == "allowed" and ident in items:
             for pid, _start in items[ident]["marks"]:
                 self.say(f"allow {pid}")

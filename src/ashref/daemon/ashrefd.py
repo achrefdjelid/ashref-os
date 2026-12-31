@@ -106,12 +106,25 @@ def note(path: Path, text: str) -> None:
     tmp.rename(path)
 
 
+def short(v, depth: int = 0):
+    """As much of a value as a line of the audit log needs: whoever calls the service decides how much they send."""
+    if isinstance(v, str):
+        return v if len(v) <= 200 else v[:200] + "…"
+    if isinstance(v, (list, tuple, dict)) and depth > 3:
+        return "…"
+    if isinstance(v, dict):
+        return {short(str(k)): short(x, depth + 1) for k, x in list(v.items())[:20]}
+    if isinstance(v, (list, tuple)):
+        return [short(x, depth + 1) for x in v[:20]]
+    return v
+
+
 def audit(uid: int, action: str, detail: dict, result: str) -> None:
     try:
         who = pwd.getpwuid(uid).pw_name
     except KeyError:
         who = str(uid)
-    entry = {"time": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "user": who, "action": action, "detail": detail, "result": result}
+    entry = {"time": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "user": who, "action": action, "detail": short(detail), "result": short(result)}
     log.info("audit: %s", json.dumps(entry))
     AUDIT.parent.mkdir(parents=True, exist_ok=True, mode=0o750)
     fd = os.open(AUDIT, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o640)

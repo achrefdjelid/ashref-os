@@ -44,7 +44,7 @@ static void forget(void) {
 static void tell(const char *method) { g_dbus_proxy_call(F.device, method, NULL, G_DBUS_CALL_FLAGS_NONE, 5000, NULL, NULL, NULL); }
 
 static void lost(const char *what, GError *e) {
-	F.again = 0;
+	g_clear_handle_id(&F.again, g_source_remove);               /* the service may have gone meanwhile, and a try is planned already */
 	if(F.faults++ == 0) g_message("fingerprint: %s: %s", what, e ? e->message : "");
 	g_clear_error(&e);
 	forget();

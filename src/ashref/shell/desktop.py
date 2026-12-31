@@ -43,6 +43,16 @@ class Band(Gtk.Widget):
         snapshot.append_border(shape, [1] * 4, [line] * 4)
 
 
+def launcher_info(path: Path):
+    """What a .desktop file says of itself. None for one that is empty, broken, or names a program that isn't there."""
+    if not hasattr(Gio, "DesktopAppInfo"):
+        return None
+    try:
+        return Gio.DesktopAppInfo.new_from_filename(str(path))
+    except TypeError:                                    # PyGObject says it that way
+        return None
+
+
 class Desktop(Gtk.Window):
     def __init__(self, shell, monitor, primary: bool):
         super().__init__(application=shell, css_classes=["nx-desktop"])
@@ -50,7 +60,8 @@ class Desktop(Gtk.Window):
         self.timers: list[int] = []
         attach(self, "background", "top bottom left right", "desktop", monitor, exclusive=-1, keyboard="demand")
         self.wall_due = self.room_due = 0
-        self.risen, self.dusk_due, self.previews = False, 0, 0
+        self.icons_due, self.icons_missed = 0, False     # the rest between two loads for changes of the folder
+        self.risen, self.previews = False, 0
         self.picture = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, hexpand=True, vexpand=True)
         self.layer = Gtk.Overlay(child=self.picture)
         self.icons = Field(shell.settings)
@@ -79,11 +90,11 @@ class Desktop(Gtk.Window):
         self.load_wallpaper()
         if primary:
             self.folder.mkdir(parents=True, exist_ok=True)
-            for folder, changed in ((self.folder, self.load_icons), (TRASH, self.trash_changed)):
+            for folder, changed in ((self.folder, self.folder_changed), (TRASH, self.trash_changed)):
                 w = Gio.File.new_for_path(str(folder)).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
                 w.connect("changed", lambda *_, changed=changed: changed())
                 self.watches.append(w)
-            self.icons.connect("drawn", lambda *_: self.dusk_soon())
+            self.icons.connect("drawn", lambda *_: shell.dusk.soon())
             self.load_icons()
             self.load_widgets()
         # A window that is shown gives the keyboard to its first focusable child, and a FlowBox selects the child it
@@ -118,9 +129,8 @@ class Desktop(Gtk.Window):
         if path is None:
             self.shell.spawn(["ashref-app", "files", "trash:///"])
             return
-        if fileops.trusted_launcher(path) and hasattr(Gio, "DesktopAppInfo"):
-            info = Gio.DesktopAppInfo.new_from_filename(str(path))
-            if info:
+        if fileops.trusted_launcher(path):
+            if info := launcher_info(path):
                 self.shell.launch(info)
                 return
         try:
@@ -137,9 +147,9 @@ class Desktop(Gtk.Window):
         if self.wall_due:
             GLib.source_remove(self.wall_due)
             self.wall_due = 0
-        if self.dusk_due:
-            GLib.source_remove(self.dusk_due)
-            self.dusk_due = 0
+        if self.icons_due:
+            GLib.source_remove(self.icons_due)
+            self.icons_due = 0
         self.stop_timers()
         for w in self.watches:
             w.cancel()
@@ -229,43 +239,6 @@ class Desktop(Gtk.Window):
             self.shell.windows.wallpaper_there(self.monitor.get_connector() or "")
             return False
         self.add_tick_callback(shown)
-
-    def dusk_soon(self):
-        """The icons look different now: note it for the next start, once they have been left alone for a while."""
-        if wfconfig.dawns():
-            if self.dusk_due:
-                GLib.source_remove(self.dusk_due)
-            self.dusk_due = GLib.timeout_add_seconds(4, self.dusk)
-
-    def dusk(self) -> bool:
-        self.dusk_due = 0
-        renderer, surface = self.get_renderer(), self.get_surface()
-        if renderer is None or surface is None or not self.get_mapped() or self.previews:
-            return False                                 # what is changing now is drawn again afterwards, and this comes back
-        k, w, h = surface.get_scale(), self.get_width(), self.get_height()
-        places_ = [(r, look) for i, look in self.icons.looks() if (r := i.compute_bounds(self))[0] and look is not None]
-        if not places_:
-            dawn.forget_icons()
-            return False
-        x0, y0 = (max(0, math.floor((min(getattr(r[1].origin, c) for r, _l in places_) - 6) * k)) for c in "xy")
-        x1 = min(round(w * k), math.ceil((max(r[1].origin.x + r[1].size.width for r, _l in places_) + 6) * k))
-        y1 = min(round(h * k), math.ceil((max(r[1].origin.y + r[1].size.height for r, _l in places_) + 6) * k))
-        if x1 <= x0 or y1 <= y0:
-            return False
-        whole = Gtk.Snapshot()                           # drawn as large as the display's own dots are
-        whole.scale(k, k)
-        for r, look in places_:
-            whole.save()
-            whole.translate(r[1].origin)
-            whole.append_node(look)
-            whole.restore()
-        area = Graphene.Rect().init(x0, y0, x1 - x0, y1 - y0)
-        load = Gdk.TextureDownloader.new(renderer.render_texture(whole.to_node(), area))
-        load.set_format(Gdk.MemoryFormat.R8G8B8A8_PREMULTIPLIED)
-        dots, stride = load.download_bytes()
-        where = (self.monitor.get_connector() or "?", w, h, x0 / k, y0 / k, (x1 - x0) / k, (y1 - y0) / k)
-        ui.run_async(lambda: dawn.keep_icons(where, x1 - x0, y1 - y0, dots.get_data(), stride), lambda _r: None, lambda e: self.shell.log.info("dawn: %s", e))
-        return False
 
     def show_picture(self, texture: Gdk.Texture):
         """The new wallpaper fades in over the old one."""
@@ -363,6 +336,22 @@ class Desktop(Gtk.Window):
         return True
 
     # -- icons
+    def folder_changed(self):
+        """The first change is shown at once. A download or an unpacked archive says hundreds of them: what follows within a moment
+        is laid out once, not for each."""
+        if self.icons_due:
+            self.icons_missed = True
+            return
+        self.load_icons()
+        self.icons_due = GLib.timeout_add(300, self.rested)
+
+    def rested(self) -> bool:
+        self.icons_due = 0
+        if self.icons_missed:
+            self.icons_missed = False
+            self.folder_changed()
+        return False
+
     def load_icons(self):
         if any(i.entry for i in self.icons.icons):       # not while a name is being typed; it is done afterwards
             self.stale = True
@@ -388,7 +377,7 @@ class Desktop(Gtk.Window):
             self.trash_changed()
         for p in entries[:200]:
             name, icon = p.name, None
-            if p.suffix == ".desktop" and (info := Gio.DesktopAppInfo.new_from_filename(str(p)) if hasattr(Gio, "DesktopAppInfo") else None):
+            if p.suffix == ".desktop" and (info := launcher_info(p)):
                 name, icon = info.get_display_name(), info.get_icon()
             if icon is None:
                 icon = Gio.content_type_get_icon("inode/directory" if p.is_dir() else openers.type_of(Gio.File.new_for_path(str(p))) if p.is_file() and not p.stat().st_size else Gio.content_type_guess(p.name, None)[0])
@@ -433,7 +422,13 @@ class Desktop(Gtk.Window):
             return Gdk.ContentProvider.new_for_value(Gdk.FileList.new_from_list([Gio.File.new_for_path(str(p)) for p in (self.selected() if child.is_selected() else [path])]))
         drag.connect("prepare", prepare)
         drag.connect("drag-begin", lambda d, _drag: self.shell.carry(path is not None and path.suffix == ".desktop") or self.picture_of(d, child))
-        drag.connect("drag-end", lambda *_: self.shell.carry(False) or setattr(self.icons, "grabbed", None))
+
+        def ended(*_):
+            self.shell.carry(False)
+            self.icons.grabbed = None
+            if child.get_parent() is None:               # the icons were laid out anew meanwhile
+                ui.scrap(child)
+        drag.connect("drag-end", ended)
         child.add_controller(drag)
         self.icons.add(child)
         return child
@@ -519,8 +514,13 @@ class Desktop(Gtk.Window):
         if not isinstance(files, Gdk.FileList):
             return False
         sources = [Path(f.get_path()) for f in files.get_files() if f.get_path()]
-        ui.run_async(lambda: fileops.copy([s for s in sources if s.parent != self.folder], self.folder),
-                     failed=lambda e: self.shell.notifications.post("Couldn't copy to the desktop", str(e), "dialog-error-symbolic"))
+        job = fileops.Job()
+
+        def copied(_made):
+            if job.errors:                               # what couldn't be read is left out by copy()
+                self.shell.notifications.post("Some items were skipped", "\n".join(job.errors[:8]), "dialog-warning-symbolic")
+        ui.run_async(lambda: fileops.copy([s for s in sources if s.parent != self.folder], self.folder, job), copied,
+                     lambda e: self.shell.notifications.post("Couldn't copy to the desktop", str(e), "dialog-error-symbolic"))
         return True
 
     # -- context menu

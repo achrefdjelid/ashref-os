@@ -143,7 +143,7 @@ next to another system was not tested; see [STATUS.md](STATUS.md).
 - **Privacy**: Settings, Privacy shows and limits what each application may reach.
 - **Snapshots**: made before every update; Settings, System, Snapshots goes back.
 - **Optional parts**: Welcome offers them at the first start, Settings has them for later: developer tools (Apps, Developer), NVIDIA's driver
-  (Devices, Graphics), an offline assistant (Apps, Assistant) and the link to a phone (Connections, Phone).
+  (Devices, Graphics) and the link to a phone (Connections, Phone).
 - **Drivers**: the image carries the open drivers and the firmware Debian may distribute (Intel, AMD, Realtek,
   Atheros, Broadcom and MediaTek network and Bluetooth chips, sound firmware, processor microcode). Hardware that needs something else shows up as
   missing in Settings > About or in `sudo dmesg | grep -i firmware`.

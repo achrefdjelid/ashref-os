@@ -34,7 +34,7 @@ PAGES = [  # id, title, keywords, icon
     ("printers", "Printers", "print printer paper page ink scanner cups airprint queue test imprimante طابعة طباعة", "printer-symbolic"),
     ("apps", "Applications", "installed default startup autostart remove uninstall browser together offer suggest pair", "view-grid-symbolic"),
     ("developer", "Developer and designer packs", "programming tools git github vscode visual studio code codeblocks docker python node nodejs npm java php go rust gcc c++ cmake compiler design gimp inkscape krita blender scribus darktable kdenlive fonts drawing", "ashref-code-symbolic"),
-    ("assistant", "Assistant", "ai model ollama api key online offline", "ashref-spark-symbolic"),
+    ("assistant", "Assistant", "ai sign in account chat question help spark", "ashref-spark-symbolic"),
     ("notifications", "Notifications and focus", "do not disturb silence quiet alerts apps timetable study work mode distraction", "ashref-bell-symbolic"),
     ("search", "Search and clipboard", "index files content copied text pictures history paste", "system-search-symbolic"),
     ("plugins", "Plugins", "extensions add-ons", "application-x-addon-symbolic"),
@@ -102,7 +102,7 @@ def score(query: str, title: str, extra: str = "") -> float:
     return 0
 
 
-def find(query: str, apps=(), files=None, plugins=None, limit: int = 12, spaces=(), routines=()) -> list[Result]:
+def find(query: str, apps=(), files=None, plugins=None, limit: int = 12, spaces=()) -> list[Result]:
     """`apps` are Gio.AppInfo-like objects, `files` is a callable returning paths, `plugins` a callable returning dicts."""
     out: list[Result] = []
     query = query.strip()
@@ -121,10 +121,6 @@ def find(query: str, apps=(), files=None, plugins=None, limit: int = 12, spaces=
     for sp in spaces:
         if s := score(query, sp.name, "workspace space open " + sp.kind):
             out.append(Result("action", sp.name, "Open this workspace", sp.sign, f"space-open {sp.id}", s + 5))
-    for r in routines:
-        if s := score(query, r["name"], "routine"):
-            n = len(r["steps"])
-            out.append(Result("action", r["name"], f"Routine, {n} step{'s' * (n != 1)}", "ashref-spark-symbolic", f"routine {r['id']}", s + 5))
     for ident, title, words, icon in PAGES:
         if s := score(query, title, words):
             out.append(Result("setting", title, "Settings", icon, ident, s))

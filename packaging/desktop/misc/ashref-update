@@ -13,8 +13,9 @@ reader=$!                                # whatever becomes of it, somebody goes
 exec 3> "$work/status"
 trap 'exec 3>&-; kill $reader 2>/dev/null; rm -rf "$work" /var/lib/ashref/update-progress' EXIT
 touch /var/lib/ashref/update-started      # the desktop watches this folder and shows that work is going on
-packages=$(dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' 'ashref-*' | awk '$1 == "ii" { print $2 }')
 dpkg --configure -a 2>&1 | tee "$log"
+# Read after the repair: a package that a power cut left half set up is whole again by now.
+packages=$(dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' 'ashref-*' | awk '$1 == "ii" { print $2 }')
 # A way back, if the new version should make trouble. Without room for it the update goes on all the same.
 /usr/bin/ashref-snapshot before "Before the update of Ashref OS" 2>&1 || true
 apt-get update 2>&1 | tee -a "$log"           # what cannot be reached here is reported by the installation below

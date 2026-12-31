@@ -1,5 +1,6 @@
 """Well-known locations. Every module asks here instead of building paths itself."""
 import os
+import threading
 from pathlib import Path
 
 HOME = Path(os.environ.get("HOME", "/"))
@@ -22,7 +23,7 @@ def atomic_write(path: Path, data: bytes | str, mode: int = 0o600) -> None:
     ensure(path.parent)
     if isinstance(data, str):
         data = data.encode()
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")     # threads write at the same time
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
     try:
         with os.fdopen(fd, "wb") as f:

@@ -69,7 +69,7 @@ def overlay() -> str | None:
                 return None
             paths.ensure(folder)
             for n, text in ready.items():
-                (folder / n).write_text(text)
+                paths.atomic_write(folder / n, text)       # half a program after a power cut would be used for ever
         return f"{INSIDE}={folder}"
     except (OSError, subprocess.SubprocessError):
         return None

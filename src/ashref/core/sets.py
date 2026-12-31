@@ -82,6 +82,12 @@ URIs: http://deb.debian.org/debian
 Suites: trixie trixie-updates
 Components: non-free
 Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+
+Types: deb
+URIs: http://security.debian.org/debian-security
+Suites: trixie-security
+Components: non-free
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
 """
 NV_OPTIONS_TEXT = """# Written by Ashref OS together with NVIDIA's driver: the desktop needs its display part, and pictures must survive sleep.
 options nvidia-current-drm modeset=1 fbdev=1
@@ -100,6 +106,17 @@ def installed(name: str, root: Path = Path("/")) -> bool:
         return False
     have = set(re.findall(r"^Package: (\S+)\nStatus: install ok installed$", text, re.M))
     return set(SETS[name].packages) <= have
+
+
+def states(root: Path = Path("/")) -> dict[str, str]:
+    """What dpkg knows of each package, as "name" and "name:arch": "installed", "half-configured", "config-files"..."""
+    out: dict[str, str] = {}
+    for block in (root / "var/lib/dpkg/status").read_text("utf-8", "replace").split("\n\n"):
+        fields = dict(line.split(": ", 1) for line in block.splitlines() if ": " in line and not line[0].isspace())
+        name, status = fields.get("Package"), fields.get("Status", "").split()
+        if name and status and status[-1] != "not-installed":
+            out[name] = out[f"{name}:{fields.get('Architecture', '')}"] = status[-1]
+    return out
 
 
 def state(folder: Path = FOLDER) -> dict:
@@ -226,7 +243,13 @@ class Work:
         new = re.findall(r"^Inst (\S+) \(", out, re.M)                  # one that is only brought up to date has its old version in between
         for n in names:            # what came with each set, so that taking it away takes exactly that
             write(FOLDER / f"{n}.packages", "\n".join(new) + "\n")
-        self.apt("install", *packages)
+        before = states() if "nvidia" in names else {}          # read first: without it there would be no way to tidy up
+        try:
+            self.apt("install", *packages)
+        except (Trouble, OSError, subprocess.SubprocessError):
+            if "nvidia" in names:
+                self.undo(new, before)
+            raise
         if "phone" in names:
             phone_rules(True)
             bluetooth(True)
@@ -242,12 +265,31 @@ class Work:
             raise Trouble("This card is newer than the driver Debian has, so it stays with the free one." if card["newer"] else
                           "NVIDIA no longer supports this card in its current driver, so it stays with the free one.")
 
+    @staticmethod
+    def undo(new: list[str], before: dict[str, str]) -> None:
+        """A driver that was only half set up may already have switched the free one off. What this attempt brought goes again;
+        what was there before is left alone, and dpkg never takes anything that is not named."""
+        try:
+            now = states()
+            came = [p for p in new if p in now and before.get(p, "config-files") == "config-files"]
+            fresh = [p for p in came if p not in before]
+            old = [p for p in came if p in before]               # only its settings were there: those stay
+            for how, packages in (("--purge", fresh), ("--remove", old)):
+                if packages:
+                    ran(["dpkg", how, "--force-remove-reinstreq", *packages])
+            ran(["dpkg", "--configure", "-a"])
+            if came:
+                ran(["update-initramfs", "-u", "-k", "all"])
+        except (OSError, subprocess.SubprocessError) as e:        # the first fault is the one to tell
+            print("could not tidy up:", e)
+
     def nvidia_settle(self) -> None:
         """The driver is built for this computer's kernel; make sure of that before the free one steps aside."""
         self.tell(phase="settle", share=0.97)
         kernels = sorted(p.name for p in Path("/lib/modules").iterdir() if (p / "modules.dep").exists() and any(Path("/boot").glob(f"vmlinuz-{p.name}")))
         missing = [k for k in kernels if ran(["modinfo", "-k", k, "nvidia-current"])[0] and ran(["modinfo", "-k", k, "nvidia"])[0]]
-        if not kernels or len(missing) == len(kernels):
+        newest = max(kernels, key=lambda k: [int(n) for n in re.findall(r"\d+", k)], default="")       # the one that starts next
+        if not kernels or newest in missing:
             self.remove(["nvidia"])
             raise Trouble("The driver could not be built for this kernel. The free driver is back in use.")
         write(NV_OPTIONS, NV_OPTIONS_TEXT)

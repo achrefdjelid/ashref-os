@@ -55,9 +55,7 @@ class Flow:
         if self.ending:
             return
         if self.on():
-            if self.timer:
-                GLib.source_remove(self.timer)
-            self.timer = GLib.timeout_add_seconds(SETTLE, self.look)
+            self.timer = self.timer or GLib.timeout_add_seconds(SETTLE, self.look)          # not put off again, or a title that keeps changing would have it never written
         if self.shell.settings.get("flow.together"):
             self.pair_timer = self.pair_timer or GLib.timeout_add_seconds(SOON, self.look_pairs)          # not put off again: something always changes
 

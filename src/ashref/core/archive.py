@@ -6,6 +6,7 @@ hostile archive cannot write outside the chosen destination.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -86,7 +87,7 @@ def extract(path: Path, folder: Path, members: list[str] | None = None) -> Path:
     try:
         # Without -P bsdtar refuses absolute paths, '..' and writing through symlinks.
         _run(["bsdtar", "--no-same-owner", "--no-same-permissions", "-xf", os.fspath(path), "-C", os.fspath(staging),
-              *(["--", *members] if members else [])])
+              *(["--", *(re.sub(r"([\\*?\[\]])", r"\\\1", m) for m in members)] if members else [])])      # bsdtar reads them as patterns
         _check_tree(staging)
         items = list(staging.iterdir())
         if not items:

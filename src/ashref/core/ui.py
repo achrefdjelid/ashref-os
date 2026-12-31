@@ -136,6 +136,28 @@ def run_async(work: Callable, done: Callable | None = None, failed: Callable[[Ex
     return t
 
 
+def typing(w: Gtk.Window) -> bool:
+    """Do the keys belong to text now: a field has the keyboard, or a dialog lies over the window."""
+    dialog = getattr(w, "get_visible_dialog", None)
+    return isinstance(w.get_focus(), (Gtk.Editable, Gtk.TextView)) or (dialog is not None and dialog() is not None)
+
+
+def takes_text(accel: str) -> bool:
+    """Is this a key that a text field needs for itself?"""
+    ok, key, mods = Gtk.accelerator_parse(accel)
+    if not ok or mods & Gdk.ModifierType.ALT_MASK:
+        return False
+    if mods & Gdk.ModifierType.CONTROL_MASK:
+        if mods & Gdk.ModifierType.SHIFT_MASK and key == Gdk.KEY_Delete:          # the Browser's "clear data", also from the address bar
+            return False
+        return Gdk.keyval_to_lower(key) in (Gdk.KEY_a, Gdk.KEY_c, Gdk.KEY_v, Gdk.KEY_x, Gdk.KEY_y, Gdk.KEY_z, Gdk.KEY_BackSpace, Gdk.KEY_Delete,
+                                            Gdk.KEY_Left, Gdk.KEY_Right, Gdk.KEY_Home, Gdk.KEY_End)
+    if key in (Gdk.KEY_Delete, Gdk.KEY_BackSpace, Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_Left, Gdk.KEY_Right, Gdk.KEY_Up, Gdk.KEY_Down,
+               Gdk.KEY_Home, Gdk.KEY_End, Gdk.KEY_KP_Add, Gdk.KEY_KP_Subtract):
+        return True
+    return Gdk.keyval_to_unicode(key) >= 32          # what writes a letter; not Escape or the F keys
+
+
 def button(icon: str | None = None, label: str | None = None, tip: str | None = None, click: Callable | None = None,
            css: tuple = ()) -> Gtk.Button:
     b = Gtk.Button()
@@ -329,6 +351,7 @@ class AshrefApp(Adw.Application):
         if self.scheme:
             self.settings.only["appearance.scheme"] = self.scheme
         self.log = setup(f"ashref-{self.name.lower()}")
+        self.lent: dict[str, list[str]] = {}          # accelerators that wait while text is typed
 
     def do_startup(self):
         Adw.Application.do_startup(self)
@@ -337,9 +360,37 @@ class AshrefApp(Adw.Application):
         self.styler = Styler(self.settings, ["apps.css", "forms.css"], app=True)
         smooth(self, self.settings)
         motion.menus()
-        self.action("quit", lambda: self.quit(), "<Control>q")
+        self.connect("window-added", lambda _a, w: self.watch_keys(w))
+        self.action("quit", self.close_all, "<Control>q")
         self.action("close-window", lambda: (w := self.get_active_window()) and w.close(), "<Control>w")
         self.setup()
+
+    def close_all(self):
+        """Ctrl+Q is the close button of every window, so each may still ask, refuse or only hide."""
+        for w in list(self.get_windows()):
+            w.close()
+
+    def watch_keys(self, w):
+        def heard(*_):
+            if w.is_active():
+                self.keys_for(w)
+        for name in ("is-active", "focus-widget", "visible-dialog"):
+            if w.find_property(name):
+                w.connect(f"notify::{name}", heard)
+
+    def keys_for(self, w):
+        """While text is typed, its keys act on the text and not on what lies behind: an application's accelerator would come first."""
+        for name, accels in self.lent.items():
+            self.set_accels_for_action(name, accels)
+        self.lent = {}
+        if not typing(w):
+            return
+        for name in self.list_action_descriptions():
+            accels = list(self.get_accels_for_action(name))
+            kept = [a for a in accels if not takes_text(a)]
+            if len(kept) != len(accels):
+                self.lent[name] = accels
+                self.set_accels_for_action(name, kept)
 
     def do_dbus_register(self, bus, path):
         """The desktop may ask what is open here, to be able to bring it back (ashref.core.flow)."""
@@ -440,12 +491,12 @@ class AshrefApp(Adw.Application):
         d.add_response("ok", "Close")
         d.present(self.get_active_window())
 
-    def confirm(self, heading: str, body: str, verb: str, run: Callable, destructive=True):
+    def confirm(self, heading: str, body: str, verb: str, run: Callable, destructive=True, closed: Callable[[], None] = lambda: None):
         d = Adw.AlertDialog(heading=heading, body=body, close_response="cancel", default_response="cancel")
         d.add_response("cancel", "Cancel")
         d.add_response("go", verb)
         d.set_response_appearance("go", Adw.ResponseAppearance.DESTRUCTIVE if destructive else Adw.ResponseAppearance.SUGGESTED)
-        d.connect("response", lambda _d, r: r == "go" and run())
+        d.connect("response", lambda _d, r: run() if r == "go" else closed())
         d.present(self.get_active_window())
 
     def prompt(self, heading: str, value: str, verb: str, run: Callable[[str], None], body: str = "", select: tuple | None = None):

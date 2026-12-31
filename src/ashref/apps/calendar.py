@@ -82,7 +82,7 @@ class CalendarApp(AshrefApp):
         self.action("export", lambda: self.pick_save(self.export, "calendar.ics", "Export calendar"))
         self.action("new", lambda: self.edit(None), "<Control>n")
         if self.store.error:
-            GLib.idle_add(lambda: self.error("Calendar problem", self.store.error) and False)
+            GLib.idle_add(lambda: self.error("Calendar problem", self.store.error) or self.store.seen_error())
         self.render()
         return w
 
@@ -138,7 +138,7 @@ class CalendarApp(AshrefApp):
                 dt.datetime.combine(self.day, dt.time()), dt.datetime.combine(self.day + dt.timedelta(days=1), dt.time())):
             sub = "All day" if ev.all_day else f"{when:%H:%M} – {when + (ev.end - ev.start):%H:%M}"
             if ev.repeat:
-                sub += f" · {REPEATS[ev.repeat].lower()}"
+                sub += f" · {REPEATS.get(ev.repeat, 'Custom').lower()}"
             row = Adw.ActionRow(title=GLib.markup_escape_text(ev.title), subtitle=GLib.markup_escape_text(sub + (f"\n{ev.notes}" if ev.notes else "")), activatable=True)
             row.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
             row.event, row.occurrence = ev, when
@@ -168,8 +168,12 @@ class CalendarApp(AshrefApp):
         title = Adw.EntryRow(title="Title", text=event.title if event else "")
         all_day = Adw.SwitchRow(title="All day", active=bool(event and event.all_day))
         r_start, r_end = When("Starts", start), When("Ends", end - dt.timedelta(days=1) if event and event.all_day and end > start else end)
-        repeat = Adw.ComboRow(title="Repeat", model=Gtk.StringList.new(list(REPEATS.values())))
-        repeat.set_selected(list(REPEATS).index(event.repeat if event else ""))
+        rules = dict(REPEATS)
+        if event and event.repeat not in rules:          # from another program: offered so that saving keeps it
+            rules[event.repeat] = "Custom"
+        repeat = Adw.ComboRow(title="Repeat", model=Gtk.StringList.new(list(rules.values())))
+        repeat.set_selected(list(rules).index(event.repeat if event else ""))
+        repeat.set_sensitive(not (event and event.rid))  # one changed appointment of a series
         notes = Adw.EntryRow(title="Notes", text=event.notes if event else "")
         all_day.connect("notify::active", lambda *_: [r.time.set_visible(not all_day.get_active()) for r in (r_start, r_end)])
         for r in (r_start, r_end):
@@ -183,7 +187,7 @@ class CalendarApp(AshrefApp):
         head.pack_start(button(label="Cancel", click=d.close)); head.pack_end(save)
         body = box(group, vertical=True, spacing=14, margin_top=8, margin_bottom=18, margin_start=18, margin_end=18)
         if event:
-            body.append(button(label="Delete event", css=("destructive-action",), click=lambda: (self.store.remove(event.uid), d.close(), self.render(), self.toast("Event deleted"))))
+            body.append(button(label="Delete event", css=("destructive-action",), click=lambda: self.delete(event, d)))
         view = Adw.ToolbarView(content=body)
         view.add_top_bar(head)
         d.set_child(view)
@@ -198,7 +202,8 @@ class CalendarApp(AshrefApp):
             if e <= s:
                 return self.toast("The event must end after it starts")
             try:
-                self.store.put(title.get_text().strip(), s, e, whole, notes.get_text().strip(), list(REPEATS)[repeat.get_selected()], event.uid if event else None)
+                self.store.put(title.get_text().strip(), s, e, whole, notes.get_text().strip(), list(rules)[repeat.get_selected()], event.uid if event else None,
+                               event.rid if event else "")
             except OSError as err:
                 return self.error("Couldn't save the event", err)
             d.close()
@@ -207,6 +212,15 @@ class CalendarApp(AshrefApp):
         title.connect("entry-activated", lambda *_: commit())
         d.present(self.get_active_window())
         title.grab_focus()
+
+    def delete(self, event, dialog):
+        try:
+            self.store.remove(event.uid, event.rid)
+        except OSError as err:
+            return self.error("Couldn't delete the event", err)
+        dialog.close()
+        self.render()
+        self.toast("Event deleted")
 
     def import_file(self, path: Path):
         try:

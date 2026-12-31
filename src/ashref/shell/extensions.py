@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import time
 
-from ..core import extensions as ext, paths, ui
+from ..core import extensions as ext, fence, paths, ui
 from ..core.ui import Gio, GLib, Gtk, Pango, box, button, label
 
 SLOW, FLOOD, LONGEST = 5.0, 300, 65536                   # seconds without an answer; reports in ten seconds; letters of one report
@@ -24,6 +24,9 @@ class Runner:
     def begin(self) -> bool:
         if self.done:
             return False
+        if "internet" in self.x.may and not fence.scopes():
+            self.fail(f"It didn't start: {fence.OPEN_X11}.")
+            return False
         try:
             paths.ensure(ext.data_of(self.x.id))
             start = Gio.SubprocessLauncher.new(Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
@@ -33,30 +36,38 @@ class Runner:
         except (GLib.Error, OSError) as e:
             self.fail(f"It didn't start: {getattr(e, 'message', e)}")
             return False
-        self.lines = Gio.DataInputStream.new(self.process.get_stdout_pipe())
+        self.lines, self.rest = self.process.get_stdout_pipe(), b""
         self.process.wait_async(None, self.ended)
         self.next(self.lines)
         return False
 
     def next(self, stream):
+        """Piece by piece: a line that never ends would otherwise be gathered in the desktop's memory."""
         def got(s, res):
             try:
-                line, _n = s.read_line_finish(res)
+                more = s.read_bytes_finish(res).get_data()
             except GLib.Error:
                 return
-            if line is None or self.done or s is not self.lines:
+            if self.done or s is not self.lines:
                 return
-            now = time.monotonic()
-            self.said = [t for t in self.said if t > now - 10] + [now]
-            if len(self.said) > FLOOD or len(line) > LONGEST:
+            *lines, self.rest = (self.rest + (more or b"\n" * bool(self.rest))).split(b"\n")
+            for line in lines:
+                now = time.monotonic()
+                self.said = [t for t in self.said if t > now - 10] + [now]
+                if len(self.said) > FLOOD or len(line) > LONGEST:
+                    self.fail("It said too much at once, so it was stopped.")
+                    return
+                try:
+                    self.hear(json.loads(line.decode("utf-8", "replace")))
+                except (ValueError, AttributeError, TypeError, OverflowError, RecursionError) as e:
+                    self.shell.log.info("extension %s: %s", self.x.id, e)
+                if self.done:
+                    return
+            if len(self.rest) > LONGEST:
                 self.fail("It said too much at once, so it was stopped.")
-                return
-            try:
-                self.hear(json.loads(bytes(line).decode("utf-8", "replace")))
-            except (ValueError, AttributeError, TypeError) as e:
-                self.shell.log.info("extension %s: %s", self.x.id, e)
-            self.next(s)
-        stream.read_line_async(GLib.PRIORITY_LOW, None, got)
+            elif more:
+                self.next(s)
+        stream.read_bytes_async(LONGEST, GLib.PRIORITY_LOW, None, got)
 
     def tell(self, **what):
         if self.process and not self.done:

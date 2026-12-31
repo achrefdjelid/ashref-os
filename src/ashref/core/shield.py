@@ -102,6 +102,8 @@ def says(path: str) -> str:
         if re.search(r"(?m)^(Hidden=true|X-GNOME-Autostart-enabled=false)\s*$", text):
             return ""
         return "\n".join(line for line in text.splitlines() if line.startswith("Exec="))
+    if text == guard.HELD.get(os.path.basename(path)):       # our own stand-in while an application with limits runs
+        return ""
     return text
 
 
@@ -130,7 +132,7 @@ def leases(settings) -> list[dict]:
 
 def due(settings, now: float | None = None) -> list[dict]:
     """Take back what is over; the leases that ended. A lease whose permission was switched by hand since is dropped without a word."""
-    now, out, left = now or time.time(), [], []
+    now, out, left, failed = now or time.time(), [], [], []
     for x in leases(settings):
         if guard.rules_of(settings, x["app"])[x["what"]] != guard.ALL[x["what"]]:
             continue
@@ -144,8 +146,16 @@ def due(settings, now: float | None = None) -> list[dict]:
             try:
                 guard.apply(settings, x["app"])
             except (OSError, ValueError, subprocess.SubprocessError):
-                continue
-    return out
+                failed.append(x)
+        if failed:                                               # still open: said as it is, and tried again at the next look
+            apps, kept = settings.get("privacy.apps"), leases(settings)
+            for x in failed:
+                rules = {k: v for k, v in (apps.get(x["app"]) or {}).items() if k != x["what"]}
+                apps[x["app"]] = rules
+                if not rules:
+                    del apps[x["app"]]
+            settings.update({"privacy.apps": apps, "privacy.leases": [*kept, *failed]})
+    return [x for x in out if x not in failed]
 
 
 # -- who talks to the network

@@ -82,8 +82,18 @@ def _run(fill: Callable, tell: Callable[[float, str], None]) -> None:
         progress.connect("changed", lambda p: tell(min(1.0, (n - 1 + p.get_progress() / 100) / state["all"]), f"{name}: {p.get_status()}"))
     t.connect("ready", ready)
     t.connect("new-operation", begins)
-    t.connect("operation-error", lambda _t, op, _e, _d: op.get_operation_type() != Flatpak.TransactionOperationType.INSTALL or not op.get_ref().startswith("app/"))
-    t.run(None)
+    failed = []
+
+    def broke(_t, op, error, _details):
+        """True: go on with the others. A new part that fails (a translation, say) doesn't undo an installation."""
+        new = op.get_operation_type() == Flatpak.TransactionOperationType.INSTALL
+        if not new:
+            failed.append(f"{op.get_ref().split('/')[1]}: {error.message}")
+        return not new or not op.get_ref().startswith("app/")
+    t.connect("operation-error", broke)
+    t.run(None)                                     # succeeds although we went on past a failure
+    if failed:
+        raise RuntimeError("; ".join(failed))
 
 
 def install(app: str, tell=lambda _f, _t: None) -> None:

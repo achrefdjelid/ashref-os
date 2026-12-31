@@ -201,6 +201,7 @@ class Quick(Overlay):
         self.send = tile("ashref-share-symbolic", "Quick Share", lambda: (self.close_panel(), shell.spawn(["ashref-app", "share"])))
         self.film = tile("media-record-symbolic", "Record", lambda: (self.close_panel(), shell.do("record")))
         self.assist = tile("ashref-spark-symbolic", "Assistant", lambda: (self.close_panel(), shell.do("assistant")), lambda: page("assistant"))
+        self.extra: list = []                             # the switches of plugins and extensions
         self.tiles = [self.net, self.bt, self.dark, self.night, self.dnd, self.speed, self.shot, self.copies, self.send, self.film, self.assist]
         # Sound
         self.volume = Slider("audio-volume-high-symbolic", "Volume", system.set_volume, lambda: shell.do("volume-mute"), upright=stands, end="audio-volume-high-symbolic" if form == "float" else "")
@@ -323,11 +324,15 @@ class Quick(Overlay):
                 if w.get_parent():
                     w.unparent()
         tiles = [t for t in self.tiles if t is not self.speed or len(self.shell.status.profiles) > 1]
+        for old in self.extra:                           # made anew each time, and not freed by themselves
+            ui.scrap(old)
+        self.extra = []
         for t in [t for _p, t in self.shell.plugins.call("toggle")] + self.shell.extensions.switches():
             try:
                 tile = Tile(str(t.get("icon", "application-x-addon-symbolic")), str(t["title"]), lambda t=t: (t["set"](not t["get"]()), self.load()), form={"capsules": "pad", "lenses": "lens", "float": "orb"}.get(self.form, self.form))
                 tile.show_state(bool(t["get"]()), "On" if t["get"]() else "Off")
                 tiles.append(tile)
+                self.extra.append(tile)
             except Exception:
                 self.shell.log.exception("plugin toggle")
         if self.form in ("capsules", "lenses"):       # four keys on a plate, the wide switches beside it, the rest below

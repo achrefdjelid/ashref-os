@@ -249,19 +249,8 @@ SCHEMA: dict[str, Opt] = {
     "snapshots.told": Opt(0.0),              # the last way back that was reported
     "search.index": Opt(True),
     "search.index_content": Opt(True),
-    "ai.provider": Opt("local-commands", ("builtin", "local-commands", "anthropic", "ollama")),
-    "ai.local_model": Opt("small", ("small", "large")),
-    "ai.lookup": Opt(False),               # asked for when the model is fetched
-    "ai.model": Opt(""),
-    "ai.ollama_url": Opt("http://127.0.0.1:11434"),
-    "ai.ollama_model": Opt(""),
-    "ai.remember": Opt(True),
-    "ai.web_search": Opt(False),
-    "ai.may_look": Opt("ask", ("ask", "allow", "never")),            # what a model may do (core/acts.py)
-    "ai.may_open": Opt("ask", ("ask", "allow", "never")),
-    "ai.may_change": Opt("ask", ("ask", "allow", "never")),
-    "ai.may_command": Opt("ask", ("ask", "never")),
-    "assistant.routines": Opt([]),           # wishes with a name (core/acts.py)
+    "assistant.ask": Opt("important", ("important", "always")),       # before what it does: only files and what is private, or everything
+    "assistant.remember": Opt(True),         # the conversation is kept, on this computer
     "a11y.screen_reader": Opt(False),
     "a11y.on_screen_keyboard": Opt(False),
     "plugins.enabled": Opt([]),

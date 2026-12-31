@@ -38,7 +38,8 @@ class Tune:
 
 def name_of(path: str) -> tuple[str, str]:
     """Title and artist as far as the name of a file tells them: "03 - Artist - Title.mp3", "Title.mp3"."""
-    stem = re.sub(r"^\d{1,3}\s*[-._)]\s*", "", Path(path).stem.replace("_", " ")).strip() or Path(path).stem
+    name = Path(path).stem.encode("utf-8", "surrogateescape").decode("utf-8", "replace")     # a label takes only real text
+    stem = re.sub(r"^\d{1,3}\s*[-._)]\s*", "", name.replace("_", " ")).strip() or name
     by, found, title = stem.partition(" - ")
     return (title.strip(), by.strip()) if found and title.strip() else (stem, "")
 
@@ -215,7 +216,7 @@ def library(folders, step=None, stop=lambda: False) -> list[Tune]:
             if step:
                 step(n + 1, len(files))
         out.append(old)
-    paths.atomic_write(_kept(), json.dumps({"version": VERSION, "songs": [asdict(t) for t in out]}, ensure_ascii=False))
+    paths.atomic_write(_kept(), json.dumps({"version": VERSION, "songs": [asdict(t) for t in out]}))      # escaped: some file names aren't UTF-8
     return ordered(out)
 
 

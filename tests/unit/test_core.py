@@ -259,7 +259,7 @@ class Backups(Temp):
         got = b.restore(first, "doc.txt")
         self.assertEqual((got / "doc.txt").read_text(), "v1")
         b.restore(first, into=self.dir / "home")
-        self.assertEqual((self.dir / "home/doc.txt.before-restore").read_text(), "version2")
+        self.assertEqual(next((self.dir / "home").glob("doc.txt.before-restore-*")).read_text(), "version2")
         with self.assertRaises(backup.BackupError):
             b.restore(first, "../../..")
         os.rename(two.path, two.path.with_name("2020-01-02_000000"))

@@ -1,427 +1,39 @@
-"""Assistant side panel and the desktop tools it can use."""
+"""The assistant's panel (ashref.assist). Signed in with one press; from then on it is a conversation with somebody who also has hands.
+
+What it did stands in the conversation with its Undo. What it wants to do to files, or to see of the person's, it asks for on a card that says
+exactly what. While the person follows its steps the panel stays beside their work, and lets clicks and keys through to it."""
 from __future__ import annotations
 
-import datetime as dt
 import re
 import subprocess
-import tempfile
 import threading
-import uuid
 from pathlib import Path
 
-import psutil
+import cairo
 
-from ..core import acts, ai, calendar, fileops, history, localai, notes, reminders, security, system, ui, why
-from ..core.config import ACCENTS
-from ..core.looks import LOOKS
-from ..core.index import Index
-from ..core.search import PAGES
-from ..core.ui import Adw, GLib, Gtk, Pango, box, button, label  # noqa: F401
-from .layer import Overlay
+from ..assist import account, cloud, files, hands, instant, talk
+from ..core import markdown, ui
+from ..core.ui import Gdk, Gio, GLib, Gtk, Pango, box, label
+from .layer import Layer, Overlay
 
-PAGE_TITLES = {page[0]: page[1] for page in PAGES}
-STARTERS = ("What can you do?", "System status", "Dark mode", "Remind me in 10 minutes to take a break")
-QUESTIONS = ("علاش الحاسوب يولي ثقيل؟", "Explain RAM and SSD simply")      # only where a language model can answer them
-
-
-def make_tools(shell) -> list[ai.Tool]:
-    """Runs on worker threads, so anything touching GTK or the settings goes through `on_main`."""
-    def on_main(fn):
-        done, out = threading.Event(), {}
-
-        def body():
-            try:
-                out["value"] = fn()
-            except Exception as e:
-                out["error"] = e
-            done.set()
-            return False
-        if threading.current_thread() is threading.main_thread():
-            body()
-        else:
-            GLib.idle_add(body)
-            if not done.wait(10):
-                raise TimeoutError("the desktop did not respond")
-        if "error" in out:
-            raise out["error"]
-        return out["value"]
-
-    def set_key(key, value):
-        on_main(lambda: shell.settings.set(key, value))
-
-    def open_app(name: str) -> str:
-        from ..core import search
-        def go():
-            apps = [a for a in ui.Gio.AppInfo.get_all() if a.should_show()]
-            ranked = sorted(((search.score(name, a.get_display_name(), " ".join(a.get_keywords() if hasattr(a, "get_keywords") else [])), a) for a in apps), key=lambda x: -x[0])
-            if not ranked or ranked[0][0] < 45:
-                return f"I couldn't find an app called “{name}”."
-            shell.launch(ranked[0][1])
-            return f"Opened {ranked[0][1].get_display_name()}."
-        return on_main(go)
-
-    def set_theme(scheme: str) -> str:
-        set_key("appearance.scheme", scheme)
-        return f"Switched to {scheme} mode."
-
-    def set_accent(color: str) -> str:
-        set_key("appearance.accent", color)
-        return f"The accent colour is now {color}."
-
-    def set_template(name: str) -> str:
-        on_main(lambda: shell.settings.choose(name))
-        return f"The desktop now wears the template {LOOKS[name].name}."
-
-    def set_night_light(on: bool) -> str:
-        set_key("display.night_light", on)
-        return "Night light is on." if on else "Night light is off."
-
-    def set_do_not_disturb(on: bool) -> str:
-        set_key("notifications.dnd", on)
-        return "Do not disturb is on: notifications wait in the notification centre." if on else "Do not disturb is off."
-
-    def set_volume(percent: int) -> str:
-        system.set_volume(max(0, min(100, percent)))
-        return f"Volume set to {max(0, min(100, percent))}%."
-
-    def step_volume(up: bool) -> str:
-        now = (system.audio() or {}).get("volume", 50)
-        return set_volume(now + (10 if up else -10))
-
-    def step_brightness(up: bool) -> str:
-        lights = on_main(shell.lights)
-        return set_brightness((lights[0]["level"] if lights else 50) + (15 if up else -15))
-
-    def set_mute(on: bool) -> str:
-        system.set_mute(on)
-        return "Sound is muted." if on else "Sound is on again."
-
-    def set_brightness(percent: int) -> str:
-        lights = on_main(shell.lights)
-        if not lights:
-            return "This screen has no brightness control the system can reach."
-        for entry in lights:
-            shell.set_light(entry, max(20 if entry["kind"] == "dim" else 1, min(100, percent)))
-        return f"Brightness set to {max(1, min(100, percent))}%."
-
-    def take_screenshot() -> str:
-        on_main(lambda: shell.screenshot(False))
-        return "Screenshot taken. It is saved in Pictures › Screenshots and copied to the clipboard."
-
-    def lock_screen() -> str:
-        on_main(lambda: shell.do("lock"))
-        return "The screen is locked."
-
-    def switch_workspace(number: int) -> str:
-        def go():
-            ws = shell.windows.workspace()
-            if not ws or not 1 <= number <= ws[2]:
-                return f"There {'are' if ws and ws[2] != 1 else 'is'} {ws[2] if ws else 'no'} workspace{'' if ws and ws[2] == 1 else 's'}."
-            shell.windows.switch(number - 1, shell.windows.outputs[0]["id"] if shell.windows.outputs else 0)
-            return f"Workspace {number}."
-        return on_main(go)
-
-    def open_space(name: str) -> str:
-        def go():
-            found = shell.spaces.store.find(name)
-            if found is None:
-                names = ", ".join(s.name for s in shell.spaces.store.load())
-                return f"There is no workspace called “{name}”." + (f" You have: {names}." if names else " Make one in the Workspace app.")
-            shell.do(f"space-open {found.id}")
-            return f"Opening {found.name}."
-        return on_main(go)
-
-    def open_settings(page: str) -> str:
-        on_main(lambda: shell.settings_page(page))
-        return f"Opened Settings › {PAGE_TITLES.get(page, page.capitalize())}."
-
-    def run_command(command: str) -> str:
-        """Runs only what the user has just read and allowed, with the user's own rights: sudo has nowhere to ask for a password."""
-        command = command.strip()
-        if not command or "\x00" in command or len(command) > 2000:
-            raise ValueError("there is no such command")
-        try:
-            p = subprocess.run(["setsid", "--wait", "bash", "-c", command], cwd=str(Path.home()), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=120)
-        except subprocess.TimeoutExpired:
-            return "The command was stopped after two minutes."
-        out = p.stdout.strip()
-        return f"Exit status {p.returncode}.\n" + (out if len(out) <= 6000 else out[:3000] + "\n…\n" + out[-3000:])
-
-    def find_software(name: str) -> str:
-        on_main(lambda: shell.spawn(["ashref-app", "store", f"--search={name[:80]}"]))
-        return f"The Store is looking for “{name}”. Install it from there."
-
-    def set_reminder(seconds: int, text: str) -> str:
-        item = on_main(lambda: shell.remind(seconds, text))
-        return f"I'll remind you in {reminders.spoken(seconds)}: {item['text']}"
-
-    def search_files(query: str) -> str:
-        ix = Index()
-        found = ix.search(query, 10)
-        ix.close()
-        return "\n".join(found) if found else f"No files match “{query}”."
-
-    def read_file(path: str) -> str:
-        return ai.read_text(ai.user_path(path))
-
-    def list_folder(path: str) -> str:
-        folder = ai.user_path(path)
-        if not folder.is_dir():
-            raise ValueError(f"{folder.name} is not a folder")
-        names = sorted((p.name + ("/" if p.is_dir() else "") for p in folder.iterdir() if not p.name.startswith(".")), key=str.casefold)
-        return "\n".join(names[:200]) + (f"\n… and {len(names) - 200} more" if len(names) > 200 else "") if names else "The folder is empty."
-
-    def write_file(path: str, text: str) -> str:
-        target = ai.user_path(path, must_exist=False)
-        if target.exists():
-            raise ValueError(f"{target.name} already exists; the assistant never replaces a file")
-        if not target.parent.is_dir():
-            raise ValueError(f"the folder {target.parent.name} does not exist")
-        with open(target, "x", encoding="utf-8") as f:
-            f.write(text)
-        return f"Saved {target.relative_to(Path.home())}."
-
-    def create_note(text: str) -> str:
-        store = notes.Notes()
-        store.add(text)
-        store.db.close()
-        return "Saved to Notes."
-
-    def find_notes(query: str) -> str:
-        store = notes.Notes()
-        found = [f"• {store.title(r['body'])}" + (f"\n  {' '.join(r['body'].split())[:160]}" if len(r["body"]) > 80 else "") for r in store.list(query)[:10]]
-        store.db.close()
-        return "\n".join(found) if found else f"No notes mention “{query}”."
-
-    def add_event(title: str, start: str, minutes: int) -> str:
-        begin = dt.datetime.fromisoformat(start).replace(tzinfo=None)
-        calendar.Calendar().put(title, begin, begin + dt.timedelta(minutes=max(5, min(minutes, 1440))))
-        return f"Added “{title}” on {begin:%A, %-d %B at %H:%M}."
-
-    def list_events(days: int) -> str:
-        first = dt.datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
-        days = max(1, min(days, 31))
-        found = calendar.Calendar().between(first, first + dt.timedelta(days=days))
-        if not found:
-            return "Nothing is in the calendar for " + ("today." if days == 1 else f"the next {days} days.")
-        return "\n".join(f"• {when:%a %-d %b, %H:%M}  {e.title}" for when, e in found[:40])
-
-    def system_status() -> str:
-        m, d, s = psutil.virtual_memory(), psutil.disk_usage("/"), system.summary()
-        b = system.battery()
-        h = fileops.human_size
-        return "\n".join(filter(None, [f"{s['os']}, Linux {s['kernel']}", f"Time: {dt.datetime.now():%A, %-d %B %Y, %H:%M}",
-                                       f"Processor: {s['cpu']}, {psutil.cpu_percent(0.3):.0f}% busy",
-                                       f"Memory: {h(m.total - m.available)} of {h(m.total)} used", f"Disk: {h(d.free)} of {h(d.total)} free",
-                                       f"Battery: {b['percent']}%{' (charging)' if b['charging'] else ''}" if b else ""]))
-
-    def security_status() -> str:
-        try:
-            firewall = system.firewall()
-        except Exception:               # the system service is not reachable: the reading says so
-            firewall = None
-        return security.as_text(security.checks(on_main(lambda: security.locks_after(shell.settings)), firewall))
-
-    def find_cause() -> str:
-        """What core/why.py measures: a few seconds of looking, with the evidence."""
-        found = why.causes(why.measure(2.5))
-        fell = [f"{what} {how}, {dt.datetime.fromtimestamp(at):%A %H:%M}" for at, what, how in why.falls()[:4]]
-        lines = [f"**{c.title}** {c.shows} {c.advice}" for c in found] or ["Nothing stands out right now: no program keeps the others waiting, and it isn't hot."]
-        return "\n\n".join(lines) + (f"\n\nIn the last 7 days: {'; '.join(fell)}." if fell else "")
-
-    def set_power(mode: str) -> str:
-        system.choose_mode(mode)
-        return {"power-saver": "Power saver is on.", "balanced": "The balanced mode is on.", "performance": "The fastest mode is on."}[mode]
-
-    def go_back() -> str:
-        on_main(lambda: shell.do("flow-back"))
-        return "Bringing back the windows from before. Nothing that is open is closed."
-
-    def undo_last() -> str:
-        try:
-            return on_main(shell.acts.undo)
-        except ValueError as e:
-            return str(e)
-
-    def tidy_folder(path: str) -> ai.Done:
-        text, undo = acts.tidy(folder_called(path))
-        return ai.Done(text, undo)
-
-    def new_project(kind: str, name: str) -> ai.Done:
-        folder = acts.project(kind, name, Path.home())
-        space = on_main(lambda: shell.spaces.for_project(folder))
-        made = [[str(p), history.stamp(p)] for p in folder.iterdir()]
-        return ai.Done(f"Made Projects/{folder.name}, and a space for it in the Workspace app." if space else f"Made Projects/{folder.name}.", {"made": made, "folders": [str(folder)]})
-
-    def make_plan(steps: str) -> str:
-        words = ai.Offline({t.name: t for t in shell.panels["assistant"].tools if not t.model_only})
-        lines = [line.strip(" -•*\t") for line in steps.splitlines() if line.strip(" -•*\t")]
-        calls = [words.parse(line) for line in lines]
-        if wrong := [line for line, call in zip(lines, calls) if call is None]:
-            raise ValueError(f"These lines are not commands: {wrong}. Commands look like these:\n{ai.Offline.HELP}")
-        if not 1 <= len(calls) <= acts.STEPS:
-            raise ValueError(f"a plan has 1 to {acts.STEPS} steps")
-        GLib.idle_add(lambda: shell.panels["assistant"].show_plan(calls) and False)
-        return "The plan is on the user's screen with a button to carry it out. Say in one sentence what it does; do not do the steps yourself."
-
-    def look_at_screen() -> ai.Picture:
-        """The screen as it is now, made smaller so it costs less to send."""
-        from gi.repository import GdkPixbuf
-        with tempfile.TemporaryDirectory() as d:
-            shot = Path(d) / "screen.png"
-            subprocess.run(["grim", str(shot)], check=True, capture_output=True, timeout=10)
-            w, h = GdkPixbuf.Pixbuf.get_file_info(str(shot))[1:]
-            k = min(1.0, 1568 / max(w, h))
-            small = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(shot), round(w * k), round(h * k), True)
-            ok, data = small.save_to_bufferv("jpeg", ["quality"], ["82"])
-        if not ok:
-            raise RuntimeError("the screenshot could not be encoded")
-        return ai.Picture(bytes(data), f"The user's whole screen right now ({w}×{h} pixels, shown smaller).", "image/jpeg")
-
-    text, number, flag = {"type": "string"}, {"type": "integer"}, {"type": "boolean"}
-    tools = [
-        ai.Tool("open_app", "Open an installed application by its name.", {"name": text}, open_app),
-        ai.Tool("open_settings", "Open one page of the Settings app.", {"page": {"type": "string", "enum": sorted(PAGE_TITLES)}}, open_settings),
-        ai.Tool("find_software", "Open the Store with a search, so the user can install software. Does not install anything itself.", {"name": text}, find_software),
-        ai.Tool("set_theme", "Switch the desktop between dark and light mode.", {"scheme": {"type": "string", "enum": ["dark", "light"]}}, set_theme),
-        ai.Tool("set_template", "Change the whole design of the desktop to one of its templates.", {"name": {"type": "string", "enum": list(LOOKS)}}, set_template),
-        ai.Tool("set_accent", "Change the accent colour of the desktop.", {"color": {"type": "string", "enum": list(ACCENTS)}}, set_accent),
-        ai.Tool("set_night_light", "Turn the warm night-time screen colour on or off.", {"on": flag}, set_night_light),
-        ai.Tool("set_do_not_disturb", "Turn Do not disturb on or off.", {"on": flag}, set_do_not_disturb),
-        ai.Tool("set_volume", "Set the output volume in percent, 0 to 100.", {"percent": number}, set_volume),
-        ai.Tool("step_volume", "Make the sound a little louder (up) or quieter.", {"up": flag}, step_volume),
-        ai.Tool("step_brightness", "Make the screen a little brighter (up) or darker.", {"up": flag}, step_brightness),
-        ai.Tool("set_mute", "Mute or unmute the sound output.", {"on": flag}, set_mute),
-        ai.Tool("set_brightness", "Set the screen brightness in percent, 1 to 100 (laptops and screens with a backlight).", {"percent": number}, set_brightness),
-        ai.Tool("take_screenshot", "Save a screenshot to the user's Pictures folder. You do not see the picture; use look_at_screen for that.", {}, take_screenshot),
-        ai.Tool("lock_screen", "Lock the screen.", {}, lock_screen),
-        ai.Tool("switch_workspace", "Go to a workspace by its number, starting at 1.", {"number": number}, switch_workspace),
-        ai.Tool("open_space", "Open one of the user's workspaces (such as Work or Study) by its name: its apps, files and web pages come up on a desktop of their own.", {"name": text}, open_space),
-        ai.Tool("set_reminder", "Show the user a reminder after a number of seconds (60 = one minute, 3600 = one hour). It also fires if they sign out and in again.",
-                {"seconds": number, "text": text}, set_reminder),
-        ai.Tool("search_files", "Search the names and text of files in the user's home folder. Returns up to 10 paths.", {"query": text}, search_files),
-        ai.Tool("read_file", "Read a text file from the user's home folder (up to 20,000 characters). Hidden files and folders are refused.", {"path": text}, read_file),
-        ai.Tool("list_folder", "List the files and folders inside a folder of the user's home folder.", {"path": text}, list_folder),
-        ai.Tool("write_file", "Create a new text file in the user's home folder. Never replaces an existing file.", {"path": text, "text": text}, write_file, model_only=True),
-        ai.Tool("create_note", "Save a note in the Notes app.", {"text": text}, create_note),
-        ai.Tool("find_notes", "Search the user's notes. Returns titles and the beginning of up to 10 notes.", {"query": text}, find_notes),
-        ai.Tool("add_event", "Add a calendar event. start is local time in ISO 8601, for example 2026-03-14T15:00. Call system_status first if you need today's date.",
-                {"title": text, "start": text, "minutes": number}, add_event, model_only=True),
-        ai.Tool("list_events", "Read the user's calendar from today on, for a number of days (1 = today only).", {"days": number}, list_events),
-        ai.Tool("run_command", "Run one shell command as the user, in their home folder, and read what it prints. The user sees the exact command and must allow it. It can't ask questions and has no administrator rights.",
-                {"command": {"type": "string", "description": "The command line for bash"}}, run_command, model_only=True),
-        ai.Tool("system_status", "Read the current time, OS version, processor, memory, disk and battery state.", {}, system_status),
-        ai.Tool("security_status", "Read this computer's protection state: firewall, updates, disk encryption, screen lock, app confinement, sign-in protection.", {}, security_status),
-        ai.Tool("look_at_screen", "See a picture of the user's screen as it is right now. Use it when they ask about something they are looking at.", {}, look_at_screen, model_only=True),
-        ai.Tool("find_cause", "Measure for a few seconds why this computer is slow, hot or losing its charge, and list programs that crashed in the last days. Returns causes with evidence.", {}, find_cause),
-        ai.Tool("set_power", "Choose the power mode of the computer.", {"mode": {"type": "string", "enum": ["power-saver", "balanced", "performance"]}}, set_power),
-        ai.Tool("go_back", "Bring back the windows that were open before, with their files. Closes nothing.", {}, go_back),
-        ai.Tool("undo_last", "Take back the last change of settings or files that this system made.", {}, undo_last),
-        ai.Tool("tidy_folder", "Sort the loose files of a folder in the user's home folder into subfolders by kind. Deletes and replaces nothing; can be undone.", {"path": text}, tidy_folder),
-        ai.Tool("new_project", "Make a folder in Projects with the first files of a project, and a workspace for it.", {"kind": {"type": "string", "enum": list(acts.PROJECTS)}, "name": text}, new_project),
-        ai.Tool("make_plan", "For a wish that takes several steps: show the user one plan to approve as a whole. One command per line, such as: dark mode / volume 30 / open files / tidy downloads / remind me in 25 minutes to rest.",
-                {"steps": text}, make_plan, confirm=False, model_only=True),
-    ]
-    return shell.acts.kept(tools, DESCRIBE)
+IDEAS = [  # sign, what is shown, what it means, what is asked
+    ("folder-symbolic", "Organise my Downloads", "You see the plan before anything moves", "Look at my Downloads folder and organise it into a few clear folders."),
+    ("video-display-symbolic", "Help me with what's on my screen", "It asks before it looks", "Look at my screen and help me with what I'm doing there."),
+    ("dialog-question-symbolic", "Why is my computer slow?", "It measures and says what helps", "Why is my computer slow? Check it and tell me simply what I can do."),
+    ("printer-symbolic", "Show me how to connect a printer", "Step by step, with buttons that lead there", "Show me step by step how to connect a printer."),
+    ("document-edit-symbolic", "Write a letter with me", "You say what it is about", "I want to write a letter. Ask me the two or three things you need, then write it and save it in Documents."),
+]
+WITH_TEXT = [("Explain", "Explain this in simple words."), ("Translate", "Translate this: into Arabic if it is in another language, otherwise into English."), ("Improve", "Improve this text: keep its language and meaning, make it clear and correct. Give only the new text."),
+             ("Shorten", "Tell me what matters in this, in a few lines.")]
+PICTURES = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")
+WIDE = 430
 
 
-FOLDERS = {"DOWNLOAD": "downloads download téléchargements telechargements التحميلات تحميلات التنزيلات", "DOCUMENTS": "documents المستندات مستندات الوثائق", "DESKTOP": "desktop bureau سطح-المكتب المكتب", "PICTURES": "pictures images photos الصور صور",
-           "VIDEOS": "videos vidéos الفيديو الفيديوهات", "MUSIC": "music musique الموسيقى الموسيقي"}
-
-
-def folder_called(name: str) -> Path:
-    """A folder as a person calls it, in one of three languages, or by its path."""
-    word = name.strip().lower().replace(" ", "-")
-    kind = next((k for k, words in FOLDERS.items() if word in words.split()), None)
-    special = GLib.get_user_special_dir(getattr(GLib.UserDirectory, f"DIRECTORY_{kind}")) if kind else None
-    folder = ai.user_path(special or name)
-    if not folder.is_dir():
-        raise ValueError(f"{folder.name} is not a folder")
-    if folder == Path.home():
-        raise ValueError("the home folder itself is never sorted; name one folder in it")
-    return folder
-
-
-def tidying(path: str) -> str:
-    """What would be moved, before it is."""
-    try:
-        found = acts.sorting(folder_called(path))
-    except (OSError, ValueError) as e:
-        return f"Tidy “{path}” ({e})"
-    count = {}
-    for _p, kind in found:
-        count[kind] = count.get(kind, 0) + 1
-    return f"Sort {len(found)} loose files in “{path}” into folders" + (": " + ", ".join(f"{n} to {kind}" for kind, n in count.items()) if count else "")
-
-
-RISKY = re.compile(r"\b(rm|rmdir|dd|mkfs\S*|shred|truncate|chmod|chown|mv|kill|pkill|killall|wipefs|git\s+(reset|clean|push))\b|>|\bcurl\b.*\||\bwget\b.*\|")
-
-
-def visible(command: str) -> str:
-    """The command with everything that would not show, or would show in another order, spelled out."""
-    return "".join(c if c.isprintable() or c == "\n" else f"\\u{ord(c):04x}" for c in command)
-
-
-DESCRIBE = {
-    "open_app": lambda a: f"Open “{a['name']}”", "open_settings": lambda a: f"Open the {a['page']} settings",
-    "find_software": lambda a: f"Open the Store and search for “{a['name']}”",
-    "set_template": lambda a: f"Change the design of the desktop to {a['name']}", "set_theme": lambda a: f"Switch to {a['scheme']} mode", "set_accent": lambda a: f"Change the accent colour to {a['color']}",
-    "set_night_light": lambda a: f"Turn night light {'on' if a['on'] else 'off'}", "set_do_not_disturb": lambda a: f"Turn Do not disturb {'on' if a['on'] else 'off'}",
-    "set_volume": lambda a: f"Set the volume to {a['percent']}%", "set_mute": lambda a: "Mute the sound" if a["on"] else "Turn the sound back on",
-    "step_volume": lambda a: f"Make the sound {'louder' if a['up'] else 'quieter'}", "step_brightness": lambda a: f"Make the screen {'brighter' if a['up'] else 'darker'}",
-    "set_brightness": lambda a: f"Set the brightness to {a['percent']}%", "take_screenshot": lambda _a: "Save a screenshot to your Pictures folder",
-    "lock_screen": lambda _a: "Lock the screen", "switch_workspace": lambda a: f"Go to workspace {a['number']}",
-    "open_space": lambda a: f"Open the workspace “{a['name']}” with everything that belongs to it",
-    "set_reminder": lambda a: f"Remind you in {reminders.spoken(max(1, a['seconds']))}: “{a['text'][:120]}”",
-    "search_files": lambda a: f"Search your files for “{a['query']}” and share the matching file names with the model",
-    "read_file": lambda a: f"Read “{a['path']}” and send its text to the model", "list_folder": lambda a: f"Share the names of what is in “{a['path']}” with the model",
-    "write_file": lambda a: f"Create the file “{a['path']}” ({len(a['text'])} characters)",
-    "create_note": lambda a: f"Save a note: “{a['text'][:200]}”", "find_notes": lambda a: f"Search your notes for “{a['query']}” and share what matches with the model",
-    "add_event": lambda a: f"Add “{a['title']}” to your calendar at {a['start']}", "list_events": lambda a: f"Share your calendar for the next {a['days']} day(s) with the model",
-    "run_command": lambda a: f"Run this command: {a['command']}",
-    "system_status": lambda _a: "Share this computer's hardware and usage summary with the model",
-    "security_status": lambda _a: "Share this computer's protection state with the model",
-    "find_cause": lambda _a: "Measure what makes this computer slow or hot", "set_power": lambda a: f"Switch to the {a['mode'].replace('-', ' ')} mode",
-    "go_back": lambda _a: "Bring back the windows from before", "undo_last": lambda _a: "Undo the last change", "tidy_folder": lambda a: tidying(a["path"]),
-    "new_project": lambda a: f"Make the {a['kind']} project “{a['name']}” in Projects", "make_plan": lambda _a: "Show a plan",
-    "look_at_screen": lambda _a: "Send a picture of everything on your screen right now to the model",
-}
-
-
-class Fetch:
-    """The download of a language model. It belongs to the desktop, so it goes on while the panel is closed."""
-
-    def __init__(self, shell):
-        self.shell, self.model, self.done, self.watchers = shell, None, 0.0, []
-        self.stop = threading.Event()
-
-    def begin(self, model: localai.Model):
-        if self.model:
-            return
-        self.model, self.done, self.stop = model, 0.0, threading.Event()
-        stop, last = self.stop, [0.0]
-
-        def progress(share):
-            if share - last[0] >= 0.002 or share >= 1:
-                last[0] = share
-                GLib.idle_add(self.tell, share)
-
-        def finish(error=None):
-            self.model = None
-            if not stop.is_set():
-                if error:
-                    self.shell.log.error("model download: %s", error)
-                self.shell.notifications.post("The assistant couldn't be set up" if error else "The assistant is ready",
-                                              (str(error) if isinstance(error, localai.LocalError) else "Try again later.") if error else "Ask it anything with Super + Space.", "ashref-spark-symbolic")
-            self.tell(self.done, error)
-        ui.run_async(lambda: localai.download(model, progress, stop.is_set), lambda _r: finish(), finish)
-        self.tell(0.0)
-
-    def tell(self, share, error=None):
-        self.done = share
-        for w in self.watchers:
-            w(error)
-        return False
+def button(*args, **more) -> Gtk.Button:
+    """The keyboard stays in the line one writes in, whatever is pressed."""
+    b = ui.button(*args, **more)
+    b.set_focus_on_click(False)
+    return b
 
 
 class Assistant(Overlay):
@@ -429,304 +41,576 @@ class Assistant(Overlay):
 
     def __init__(self, shell):
         super().__init__(shell)
-        self.tools = make_tools(shell)
-        self.backend = None
-        self.memory = ai.Transcript()
-        self.stop = threading.Event()
-        self.running = False
-        self.fetch = Fetch(shell)
-        self.fetch.watchers.append(lambda error: self.show_setup(error=error))
-        self.setup = None
-        self.where = label(css=("dim", "small"), wrap=True, xalign=0)
-        self.log = box(vertical=True, spacing=10, css=("pad",), valign=Gtk.Align.END, vexpand=True)
+        s = shell.settings
+        self.table = hands.make(shell)
+        self.store, self.key, self.asked_key = talk.Store(), None, False
+        self.beside, self.running, self.signing, self.waiting, self.after = False, False, None, None, None
+        self.given, self.selected, self.used = None, "", ""        # a file that was put to the question; the text chosen in a window
+        self.talk = talk.Talk(shell, self, self.table, None)
+        self.bubble, self.parts, self.due = None, [], 0
+        self.log = box(vertical=True, spacing=10, css=("pad", "talk"), valign=Gtk.Align.END, vexpand=True)
         self.scroll = Gtk.ScrolledWindow(child=self.log, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
-        # Follow the conversation. The new position is set after the layout pass that reported the new height:
-        # set during that pass, the list keeps showing the old position until something else redraws it.
+        # The new position is set after the layout pass that reported the new height: set during it, the list keeps showing the old one.
         self.scroll.get_vadjustment().connect("changed", lambda a: GLib.idle_add(lambda: a.set_value(a.get_upper() - a.get_page_size()) and False))
-        self.entry = Gtk.Entry(placeholder_text="Ask or give a command", hexpand=True, css_classes=["nx-search"])
+        self.aside_key = button("ashref-window-symbolic", tip="Keep it beside my work", click=lambda: self.stay(not self.beside), css=("flat", "circular"))
+        head = box(Gtk.Image(icon_name="ashref-spark-symbolic", pixel_size=22, css_classes=["spark"], valign=Gtk.Align.CENTER), label("Assistant", "h2", hexpand=True),
+                   button("document-edit-symbolic", tip="New conversation", click=self.reset, css=("flat", "circular")), self.aside_key,
+                   button("emblem-system-symbolic", tip="Assistant settings", click=lambda: (self.close_panel(), shell.settings_page("assistant")), css=("flat", "circular")), css=("nx-foot",), spacing=4)
+        self.extra = box(vertical=True, spacing=6, css=("talk-extra",), visible=False)
+        self.entry = Gtk.Entry(placeholder_text="Ask, or say what to do", hexpand=True, css_classes=["nx-search"])
         self.entry.connect("activate", lambda *_: self.send())
-        self.go = button("go-up-symbolic", tip="Send", click=self.send, css=("circular", "suggested-action"))
-        head = box(Gtk.Image(icon_name="ashref-spark-symbolic", pixel_size=22, css_classes=["spark"], valign=Gtk.Align.CENTER),
-                   box(label("Assistant", "h2"), self.where, vertical=True, hexpand=True),
-                   button("edit-clear-all-symbolic", tip="New conversation", click=self.reset, css=("flat", "circular")),
-                   button("emblem-system-symbolic", tip="Assistant settings", click=lambda: (self.close_panel(), shell.settings_page("assistant")), css=("flat", "circular")),
-                   css=("nx-foot",), spacing=8)
-        self.chips = (Adw.WrapBox(child_spacing=6, line_spacing=6, natural_line_length=380, css_classes=["chips"]) if hasattr(Adw, "WrapBox")
-                      else Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=3, column_spacing=6, row_spacing=6, css_classes=["chips"]))
-        for text in STARTERS + (QUESTIONS if shell.settings.get("ai.provider") != "builtin" or localai.fits(localai.MODELS["small"]) else ()):
-            self.chips.append(button(label=text, click=lambda text=text: self.send(text), css=("chip",)))
+        self.go = button("go-up-symbolic", tip="Send", click=self.pressed, css=("circular", "suggested-action", "talk-go"))
+        self.go.set_valign(Gtk.Align.CENTER)
+        self.add = button("list-add-symbolic", tip="Add a file", click=self.choose_file, css=("flat", "circular"))
+        self.add.set_valign(Gtk.Align.CENTER)
         self.card.append(head)
         self.card.append(self.scroll)
-        self.card.append(self.chips)
-        self.card.append(box(self.entry, self.go, spacing=8, css=("nx-searchbar",)))
-        self.card.set_size_request(420, -1)
-        shell.settings.on_change(lambda k, _v: k.startswith("ai.") and self.connect_backend())
-        self.connect_backend()
-        earlier = self.memory.load() if shell.settings.get("ai.remember") else []
-        for who, text in earlier[-40:]:
-            self.say(who, text)
-        if not earlier:
-            self.say("bot", "Hello. Ask me to do something on this computer, or pick one of the suggestions below.")
-        self.chips.set_visible(not earlier)
-        if shell.settings.get("ai.provider") == "builtin" and not self.model().ready() and not earlier:
-            self.show_setup(ask=True)
+        self.card.append(self.extra)
+        self.card.append(box(self.add, self.entry, self.go, spacing=6, css=("nx-searchbar",)))
+        self.card.set_size_request(WIDE, -1)
+        drop = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
+        drop.connect("drop", lambda _t, got, _x, _y: self.give(Path(got.get_files()[0].get_path())) if got.get_files() and got.get_files()[0].get_path() else False)
+        self.card.add_controller(drop)
+        s.on_change(self.on_setting)
+        if s.get("assistant.remember"):
+            self.talk.recall(self.store.load()[-60:])
+        self.show_all()
 
-    def model(self) -> localai.Model:
-        return localai.MODELS[self.shell.settings.get("ai.local_model")]
+    def on_setting(self, key, value):
+        if key == "assistant.remember" and not value:
+            self.store.clear()
 
-    def show_setup(self, ask: bool = False, error=None):
-        """The card that offers the language model, and then shows how far its download is."""
-        if self.setup is not None and self.setup.get_parent():
-            self.log.remove(self.setup)
-        self.setup = None
-        now = self.fetch.model
-        if now is None and not ask and error is None:
-            if self.model().ready():
-                self.connect_backend()
-                self.say("bot", "I'm ready. Ask me anything, in your own language.")
-            return
-        rows = box(vertical=True, spacing=10, css=("bubble", "ask", "setup"))
-        if now:
-            bar = Gtk.ProgressBar(fraction=self.fetch.done, hexpand=True, valign=Gtk.Align.CENTER)
-            rows.append(label("Setting up the AI", "heading"))
-            rows.append(bar)
-            rows.append(box(label(f"{self.fetch.done * now.size / 1e9:.2f} of {now.size / 1e9:.1f} GB", ("dim", "small"), hexpand=True), button(label="Stop", click=self.fetch.stop.set, css=("small",)), spacing=8))
-        elif not localai.fits(localai.MODELS["small"]):
-            rows.append(label("This computer has too little memory for the AI model, so I only carry out commands. An API key or an Ollama server can answer questions: see the assistant's settings.", wrap=True, max_width_chars=40))
-        else:
-            rows.append(label("Turn on the AI", "heading"))
-            rows.append(label("With a language model I can answer questions, explain, write and translate. It is downloaded once and then runs on this computer: what you write to it stays here. "
-                              "It is a small model, so check what matters.", wrap=True, max_width_chars=40))
-            chosen = self.shell.settings.get("ai.local_model")
-            first = None
-            for m in localai.MODELS.values():
-                b = Gtk.CheckButton(label=f"{m.title} · {m.size / 1e9:.1f} GB", active=m.ident == chosen, group=first, sensitive=localai.fits(m), tooltip_text=m.about)
-                first = first or b
-                b.connect("toggled", lambda b, m=m: b.get_active() and self.shell.settings.set("ai.local_model", m.ident))
-                rows.append(b)
-                rows.append(label(m.about, ("dim", "small"), wrap=True, margin_start=28))
-            wiki = Gtk.CheckButton(label="Look facts up on Wikipedia", active=True)
-            rows.append(wiki)
-            rows.append(label("Sends the main words of a question, never the conversation.", ("dim", "small"), wrap=True, margin_start=28))
-            if error:
-                rows.append(label(str(error) if isinstance(error, localai.LocalError) else "The download didn't finish.", ("error", "small"), wrap=True, max_width_chars=40))
-            rows.append(button(label="Download and turn on", css=("suggested-action",), click=lambda: (self.shell.settings.set("ai.lookup", wiki.get_active()), self.fetch.begin(self.model()))))
-        self.setup = rows
-        self.log.append(rows)
-
-    def connect_backend(self):
-        s = self.shell.settings
-        self.backend = None
-        self.where.set_label({"builtin": ("Runs on this computer" + (", looks facts up on Wikipedia" if s.get("ai.lookup") else ", nothing leaves it")) if self.model().ready() else "Commands. The AI isn't set up yet",
-                              "local-commands": "Offline commands. Nothing leaves this computer.",
-                              "anthropic": "API. Messages are sent to the online service of your key" + (", and it may search the web." if s.get("ai.web_search") else "."),
-                              "ollama": f"{s.get('ai.ollama_model') or 'Ollama'}, on this computer. Nothing leaves it." if re.match(r"https?://(127\.0\.0\.1|localhost)[:/]", s.get("ai.ollama_url")) else f"Ollama at {s.get('ai.ollama_url')}"}[s.get("ai.provider")])
-        if not s.get("ai.remember"):
-            self.memory.clear()
-
+    # -- opening, and staying beside
     def refresh(self):
         self.place("side")
         self.entry.grab_focus()
+        if not self.asked_key:
+            self.look_for_key()
+        self.look_for_text()
 
-    def reset(self):
-        self.stop.set()
-        if self.backend:
-            self.backend.reset()
-        self.memory.clear()
+    def look_for_key(self):
+        def there(key):
+            self.asked_key, changed = True, (key is None) != (self.key is None)
+            self.key = self.talk.key = key
+            if changed and not self.talk.said:
+                self.show_all()
+        ui.run_async(account.permission, there)
+
+    def signed(self, key: str | None):
+        """Signed in or out, here or in Settings."""
+        self.asked_key, self.key, self.talk.key = True, key, key
+        after, self.after = self.after, None
+        self.show_all()
+        if key and after:
+            if not self.talk.said:
+                ui.clear(self.log)
+                self.log.set_valign(Gtk.Align.END)
+            self.say("me", after[0] + (f"\n📎 {after[3].name}" if after[3] else ""))
+            self.question(*after)
+
+    def look_for_text(self):
+        """The words that are chosen in the window underneath. They stay here unless one of the keys under them is pressed."""
+        def read():
+            got = subprocess.run(["wl-paste", "--primary", "--no-newline", "--type", "text"], capture_output=True, timeout=1.5).stdout[:80_000].decode("utf-8", "ignore").strip()
+            return got if 12 <= len(got) and "\x00" not in got else ""
+
+        def there(got):
+            self.selected = got if got != self.used else ""
+            self.show_extra()
+        ui.run_async(read, there, lambda _e: None)
+
+    def stay(self, on: bool):
+        """Beside the work: only the card itself takes the pointer, and the keyboard goes where the person clicks."""
+        self.beside = on
+        (self.aside_key.add_css_class if on else self.aside_key.remove_css_class)("on")
+        self.aside_key.set_tooltip_text("Close it when I click elsewhere" if on else "Keep it beside my work")
+        if self.is_open():
+            Layer.set_keyboard_mode(self, Layer.KeyboardMode.ON_DEMAND if on else Layer.KeyboardMode.EXCLUSIVE)
+            self.feel()
+
+    def feel(self, *_):
+        if surface := self.get_surface():
+            area = cairo.RectangleInt(0, 0, 32767, 32767)
+            if self.beside:
+                ok, r = self.card.compute_bounds(self)
+                if ok:
+                    area = cairo.RectangleInt(int(r.origin.x), int(r.origin.y), int(r.size.width) + 1, int(r.size.height) + 1)
+            surface.set_input_region(cairo.Region(area))
+        return False
+
+    def open_panel(self, monitor=None):
+        super().open_panel(monitor)
+        if self.beside:
+            Layer.set_keyboard_mode(self, Layer.KeyboardMode.ON_DEMAND)
+            GLib.timeout_add(500, self.feel)
+
+    def close_panel(self):
+        if self.beside and not self.leaving:
+            self.beside = False
+            self.aside_key.remove_css_class("on")
+        super().close_panel()
+
+    def vanish(self) -> bool:
+        """Out of the picture that is taken of the screen."""
+        if self.is_open():
+            self.root.set_opacity(0.005)            # not to be seen; with nothing at all to draw, GTK leaves the last picture on the screen
+            return True
+        return False
+
+    def reappear(self):
+        self.root.set_opacity(1)
+
+    # -- what stands in the panel
+    def show_all(self):
         ui.clear(self.log)
-        self.setup = None
-        self.chips.set_visible(True)
+        self.bubble = None
+        if self.talk.said:
+            for who, words in self.talk.said[-40:]:
+                self.say(who, words)
+        elif self.key:
+            self.log.append(self.ideas())
+        else:
+            self.log.append(self.welcome())
+        self.log.set_valign(Gtk.Align.END if self.talk.said else Gtk.Align.CENTER)
 
+    def welcome(self) -> Gtk.Widget:
+        self.sign_key = button(label="Sign in", css=("suggested-action", "pill", "talk-sign"), click=self.sign_key_pressed)
+        self.sign_key.set_halign(Gtk.Align.CENTER)
+        self.sign_words = label("", ("dim", "small"), wrap=True, xalign=0.5, justify=Gtk.Justification.CENTER, max_width_chars=40, visible=False)
+        can = box(vertical=True, spacing=12, css=("talk-can",))
+        for sign, words in (("folder-symbolic", "Put your files in order"), ("dialog-question-symbolic", "Answer and explain, in your own words"), ("preferences-system-symbolic", "Change settings and find what is slow"),
+                            ("ashref-star-symbolic", "Show you the way, step by step")):
+            can.append(box(Gtk.Image(icon_name=sign, css_classes=["spark"]), label(words, wrap=True, hexpand=True), spacing=12))
+        return box(label("An assistant that gets things done", "h1", wrap=True, xalign=0.5, justify=Gtk.Justification.CENTER), can, self.sign_key, self.sign_words,
+                   label("Your browser opens once. Sign in or make a free account at OpenRouter, press Authorize, and it is ready. What you ask is sent to that service; your files and your screen only when you allow it.",
+                         ("dim", "small"), wrap=True, xalign=0.5, justify=Gtk.Justification.CENTER, max_width_chars=44), vertical=True, spacing=18, css=("talk-hello",))
+
+    def ideas(self) -> Gtk.Widget:
+        rows = box(vertical=True, spacing=6)
+        for sign, title, about, ask in IDEAS:
+            b = Gtk.Button(child=box(Gtk.Image(icon_name=sign, pixel_size=18, css_classes=["spark"]), box(label(title, "section", wrap=True), label(about, ("dim", "small"), wrap=True), vertical=True, hexpand=True), spacing=13), css_classes=["talk-idea"], focus_on_click=False)
+            b.connect("clicked", lambda _b, ask=ask, title=title: self.send(title, ask))
+            rows.append(b)
+        return box(label("What shall we do?", "h1"), rows, vertical=True, spacing=14, css=("talk-hello",))
+
+    def show_extra(self):
+        """Over the line one writes in: the file that goes along, or the words chosen in a window."""
+        ui.clear(self.extra)
+        if self.given:
+            self.extra.append(box(Gtk.Image(icon_name="text-x-generic-symbolic"), label(self.given.name, ellipsize=Pango.EllipsizeMode.MIDDLE, hexpand=True, max_width_chars=30), button("window-close-symbolic", tip="Leave it out", click=lambda: self.give(None), css=("flat", "circular", "small")),
+                                  spacing=9, css=("talk-given",)))
+        elif self.selected:
+            first = " ".join(self.selected.split())
+            keys = box(spacing=6)
+            for title, ask in WITH_TEXT:
+                keys.append(button(label=title, css=("chip",), click=lambda title=title, ask=ask: self.with_text(title, ask)))
+            self.extra.append(box(box(label(f"“{first[:200]}”", ("dim", "small"), ellipsize=Pango.EllipsizeMode.END, hexpand=True, max_width_chars=30), button("window-close-symbolic", tip="Not this", click=self.not_text, css=("flat", "circular", "small")), spacing=6), keys, vertical=True, spacing=6, css=("talk-given",)))
+        self.extra.set_visible(self.extra.get_first_child() is not None and bool(self.key))
+
+    def not_text(self):
+        self.used, self.selected = self.selected, ""
+        self.show_extra()
+
+    def with_text(self, title: str, ask: str):
+        text = self.selected
+        self.not_text()
+        self.send(title, ask, text)
+
+    def give(self, path: Path | None) -> bool:
+        self.given = path if path and path.is_file() else None
+        self.show_extra()
+        if self.given:
+            self.entry.grab_focus()
+        return bool(self.given)
+
+    def choose_file(self):
+        from ..apps import picker
+        monitor = self.monitor
+        self.close_panel()
+
+        def got(paths):
+            self.open_panel(monitor)
+            if paths:
+                self.give(Path(paths[0]))
+        picker.Picker(self.shell, got, picker.OPEN, "Add a file")
+
+    # -- signing in
+    def sign_key_pressed(self):
+        """The key under the words about signing in: while the browser is waited for, it cancels."""
+        if self.signing:
+            self.signing.stop()
+        else:
+            self.sign_in()
+
+    def sign_in(self):
+        if self.signing:                         # asked for again, maybe after the browser was closed: a new attempt takes its place
+            self.signing.stop()
+        attempt = self.signing = account.SignIn()
+        try:
+            at = attempt.begin()
+            Gio.AppInfo.launch_default_for_uri(at, None)
+        except (OSError, GLib.Error) as e:
+            self.shell.log.warning("sign-in: %s", e)
+            attempt.stop()
+            self.signing = None
+            self.tell_sign("The browser could not be opened.")
+            return
+        self.tell_sign("Go on in the browser. This page waits for you.", "Cancel")
+        self.close_panel()
+
+        def there(key):
+            if attempt is not self.signing:
+                return
+            self.signing = None
+            self.signed(key)
+            if not self.is_open():
+                self.open_panel(self.shell.focused_monitor())
+
+        def failed(e):
+            if attempt is not self.signing:
+                return
+            self.signing = None
+            self.tell_sign("" if isinstance(e, account.Cancelled) else str(e) if isinstance(e, account.SignInError) else "The sign-in could not be kept: your keyring is not open.")
+            if not isinstance(e, account.SignInError):
+                self.shell.log.error("sign-in: %s", type(e).__name__)
+            if not isinstance(e, account.Cancelled) and not self.is_open():
+                self.open_panel(self.shell.focused_monitor())
+
+        def work():
+            key = attempt.finish()
+            account.keep(key)
+            return key
+        ui.run_async(work, there, failed)
+
+    def tell_sign(self, words: str, key: str = "Sign in"):
+        if card := getattr(self, "sign_card", None):
+            if card.get_parent() is self.log:
+                self.log.remove(card)
+            self.sign_card = None
+        if (at := getattr(self, "sign_words", None)) and at.is_ancestor(self.log):
+            at.set_label(words)
+            at.set_visible(bool(words))
+            self.sign_key.set_label(key)
+        elif words:                              # the welcome page is not up: said in the conversation
+            press = button(label=key, css=("suggested-action", "small"), click=self.sign_key_pressed)
+            press.set_halign(Gtk.Align.START)
+            self.sign_card = box(label(words, wrap=True, max_width_chars=42), press, vertical=True, spacing=9, css=("bubble", "ask"))
+            self.log.append(self.sign_card)
+
+    # -- asking
+    def reset(self):
+        self.talk.stop()
+        if self.waiting:
+            self.waiting(False)
+        self.talk = talk.Talk(self.shell, self, self.table, self.key)
+        self.store.clear()
+        self.after = None
+        self.settled()
+        self.show_all()
+
+    def pressed(self):
+        if self.running:
+            self.talk.stop()
+            if self.waiting:
+                self.waiting(False)
+        else:
+            self.send()
+
+    def send(self, shown: str | None = None, ask: str | None = None, extra: str = ""):
+        """`shown`: what stands in the bubble when it isn't what was typed; `ask`: what is really asked."""
+        if self.running:
+            return
+        words = (shown if shown is not None else self.entry.get_text()).strip()
+        if not words and not self.given:
+            return
+        if shown is None:
+            self.entry.set_text("")
+        if not self.talk.said and not (first := self.log.get_first_child()) or not self.talk.said and first.has_css_class("talk-hello"):
+            ui.clear(self.log)
+            self.log.set_valign(Gtk.Align.END)
+        given, self.given = self.given, None
+        self.show_extra()
+        words = words or "What is in this file?"
+        self.say("me", words + (f"\n📎 {given.name}" if given else ""))
+        if not given and not extra and (found := instant.understand(words, self.installed)):
+            self.at_once(words, *found)
+            return
+        if not self.key:
+            self.after = words, ask, extra, given             # it is asked as soon as they are signed in
+            self.trouble(cloud.CloudError("Sign in once, and I'll answer this right away. It is free.", "signed-out"))
+            return
+        self.question(words, ask, extra, given)
+
+    def question(self, words: str, ask: str | None, extra: str, given: Path | None):
+        self.running = True
+        self.go.set_icon_name("media-playback-stop-symbolic")
+        self.go.set_tooltip_text("Stop")
+        conversation, used = self.talk, self.key
+
+        def work():
+            picture = b""
+            text = extra
+            if given:                                    # the person has put it to the question themselves: that is the permission
+                if given.suffix.lower() in PICTURES:
+                    picture = small_picture(given)
+                else:
+                    text = f"[{given.name}]\n{files.read(given)}"
+            return conversation.ask(ask or words, text, picture)
+
+        def over(answer=None, error=None):
+            if conversation is not self.talk:            # a new conversation has begun meanwhile
+                return
+            self.settled()
+            if getattr(error, "kind", "") == "signed-out":
+                self.after = words, ask, extra, given
+                if self.key == used:             # the service refuses it: forgotten, so that no place says "signed in"
+                    self.key = conversation.key = None
+                    ui.run_async(account.sign_out, None, lambda e: self.shell.log.warning("keyring: %s", type(e).__name__))
+            if error is None and self.shell.settings.get("assistant.remember"):
+                self.store.add(("me", words), ("bot", answer))
+            if error is not None:
+                self.trouble(error)
+        ui.run_async(work, over, lambda e: over(error=e))
+
+    def installed(self, name: str) -> bool:
+        from ..core import search
+        return any(search.score(name, a.get_display_name(), "") >= 75 for a in Gio.AppInfo.get_all() if a.should_show())
+
+    def at_once(self, words: str, name: str, args: dict, said: str):
+        def done(got):
+            if name == "undo_last":
+                self.say("bot", got.text)
+            elif name == "open_app" and got.text.startswith("No "):
+                self.say("bot", got.text)
+            else:
+                self.say("bot", said)
+            answer = got.text if name == "undo_last" else said
+            self.talk.said += [("me", words), ("bot", answer)]
+            if self.shell.settings.get("assistant.remember"):
+                self.store.add(("me", words), ("bot", answer))
+        ui.run_async(lambda: self.talk.carry_out(self.table[name], self.table[name].check(args)), done, lambda e: self.say("error", str(e)))
+
+    def settled(self):
+        self.running, self.waiting = False, None
+        self.go.set_icon_name("go-up-symbolic")
+        self.go.set_tooltip_text("Send")
+        self.write()
+        if self.bubble is not None:
+            self.bubble.remove_css_class("thinking")
+            if not "".join(self.parts).strip():
+                self.log.remove(self.bubble)
+        self.bubble = None
+
+    def trouble(self, error: Exception):
+        kind = getattr(error, "kind", "")
+        if kind == "stopped":
+            self.add_line("Stopped")
+            return
+        if not isinstance(error, (cloud.CloudError, ValueError)):
+            self.shell.log.error("assistant", exc_info=error)
+        words = str(error) if isinstance(error, (cloud.CloudError, ValueError)) else "Something went wrong. Try again."
+        card = box(label(words[:1].upper() + words[1:], wrap=True, max_width_chars=42), vertical=True, spacing=9, css=("bubble", "ask" if kind == "signed-out" else "error"))
+        if kind == "signed-out":
+            card.append(button(label="Sign in", css=("suggested-action", "small"), click=self.sign_in))
+        elif kind == "consent":
+            card.append(button(label="Open the privacy page", css=("small",), click=lambda: (self.close_panel(), Gio.AppInfo.launch_default_for_uri(account.TRAINING, None))))
+        if last := card.get_last_child():
+            last.set_halign(Gtk.Align.START)
+        self.log.append(card)
+
+    # -- what the conversation tells the panel; it comes from another thread
+    def begin(self):
+        GLib.idle_add(self._begin)
+
+    def _begin(self):
+        self.write()
+        if self.bubble is not None and not "".join(self.parts).strip():
+            self.log.remove(self.bubble)
+        elif self.bubble is not None:
+            self.bubble.remove_css_class("thinking")
+        self.parts = []
+        self.bubble = self.say("bot", "…")
+        self.bubble.add_css_class("thinking")
+        return False
+
+    def said(self, piece: str):
+        def on():
+            self.parts.append(piece)
+            if not self.due:                             # many small pieces a second: the words are set anew some twenty times
+                self.due = GLib.timeout_add(45, self.write)
+            return False
+        GLib.idle_add(on)
+
+    def write(self):
+        if self.due:
+            GLib.source_remove(self.due)
+            self.due = 0
+        if self.bubble is not None and (words := "".join(self.parts).strip()):
+            self.bubble.remove_css_class("thinking")
+            self.words(self.bubble, words)
+        return False
+
+    def did(self, text: str, undo: int | None):
+        GLib.idle_add(lambda: self.add_line(text, undo) and False)
+
+    def add_line(self, text: str, undo: int | None = None):
+        row = box(Gtk.Image(icon_name="object-select-symbolic", css_classes=["spark"], valign=Gtk.Align.START), label(text, ("dim", "small"), wrap=True, max_width_chars=40, hexpand=True), spacing=8, css=("bubble", "did"))
+        if undo:
+            def back(b):
+                try:
+                    said = self.shell.acts.undo(undo)
+                except ValueError as e:
+                    said = str(e)
+                row.remove(b)
+                row.append(label(said, ("dim", "small")))
+            key = button(label="Undo", css=("flat", "small"))
+            key.connect("clicked", back)
+            row.append(key)
+        self.put(row)
+        return False
+
+    def put(self, widget):
+        """Before the answer that is still being written."""
+        if self.bubble is not None and self.bubble.get_parent() is self.log and not "".join(self.parts).strip():
+            self.log.insert_child_after(widget, self.bubble.get_prev_sibling())
+        else:
+            self.log.append(widget)
+
+    def ask(self, hand: hands.Hand, args: dict, detail: list[str]) -> bool:
+        """Waits on the worker thread for the answer to a card."""
+        done, answer = threading.Event(), [False]
+        conversation, card_reply = self.talk, []          # a new conversation may replace self.talk while the card waits
+
+        def show():
+            share = hand.level == hands.SHARE
+            words = hand.words(args)
+            card = box(vertical=True, spacing=9, css=("bubble", "ask"))
+            card.append(label(f"May I see {words}?" if share else words, "section", wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, max_width_chars=38))
+            if share:
+                card.append(label("It is sent to the service that answers." if hand.each else "Sent to the service that answers, for this conversation.", ("dim", "small"), wrap=True, max_width_chars=42))
+            if detail:
+                lines = box(vertical=True, spacing=4)
+                for line in detail:
+                    lines.append(label(line, "small", wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, max_width_chars=44))
+                card.append(lines if len(detail) <= 8 else Gtk.ScrolledWindow(child=lines, min_content_height=190, max_content_height=190, hscrollbar_policy=Gtk.PolicyType.NEVER))
+                if hand.level == hands.CHANGE and hand.name != "move_to_trash":
+                    card.append(label("Nothing is deleted, and you can undo it.", ("dim", "small"), wrap=True))
+
+            def reply(yes: bool):
+                if done.is_set():
+                    return
+                answer[0], self.waiting = yes, None
+                if card.get_parent():
+                    self.log.remove(card)
+                if not yes:
+                    self.add_line(f"Not done: {words}" if not share else f"Not shared: {words}")
+                done.set()
+            self.waiting = reply
+            card_reply.append(reply)
+            yes = button(label="Allow" if share else "Do it", css=("suggested-action", "small"), click=lambda: reply(True))
+            card.append(box(yes, button(label="No", css=("small",), click=lambda: reply(False)), spacing=7))
+            self.put(card)
+            if not self.is_open():
+                self.shell.notifications.post("The assistant asks", f"May I see {words}?" if share else words, "ashref-spark-symbolic", 1, actions=(("Show", lambda: self.is_open() or self.open_panel(self.shell.focused_monitor())),))
+            return False
+        GLib.idle_add(show)
+        while not done.wait(0.25):
+            if conversation.stopped:
+                GLib.idle_add(lambda: card_reply and card_reply[0](False) and False)
+                done.wait(2)
+                return False
+        return answer[0]
+
+    def show(self, what: tuple):
+        GLib.idle_add(lambda: self._show(what) and False)
+
+    def _show(self, what: tuple):
+        if what[0] == "files":
+            rows = box(vertical=True, spacing=2, css=("bubble", "talk-files"))
+            for p in what[1][:8]:
+                icon = Gio.content_type_get_icon("inode/directory" if p.is_dir() else Gio.content_type_guess(p.name, None)[0])
+                b = Gtk.Button(child=box(Gtk.Image(gicon=icon, pixel_size=24), box(label(p.name, ellipsize=Pango.EllipsizeMode.MIDDLE, max_width_chars=34), label(files.called(p.parent, Path.home()).replace(".", "Home", 1) if p.parent == Path.home() else files.called(p.parent, Path.home()), ("dim", "small"), ellipsize=Pango.EllipsizeMode.MIDDLE, max_width_chars=34), vertical=True, hexpand=True), spacing=10),
+                               css_classes=["flat", "talk-file"], focus_on_click=False)
+                b.connect("clicked", lambda _b, p=p: self.open_path(p))
+                rows.append(b)
+            self.put(rows)
+        elif what[0] == "steps":
+            _k, title, steps = what
+            card = box(label(title, "section", wrap=True, max_width_chars=38), vertical=True, spacing=12, css=("bubble", "talk-steps"))
+            for n, step in enumerate(steps, 1):
+                side = box(label(step["do"], wrap=True, max_width_chars=36), vertical=True, spacing=6, hexpand=True)
+                if step["page"] or step["app"]:
+                    where = f"Open {hands.PAGES[step['page']]}" if step["page"] else f"Open {step['app']}"
+                    b = button(label=where, css=("small",), click=lambda step=step: self.lead(step))
+                    b.set_halign(Gtk.Align.START)
+                    side.append(b)
+                card.append(box(label(str(n), "talk-number", xalign=0.5, valign=Gtk.Align.START), side, spacing=11))
+            self.put(card)
+
+    def lead(self, step: dict):
+        """There, and the steps stay beside it. The window that opens is not left under them."""
+        self.stay(True)
+
+        def beside():
+            ok, r = self.card.compute_bounds(self)
+            if self.beside and ok:
+                self.shell.windows.clear_of(int(r.origin.x) - 12)
+            return False
+        for wait in (900, 2200):                         # an application that takes its time
+            GLib.timeout_add(wait, beside)
+        if step["page"]:
+            self.shell.settings_page(step["page"])
+        else:
+            ui.run_async(lambda: self.table["open_app"].run(name=step["app"]))
+
+    def open_path(self, p: Path):
+        self.close_panel()
+        if p.is_dir():
+            self.shell.spawn(["ashref-app", "files", str(p)])
+            return
+        try:
+            Gio.AppInfo.launch_default_for_uri(p.as_uri(), None)
+        except GLib.Error as e:
+            self.shell.notifications.post(f"Couldn't open {p.name}", e.message, "dialog-warning-symbolic")
+
+    # -- words
     def say(self, who: str, text: str) -> Gtk.Label:
-        l = label("", ("bubble", who), wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, selectable=True, max_width_chars=44, xalign=0,
-                  halign=Gtk.Align.END if who == "me" else Gtk.Align.START)
+        l = label("", ("bubble", who), wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, selectable=True, max_width_chars=44, xalign=0, halign=Gtk.Align.END if who == "me" else Gtk.Align.START)
         l.set_focusable(False)
-        self.show_text(l, text, rich=who == "bot")
+        self.words(l, text, who == "bot")
         self.log.append(l)
         return l
 
     @staticmethod
-    def show_text(bubble: Gtk.Label, text: str, rich: bool = True) -> None:
-        """Answers show light Markdown. Text that would not parse as markup is shown as it is."""
+    def words(bubble: Gtk.Label, text: str, rich: bool = True):
+        """Light Markdown; what would not parse is shown as it is. Arabic begins at the right."""
+        first = re.search(r"[^\W\d_]", text)
+        bubble.set_xalign(1.0 if first and "\u0590" <= first[0] <= "\u08ff" else 0.0)
         if rich:
-            marked = ai.markup(text)
+            marked = markdown.markup(text)
             try:
-                Pango.parse_markup(ai.without_links(marked), -1, "\0")
+                Pango.parse_markup(markdown.without_links(marked), -1, "\0")
                 bubble.set_markup(marked)
                 return
             except GLib.Error:
                 pass
         bubble.set_text(text)
 
-    def send(self, typed: str | None = None):
-        if self.running:
-            self.stop.set()
-            return
-        text = (typed if typed is not None else self.entry.get_text()).strip()
-        if not text:
-            return
-        if typed is None:
-            self.entry.set_text("")
-        self.chips.set_visible(False)
-        self.say("me", text)
-        table = self.shell.acts.tools()
-        if routine := acts.called(self.shell.acts.routines(), text):
-            self.show_plan(routine["steps"], routine["name"], start=True)
-            return
-        words = ai.Offline(table)
-        steps = acts.plan(text, words.parse)
-        if not steps and (one := words.parse(text)) and one[0] == "tidy_folder":            # files move: shown before it is done
-            steps = [one]
-        if steps:
-            self.show_plan(steps)
-            return
-        bubble, parts = self.say("bot", "…"), []
-        bubble.add_css_class("thinking")
-        self.running, self.stop = True, threading.Event()
-        self.go.set_icon_name("media-playback-stop-symbolic")
-        stop, remember = self.stop, bool(self.shell.settings.get("ai.remember"))
 
-        def on_text(piece):
-            parts.append(piece)
-            GLib.idle_add(lambda: (bubble.remove_css_class("thinking"), self.show_text(bubble, "".join(parts).strip() or "…")) and False)
-
-        def work():
-            if self.backend is None:
-                self.backend = ai.create(self.shell.settings, self.tools, self.memory.context() if remember else None)
-            self.backend.ask(text, on_text, self.confirm, stop.is_set)
-
-        def finish(error=None):
-            self.running = False
-            self.go.set_icon_name("go-up-symbolic")
-            bubble.remove_css_class("thinking")
-            answer = "".join(parts).strip()
-            if not answer:
-                self.log.remove(bubble)
-            elif remember and not error:
-                self.memory.add("me", text)
-                self.memory.add("bot", answer)
-            if isinstance(error, ai.NeedsModel):
-                self.show_setup(ask=True)
-            elif error:
-                self.say("error", str(error) if isinstance(error, ai.AIError) else "Something went wrong. Details are in the system log.")
-                if not isinstance(error, ai.AIError):
-                    self.shell.log.error("assistant", exc_info=error)
-        ui.run_async(work, lambda _r: finish(), finish)
-
-    def show_plan(self, steps: list, name: str = "", start: bool = False):
-        """The steps of a wish, each with a tick: nothing happens before "Do it", and all of it can be undone after."""
-        table = self.shell.acts.tools()
-        steps = [(tool, args) for tool, args in steps if tool in table]
-        card, rows = box(vertical=True, spacing=8, css=("bubble", "ask", "plan")), []
-        card.append(label(name or ("My plan" if len(steps) > 1 else "Shall I?"), "heading"))
-        for tool, args in steps:
-            tick = Gtk.CheckButton(active=True, valign=Gtk.Align.START)
-            state = Gtk.Stack(valign=Gtk.Align.START, transition_type=Gtk.StackTransitionType.CROSSFADE)
-            state.add_named(tick, "tick")
-            state.add_named(Adw.Spinner() if hasattr(Adw, "Spinner") else Gtk.Spinner(spinning=True), "now")
-            state.add_named(Gtk.Image(icon_name="object-select-symbolic", css_classes=["success"]), "done")
-            state.add_named(Gtk.Image(icon_name="dialog-warning-symbolic", css_classes=["error"]), "failed")
-            words = label(DESCRIBE[tool](args), wrap=True, max_width_chars=36, hexpand=True)
-            tick.update_property([Gtk.AccessibleProperty.LABEL], [words.get_label()])
-            under = label("", ("dim", "small"), wrap=True, max_width_chars=36, visible=False)
-            rows.append((tick, state, under))
-            card.append(box(state, box(words, under, vertical=True, hexpand=True), spacing=10))
-        keys = box(spacing=6)
-        card.append(keys)
-        self.log.append(card)
-        stop = threading.Event()
-
-        def told(n, now, words):
-            _tick, state, under = shown[n]
-            state.set_visible_child_name(now)
-            under.set_label(words)
-            under.set_visible(bool(words) and (now == "failed" or len(words) > 60 or chosen[n][0] in ("tidy_folder", "find_cause")))
-            return False
-        chosen, shown = [], []
-
-        def go():
-            for (tool, args), row in zip(steps, rows):
-                if row[0].get_active():
-                    chosen.append((tool, args))
-                    shown.append(row)
-                row[0].set_sensitive(False)
-            ui.clear(keys)
-            if not chosen:
-                self.log.remove(card)
-                return
-            keys.append(button(label="Stop", css=("small",), click=stop.set))
-            ui.run_async(lambda: self.shell.acts.run(chosen, table, lambda *a: GLib.idle_add(told, *a), stopped=stop.is_set), over, lambda e: (self.shell.log.error("plan", exc_info=e), over([])))
-
-        def over(made):
-            ui.clear(keys)
-            if made:
-                keys.append(button(label="Undo", css=("small",), click=lambda: back(made)))
-            if not name and len(steps) > 1:
-                keys.append(button(label="Keep as a routine…", css=("small",), click=lambda: keep(chosen)))
-            keys.set_visible(keys.get_first_child() is not None)
-
-        def back(made):
-            said = []
-            for ident in reversed(made):
-                try:
-                    said.append(self.shell.acts.undo(ident))
-                except ValueError as e:
-                    said.append(str(e))
-            ui.clear(keys)
-            keys.append(label(next((s for s in said if s != "Undone"), "Undone"), ("dim", "small"), wrap=True, max_width_chars=38))
-
-        def keep(done):
-            ui.clear(keys)
-            entry = Gtk.Entry(placeholder_text="A name, such as Evening", hexpand=True, max_length=40)
-
-            def save(*_):
-                if title := " ".join(entry.get_text().split()):
-                    s = self.shell.settings
-                    s.set("assistant.routines", [r for r in s.get("assistant.routines") if not (isinstance(r, dict) and str(r.get("name", "")).casefold() == title.casefold())]
-                          + [{"id": uuid.uuid4().hex[:8], "name": title, "steps": [[t, a] for t, a in done], "at": ""}])
-                    ui.clear(keys)
-                    keys.append(label(f"Kept. Type “{title}” here or in the search to do it again. Settings, Assistant can give it a time.", ("dim", "small"), wrap=True, max_width_chars=38))
-            entry.connect("activate", save)
-            keys.append(entry)
-            keys.append(button(label="Keep", css=("small", "suggested-action"), click=save))
-            entry.grab_focus()
-        if start:
-            go()
-        else:
-            keys.append(button(label="Do it", css=("suggested-action", "small"), click=go))
-            keys.append(button(label="Cancel", css=("small",), click=lambda: self.log.remove(card)))
-
-    def confirm(self, tool: ai.Tool, args: dict) -> bool:
-        """Called on the worker thread. Shows an Allow/Decline card and waits for the answer, unless the person has settled it in Settings."""
-        rule = acts.rule(self.shell.settings, tool.name)
-        if rule != "ask":
-            words = DESCRIBE[tool.name](args)
-            GLib.idle_add(lambda: self.say("did", ("Allowed in Settings: " if rule == "allow" else "Switched off in Settings: ") + words) and False)
-            return rule == "allow"
-        done, answer, shown = threading.Event(), {"ok": False}, []
-
-        def ask():
-            if tool.name == "run_command":         # the whole command, exactly as it would run
-                risky = RISKY.search(args["command"])
-                card = box(label("Run this command?", "heading"), label(visible(args["command"]), ("mono", "command"), wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, max_width_chars=38, selectable=True, xalign=0),
-                           label("It can delete or change files. Allow it only if you know what it does." if risky else "It runs with your rights, in your home folder.", ("error",) if risky else ("dim", "small"), wrap=True, max_width_chars=38, xalign=0),
-                           vertical=True, spacing=8, css=("bubble", "ask"))
-            else:
-                card = box(label(DESCRIBE[tool.name](args) + "?", wrap=True, max_width_chars=38, xalign=0), vertical=True, spacing=8, css=("bubble", "ask"))
-
-            def reply(ok):
-                answer["ok"] = ok
-                self.log.remove(card)
-                self.say("did", ("Allowed: " if ok else "Declined: ") + DESCRIBE[tool.name](args))
-                done.set()
-            card.append(box(button(label="Allow", click=lambda: reply(True), css=("suggested-action", "small")),
-                            button(label="Decline", click=lambda: reply(False), css=("small",)), spacing=6))
-            self.log.append(card)
-            shown.append(card)
-            return False
-        GLib.idle_add(ask)
-        while not done.wait(0.2):
-            if self.stop.is_set():                       # the question goes with it: a yes would no longer do anything
-                GLib.idle_add(lambda: [self.log.remove(c) for c in shown if c.get_parent()] and False)
-                return False
-        return answer["ok"]
+def small_picture(path: Path) -> bytes:
+    from gi.repository import GdkPixbuf
+    try:
+        w, h = GdkPixbuf.Pixbuf.get_file_info(str(path))[1:]
+        k = min(1.0, 1568 / max(w, h, 1))
+        p = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path), max(1, round(w * k)), max(1, round(h * k)), True).apply_embedded_orientation()
+        if p.get_has_alpha():
+            flat = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, p.get_width(), p.get_height())
+            flat.fill(0xFFFFFFFF)
+            p.composite(flat, 0, 0, p.get_width(), p.get_height(), 0, 0, 1, 1, GdkPixbuf.InterpType.NEAREST, 255)
+            p = flat
+        ok, data = p.save_to_bufferv("jpeg", ["quality"], ["85"])
+    except GLib.Error as e:
+        raise ValueError(f"{path.name} can't be read as a picture") from e
+    if not ok:
+        raise ValueError(f"{path.name} can't be read as a picture")
+    return bytes(data)

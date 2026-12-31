@@ -91,7 +91,6 @@ it back could have it opened at the next start.
 | `ashref-sets` | root | while it works | Installs or removes an optional part whose packages are fixed in `ashref.core.sets`; started by `ashrefd` |
 | the watcher | the user, lower priority | the session, if one of its switches is on | Notices programs that spoil documents, new starts and new keyboards (`ashref.core.watcher`); started and heard by the shell |
 | an extension | the user, in a container | while it answers | A program of others: no files, network or bus unless agreed to (`ashref.core.extensions`) |
-| `ashref-ollama` | the user, in a container | from the first question until ten minutes after the last | The offline assistant's engine (Ollama). `ashref-ollama.socket` listens on 127.0.0.1:11434 if the assistant is turned on, and starts it |
 | `ashref-phone` | the user | if installed and on | KDE Connect, the link to a phone |
 | greeter | `_greetd` | until login | Login screen |
 | `gtklock` | the user | while locked | Lock screen, using the compositor's session-lock protocol |
@@ -242,15 +241,6 @@ accepts their names only and starts `ashref-sets.service`, which goes on when th
 `ashref.core.rates` picks the fastest rate every display offers at the size it already has. The shell checks after three seconds that the
 display runs with it, goes back if not, and remembers that.
 
-## The assistant's own language model
-
-`ashref.core.localai` runs [llama.cpp](https://github.com/ggml-org/llama.cpp) (`/usr/lib/ashref/llama`) with a model that is downloaded once, when
-the user asks for it, and checked against a SHA-256 sum in the source. The engine runs in a sandbox (`bwrap`) without
-network and without the user's files, answers over a socket only the user can open, and ends after five minutes
-without a question. Commands are recognised before the model is asked, by rules, so the model never acts on the
-computer. If the user agreed, the subject of a question of fact is looked up on Wikipedia and the beginning of the
-articles is given to the model; the answer names them.
-
 ## Brave
 
 New images contain it. A computer updated from 1.x gets it from `ashref-extras.timer`, which installs it once from Brave's
@@ -334,38 +324,29 @@ who takes the drive out, which is what disk encryption is for.
 
 ## The assistant
 
-Off the network by default. The built-in part understands typed commands in English, French and Arabic ("open
-settings", "mode sombre", "ذكرني بعد 10 دقائق"), does sums, sets reminders, and uses 25 desktop tools: opening
-apps and Settings pages, theme and accent, volume, brightness, night light, do not disturb, screenshots, locking,
-workspaces, reminders, searching and reading the user's own files, notes, calendar, system and security status,
-finding software in the Store. "What can you do?" lists them.
+`ashref.assist`, with its panel in `ashref.shell.assistant` and its page in `ashref.settings.assistant_page`. It is an online assistant with
+one step to set it up: signing in.
 
-A new system starts with these commands alone. Optional back ends are chosen in Settings > Assistant:
+- **The account** (`account`): the browser opens OpenRouter's page, the person signs in there and presses Authorize, and the browser hands a
+  one-time code to a door this computer opens for that moment on 127.0.0.1 (OAuth with PKCE; a random port, a random path and a `state` that
+  has to match). The code is exchanged for the permission, which lies in the login keyring and nowhere else. It is the person's own account;
+  nothing passes through a server of Ashref OS, because there is none.
+- **The service** (`cloud`): only models that cost nothing are ever named in a request, three in a row, so that a busy one is replaced by the
+  next. Which they are is read once a day from the public list and never shown. Errors become a sentence and, where it helps, a button.
+- **What it can do** (`hands`): some thirty actions of three kinds. *Free*: done at once, because nothing of the person's leaves the computer
+  and a press takes it back (settings, sound, opening, reminders). *Share*: something of the person's would be sent; names of files, the
+  calendar and notes are asked for once in a conversation, what is in a file and the screen every time. *Change*: files; every move is
+  listed and approved before it happens, and can be undone. Settings has a switch that makes it ask before everything.
+- **Files** (`files`): only in the home folder, links followed first, never a hidden file or folder. Nothing is written over, nothing is
+  deleted for good, and a new name never changes the kind of a file.
+- **Short commands** (`instant`): "dark mode", "volume 40" or "الوضع الليلي" are understood on the computer, without the service, the internet
+  or an account. Only a whole sentence that is such a command counts.
+- **The conversation** (`talk`): what was said is kept in `~/.local/state/ashref/assistant.json` (mode 0600) unless that is switched off; files,
+  pictures and results are not.
 
-- **API**: an online model with the user's own API key, kept in the login keyring.
-  Answers stream and are shown with light formatting. The model can call the same tools, and three more that only a
-  model can use well: writing a new file, adding a calendar event, and looking at the screen. Web search by the
-  service is a separate switch, off by default; answers that used it list their sources.
-- **Offline assistant**: Ollama, set up by `ashref.core.ollama` for one user and without administrator rights. The engine is a fixed
-  version from its makers' release page, checked against a SHA-256 sum in the source; Ollama checks the models itself. It
-  runs in a container (`ashref-ollama`) that shows it the system read-only, its own folder and the graphics card, but not the
-  user's files, and it listens on 127.0.0.1 only. It has the network, because it fetches models. The model gets nine tools, among
-  them `run_command`: the shell shows the exact command, with invisible characters spelled out, and runs it after "Allow", as
-  the user, without a terminal, for two minutes at most.
-- **An Ollama server of one's own**, by address, with the same tools and the same questions.
-- **The small built-in model** (see above), which has no tools at all.
-
-What keeps it in bounds:
-
-- Nothing is sent anywhere unless the user picks a back end and asks something.
-- **Every tool call a model asks for is shown first** with what it would do and what it would share, and runs only
-  after "Allow". That includes read-only ones: reading a file means sending its text to the model. A declined call
-  is final for that request. The screen is captured only after such a yes.
-- File tools stay inside the user's home folder, refuse hidden files and folders (keys, configuration), follow
-  symbolic links before deciding, read text only, and never replace an existing file.
-- Tool arguments are checked against each tool's schema; a truncated or malformed call is not run.
-- The conversation is kept in `~/.local/state/ashref/assistant.json`, readable by the user only; "New conversation"
-  erases it, and "Remember the conversation" can be switched off.
+What keeps it in bounds: no action has administrator rights and none runs a command. What a model asks for is checked against the action's
+description before anything happens. Text from files, the screen or a selection is marked as data. One question goes back and forth eight
+times at most. What it did is in Recent changes, with Undo.
 
 ## Icons, drives and radios
 

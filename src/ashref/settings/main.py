@@ -157,6 +157,7 @@ class SettingsApp(AshrefApp):
         """Build these pages again the next time they are opened: a template has changed what they show."""
         for ident in idents:
             if ident != self.current and (page := self.pages.pop(ident, None)):
+                getattr(page, "release", lambda: None)()
                 self.stack.remove(page)
 
     def make(self, ident: str):

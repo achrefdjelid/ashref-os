@@ -4,12 +4,17 @@
  * the plain colour of the template was on the screen: hardly seen in a dark grey one, a flash of orange or white in others. The desktop
  * leaves the wallpaper ready in the size of the screen (ashref.core.dawn), this plugin puts it under everything, and the desktop takes
  * it away as soon as its own is on the screen ("ashref-dawn/over"). Without a prepared picture nothing is different from before.
+ *
+ * The icons, the widgets and the bars are ready in the same way. A bar is a surface of its own, so its picture goes with the very frame
+ * in which that surface appears: neither twice on the screen, nor missing in between.
  */
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 #include <wayfire/core.hpp>
 #include <wayfire/opengl.hpp>
@@ -24,6 +29,8 @@
 #include <wayfire/scene-render.hpp>
 #include <wayfire/scene.hpp>
 #include <wayfire/signal-definitions.hpp>
+#include <wayfire/util.hpp>
+#include <wayfire/view.hpp>
 #include <wayfire/nonstd/wlroots-full.hpp>
 
 namespace
@@ -99,33 +106,61 @@ std::shared_ptr<picture_t> read_picture(const std::string& path)
     return read_dots(file.get(), 3);
 }
 
-/* "ICONS", the display and its size, the place of the picture on it, then the dots. Only for that display, and only in that size. */
-std::shared_ptr<picture_t> read_icons(const std::string& path, wf::output_t *output, gl_geometry& at)
+/* A picture that lies on the wallpaper, and the surface it stands for: none for what the desktop itself draws. */
+struct piece_t
 {
+    std::string stands_for;
+    std::shared_ptr<picture_t> picture;
+    gl_geometry at{};
+};
+
+/* Any number of them, one after the other: "ICONS" and the display, or "PIECE", the display and the name of the surface; then the size of the
+ * display, the place on it, and the dots. Only for that display, and only in that size. */
+std::vector<piece_t> read_pieces(const std::string& path, wf::output_t *output)
+{
+    std::vector<piece_t> all;
     auto file = open_file(path);
-    char mark[8] = "", name[64] = "";
-    int w = 0, h = 0, x = 0, y = 0, wide = 0, high = 0;                 /* thousandths */
-    if (!file || (fscanf(file.get(), "%7s %63s %d %d %d %d %d %d ", mark, name, &w, &h, &x, &y, &wide, &high) != 8) || (std::string(mark) != "ICONS"))
+    char mark[8] = "";
+    while (file && (all.size() < 16) && (fscanf(file.get(), "%7s", mark) == 1))
     {
-        return nullptr;
+        char name[64] = "", surface[64] = "";
+        int w = 0, h = 0, x = 0, y = 0, wide = 0, high = 0;             /* thousandths */
+        const bool piece = std::string(mark) == "PIECE";
+        if ((!piece && (std::string(mark) != "ICONS")) || (fscanf(file.get(), "%63s", name) != 1) || (piece && (fscanf(file.get(), "%63s", surface) != 1)) ||
+            (fscanf(file.get(), "%d %d %d %d %d %d ", &w, &h, &x, &y, &wide, &high) != 6))
+        {
+            break;
+        }
+
+        auto screen = output->get_relative_geometry();
+        if ((output->to_string() != name) || (screen.width * 1000 != w) || (screen.height * 1000 != h))
+        {
+            if ((fscanf(file.get(), "%d %d 255", &w, &h) != 2) || (w < 1) || (h < 1) || (w > MOST) || (h > MOST) || (fgetc(file.get()) != '\n') || fseek(file.get(), (long)w * h * 4, SEEK_CUR))
+            {
+                break;
+            }
+
+            continue;
+        }
+
+        auto picture = read_dots(file.get(), 4);
+        if (!picture)
+        {
+            break;
+        }
+
+        all.push_back({surface, picture, {x / 1000.0f, y / 1000.0f, (x + wide) / 1000.0f, (y + high) / 1000.0f}});
     }
 
-    auto screen = output->get_relative_geometry();
-    if ((output->to_string() != name) || (screen.width * 1000 != w) || (screen.height * 1000 != h))
-    {
-        return nullptr;
-    }
-
-    at = {x / 1000.0f, y / 1000.0f, (x + wide) / 1000.0f, (y + high) / 1000.0f};
-    return read_dots(file.get(), 4);
+    return all;
 }
 
 class dawn_node_t : public wf::scene::node_t
 {
   public:
     wf::output_t *output;
-    std::shared_ptr<picture_t> picture, icons;
-    gl_geometry icons_at{};
+    std::shared_ptr<picture_t> picture;
+    std::vector<piece_t> pieces;               /* the icons and the widgets, which go together with the wallpaper */
 
     dawn_node_t(wf::output_t *output, std::shared_ptr<picture_t> picture) : node_t(false), output(output), picture(picture)
     {}
@@ -183,9 +218,9 @@ class dawn_instance_t : public wf::scene::render_instance_t
         {
             target.logic_scissor(wlr_box_from_pixman_box(part));
             OpenGL::render_transformed_texture(texture, self->place(), gl_geometry{}, target.get_orthographic_projection(), glm::vec4(1.0f), OpenGL::TEXTURE_TRANSFORM_INVERT_Y);
-            if (self->icons)
+            for (const auto& piece : self->pieces)
             {
-                OpenGL::render_transformed_texture(wf::texture_t{self->icons->tex}, self->icons_at, gl_geometry{}, target.get_orthographic_projection(), glm::vec4(1.0f),
+                OpenGL::render_transformed_texture(wf::texture_t{piece.picture->tex}, piece.at, gl_geometry{}, target.get_orthographic_projection(), glm::vec4(1.0f),
                     OpenGL::TEXTURE_TRANSFORM_INVERT_Y);
             }
         }
@@ -201,6 +236,74 @@ void dawn_node_t::gen_render_instances(std::vector<wf::scene::render_instance_up
         instances.push_back(std::make_unique<dawn_instance_t>(this, push));
     }
 }
+
+/* The picture of a bar, over the desktop and under every window. */
+class bar_node_t : public wf::scene::node_t
+{
+  public:
+    wf::output_t *output;
+    piece_t piece;
+
+    bar_node_t(wf::output_t *output, piece_t piece) : node_t(false), output(output), piece(std::move(piece))
+    {}
+
+    std::string stringify() const override
+    {
+        return "ashref-dawn-bar";
+    }
+
+    wf::geometry_t get_bounding_box() override
+    {
+        const auto& a = piece.at;
+        const int x = std::floor(a.x1), y = std::floor(a.y1);
+        return {x, y, (int)std::ceil(a.x2) - x, (int)std::ceil(a.y2) - y};
+    }
+
+    void gen_render_instances(std::vector<wf::scene::render_instance_uptr>& instances, wf::scene::damage_callback push, wf::output_t *shown_on) override;
+};
+
+class bar_instance_t : public wf::scene::render_instance_t
+{
+    std::shared_ptr<bar_node_t> self;
+    wf::scene::damage_callback push;
+    wf::signal::connection_t<wf::scene::node_damage_signal> on_damage = [=] (wf::scene::node_damage_signal *ev)
+    {
+        push(ev->region);
+    };
+
+  public:
+    bar_instance_t(bar_node_t *node, wf::scene::damage_callback push) : push(push)
+    {
+        self = std::dynamic_pointer_cast<bar_node_t>(node->shared_from_this());
+        self->connect(&on_damage);
+    }
+
+    void schedule_instructions(std::vector<wf::scene::render_instruction_t>& instructions, const wf::render_target_t& target, wf::region_t& damage) override
+    {
+        instructions.push_back({.instance = this, .target = target, .damage = damage & self->get_bounding_box()});
+    }
+
+    void render(const wf::render_target_t& target, const wf::region_t& region) override
+    {
+        OpenGL::render_begin(target);
+        for (const auto& part : region)
+        {
+            target.logic_scissor(wlr_box_from_pixman_box(part));
+            OpenGL::render_transformed_texture(wf::texture_t{self->piece.picture->tex}, self->piece.at, gl_geometry{}, target.get_orthographic_projection(), glm::vec4(1.0f),
+                OpenGL::TEXTURE_TRANSFORM_INVERT_Y);
+        }
+
+        OpenGL::render_end();
+    }
+};
+
+void bar_node_t::gen_render_instances(std::vector<wf::scene::render_instance_uptr>& instances, wf::scene::damage_callback push, wf::output_t *shown_on)
+{
+    if (!shown_on || (shown_on == output))
+    {
+        instances.push_back(std::make_unique<bar_instance_t>(this, push));
+    }
+}
 }
 
 class ashref_dawn_t : public wf::plugin_interface_t
@@ -208,6 +311,8 @@ class ashref_dawn_t : public wf::plugin_interface_t
     wf::option_wrapper_t<std::string> path{"ashref-dawn/picture"}, icons{"ashref-dawn/icons"};
     wf::shared_data::ref_ptr_t<wf::ipc::method_repository_t> methods;
     std::map<wf::output_t*, std::shared_ptr<dawn_node_t>> nodes;
+    std::vector<std::shared_ptr<bar_node_t>> bars;
+    wf::wl_timer<false> last;                  /* a bar that never comes must not leave its picture behind */
 
     wf::signal::connection_t<wf::output_added_signal> on_added = [=] (wf::output_added_signal *ev)
     {
@@ -217,14 +322,59 @@ class ashref_dawn_t : public wf::plugin_interface_t
     wf::signal::connection_t<wf::output_pre_remove_signal> on_removed = [=] (wf::output_pre_remove_signal *ev)
     {
         over(ev->output);
+        drop([=] (const bar_node_t& bar) { return bar.output == ev->output; });
     };
+
+    /* The bar itself is there from this frame on. Two may have the same name: the picture is that of the one whose place it has. */
+    wf::signal::connection_t<wf::view_mapped_signal> on_mapped = [=] (wf::view_mapped_signal *ev)
+    {
+        if (bars.empty() || !ev->view->get_output())
+        {
+            return;
+        }
+
+        const auto name = ev->view->get_app_id();
+        const auto box  = ev->view->get_bounding_box();
+        drop([&] (const bar_node_t& bar)
+        {
+            const auto& a = bar.piece.at;
+            const wf::point_t middle{(int)((a.x1 + a.x2) / 2), (int)((a.y1 + a.y2) / 2)};
+            return (bar.output == ev->view->get_output()) && (bar.piece.stands_for == name) && ((box.width < 1) || (box & middle));
+        });
+    };
+
+    template<class Which> void drop(Which which)
+    {
+        for (auto it = bars.begin(); it != bars.end();)
+        {
+            if (which(**it))
+            {
+                wf::scene::remove_child(*it);
+                it = bars.erase(it);
+            } else
+            {
+                ++it;
+            }
+        }
+    }
 
     void add(wf::output_t *output, std::shared_ptr<picture_t> picture)
     {
         if (picture && !nodes.count(output))
         {
             auto node = nodes[output] = std::make_shared<dawn_node_t>(output, picture);
-            node->icons = read_icons(icons, output, node->icons_at);
+            for (auto& piece : read_pieces(icons, output))
+            {
+                if (piece.stands_for.empty())
+                {
+                    node->pieces.push_back(std::move(piece));
+                } else
+                {
+                    bars.push_back(std::make_shared<bar_node_t>(output, std::move(piece)));
+                    wf::scene::add_front(output->node_for_layer(wf::scene::layer::BOTTOM), bars.back());
+                }
+            }
+
             wf::scene::add_back(output->node_for_layer(wf::scene::layer::BACKGROUND), node);
         }
     }
@@ -250,6 +400,7 @@ class ashref_dawn_t : public wf::plugin_interface_t
                 if (auto output = wf::get_core().output_layout->find_output(data["output"].get<std::string>()))
                 {
                     over(output);
+                    last.set_timeout(3000, [=] () { drop([] (const bar_node_t&) { return true; }); });
                 }
             }
 
@@ -258,6 +409,7 @@ class ashref_dawn_t : public wf::plugin_interface_t
         auto& layout = wf::get_core().output_layout;
         layout->connect(&on_added);
         layout->connect(&on_removed);
+        wf::get_core().connect(&on_mapped);
         if (!wf::get_core().get_all_views().empty())
         {
             return;                            /* taken up while the desktop is there already */
@@ -276,6 +428,9 @@ class ashref_dawn_t : public wf::plugin_interface_t
         methods->unregister_method("ashref-dawn/over");
         on_added.disconnect();
         on_removed.disconnect();
+        on_mapped.disconnect();
+        last.disconnect();
+        drop([] (const bar_node_t&) { return true; });
         while (!nodes.empty())
         {
             over(nodes.begin()->first);

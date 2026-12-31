@@ -18,11 +18,9 @@ The icons of source files show the logos of the programming languages, which bel
 taken from the [Papirus icon theme](https://github.com/PapirusDevelopmentTeam/papirus-icon-theme) (GPL-3.0), listed in
 `tools/logos.json`; the others were drawn for Ashref OS.
 
-Two parts do not come from Debian. **Brave** (`brave-browser`, `brave-keyring`) is Brave Software's own build, unmodified, from
-its signed repository, which also updates it; its source is at <https://github.com/brave/brave-browser>. **llama.cpp** (MIT
-licence, <https://github.com/ggml-org/llama.cpp>) runs the assistant's language model. The models, Qwen3.5 2B and 4B
-(Apache 2.0), are not in the image: they are downloaded when you ask for it. The names, descriptions, icons and pictures of
+One part does not come from Debian. **Brave** (`brave-browser`, `brave-keyring`) is Brave Software's own build, unmodified, from
+its signed repository, which also updates it; its source is at <https://github.com/brave/brave-browser>. The names, descriptions, icons and pictures of
 applications in the Store come from the AppStream data of Debian and Flathub and belong to the projects they show.
 
-Ashref OS is not affiliated with or endorsed by the Debian project, Brave Software or the authors of the language models.
+Ashref OS is not affiliated with or endorsed by the Debian project, Brave Software, OpenRouter or the authors of language models.
 Program names and logos belong to their owners.

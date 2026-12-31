@@ -120,6 +120,7 @@ class SidePanel(Gtk.Window):
 
     def load_places(self):
         for _name, _b, _ident, w in self.places:
+            ui.scrap(w)                                  # its handlers hold it: it would never be freed
             self.rows.remove(w)
         self.places, self.entries = [], []
         for key in self.kept():

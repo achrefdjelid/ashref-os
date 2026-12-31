@@ -7,11 +7,15 @@ What was copied the program still gets while its own window is the active one, o
 
 Spoken directly, a few messages long: a library for it would take longer to load than all of this to run.
 
+The old X11 display knows no such difference, and it also listens on a socket without a file, which everybody in the same network can
+reach. A sandbox with the internet has the network of the desktop, so the kernel has to shut that way: scope().
+
     ashref-fence NAME bwrap OPTIONS -- PROGRAM ARGUMENTS        starts the sandbox with such a door
 """
 from __future__ import annotations
 
 import array
+import ctypes
 import os
 import socket
 import struct
@@ -20,6 +24,9 @@ from pathlib import Path
 
 ENGINE = "org.ashrefos"
 DISPLAY, REGISTRY, SYNC, MANAGER, CONTEXT, LAST = 1, 2, 3, 4, 5, 6
+RULESET, RESTRICT = 444, 446                            # landlock_create_ruleset, landlock_restrict_self: the same numbers on every processor
+NO_NEW_PRIVS = 38
+OPEN_X11 = "this kernel can't keep a program with the internet away from the old X11 display (Linux 6.12 or newer can)"
 
 
 class Unfenced(OSError):
@@ -100,6 +107,35 @@ def door(display: Path, path: Path, name: str, closing: int) -> None:
         listener.close()
 
 
+def _kernel():
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.syscall.restype = ctypes.c_long
+    return libc
+
+
+def scopes() -> bool:
+    """Whether the kernel can shut off sockets without a file (Landlock, version 6)."""
+    return _kernel().syscall(ctypes.c_long(RULESET), None, ctypes.c_size_t(0), ctypes.c_uint(1)) >= 6
+
+
+def scope() -> bool:
+    """From now on this process and all it starts reach only those sockets without a file that they made themselves. False when that failed."""
+    libc = _kernel()
+    rules = struct.pack("=QQQ", 0, 0, 1)                 # no files, no ports, only the scope: containers can still be made
+    fd = libc.syscall(ctypes.c_long(RULESET), rules, ctypes.c_size_t(len(rules)), ctypes.c_uint(0))
+    if fd < 0:
+        return False
+    try:
+        return libc.prctl(NO_NEW_PRIVS, *map(ctypes.c_ulong, (1, 0, 0, 0))) == 0 and libc.syscall(ctypes.c_long(RESTRICT), ctypes.c_int(fd), ctypes.c_uint(0)) == 0
+    finally:
+        os.close(fd)
+
+
+def scoped(command: list[str]) -> list[str]:
+    """The same command, started behind scope(). A step of its own: between fork and exec there is no safe place for it in a program with threads."""
+    return ["/usr/bin/python3", "-I", os.path.abspath(__file__), "--scope", *command]
+
+
 def tidy(place: Path) -> None:
     """Take away the doors of programs that have ended."""
     for old in place.glob("wayland-*"):
@@ -108,10 +144,18 @@ def tidy(place: Path) -> None:
 
 
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["--scope"] and argv[1:]:
+        if not scope():
+            print(f"ashref-fence: {OPEN_X11}, so it was not started.", file=sys.stderr)
+            return 1
+        os.execvp(argv[1], argv[1:])
     if len(argv) < 4 or "--" not in argv[2:]:
         print(__doc__.rsplit("\n\n", 1)[1].strip(), file=sys.stderr)
         return 2
     name, command = argv[0], argv[1:]
+    if "--share-net" in command[:command.index("--")] and not scope():
+        print(f"ashref-sandbox: {OPEN_X11}, so it was not started. Without --network it can be.", file=sys.stderr)
+        return 1
     run, display = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"), os.environ.get("WAYLAND_DISPLAY", "")
     if display:
         place = run / "ashref-fence"

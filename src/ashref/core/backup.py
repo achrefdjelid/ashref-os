@@ -5,10 +5,12 @@ costs the space of what changed. A snapshot counts only after it is finished and
 """
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import time
 from dataclasses import dataclass
@@ -34,6 +36,20 @@ class Snapshot:
     @property
     def name(self) -> str:
         return self.path.name
+
+
+def _remove(path: Path, ignore_errors: bool = False) -> None:
+    """Delete a snapshot. rsync copies the rights of folders too, and nothing can be taken out of a read-only one."""
+    if path.is_dir() and not path.is_symlink():
+        for folder, dirs, _files in os.walk(path):          # from the top: a folder is opened before the walk goes into it
+            for d in (folder, *(os.path.join(folder, n) for n in dirs)):
+                try:
+                    st = os.lstat(d)
+                    if stat.S_ISDIR(st.st_mode) and st.st_mode & stat.S_IRWXU != stat.S_IRWXU:
+                        os.chmod(d, stat.S_IMODE(st.st_mode) | stat.S_IRWXU)
+                except OSError:
+                    pass                                    # rmtree says what can't be deleted
+    shutil.rmtree(path, ignore_errors=ignore_errors)
 
 
 class Backup:
@@ -75,12 +91,20 @@ class Backup:
     def create(self, keep: int = 10, cancelled=lambda: False) -> Snapshot:
         self.check()
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with open(self.root / ".lock", "a") as lock:       # the timer and "Back up now" share "in-progress"
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)    # let go by the kernel however the program ends
+            except BlockingIOError:
+                raise BackupError("A backup is already running.") from None
+            return self._create(keep, cancelled)
+
+    def _create(self, keep: int, cancelled) -> Snapshot:
         previous = self.snapshots()
         now = time.time()
         final = self.root / time.strftime("%Y-%m-%d_%H%M%S", time.localtime(now))
         part = self.root / "in-progress"
         if part.exists():
-            shutil.rmtree(part)
+            _remove(part)
         argv = ["rsync", "-aH", "--stats", "--no-specials", "--no-devices", *(f"--exclude={e}" for e in EXCLUDES)]
         if previous:
             argv.append(f"--link-dest={previous[-1].path}")
@@ -94,10 +118,10 @@ class Backup:
                 if cancelled():
                     p.terminate()
                     p.wait()
-                    shutil.rmtree(part, ignore_errors=True)
+                    _remove(part, ignore_errors=True)
                     raise BackupError("The backup was cancelled.")
         if p.returncode not in (0, 24):  # 24: files vanished while copying, which is normal on a live home folder
-            shutil.rmtree(part, ignore_errors=True)
+            _remove(part, ignore_errors=True)
             raise BackupError(err.strip().splitlines()[0] if err.strip() else f"rsync failed ({p.returncode})")
 
         def stat(label):
@@ -107,7 +131,7 @@ class Backup:
         (part / META).write_text(json.dumps(meta))
         os.rename(part, final)
         for old in self.snapshots()[:-max(1, keep)]:
-            shutil.rmtree(old.path)
+            _remove(old.path)
         return Snapshot(final, now, meta["files"], meta["bytes"])
 
     def restore(self, snapshot: Snapshot, relative: str = "", into: Path | None = None) -> Path:
@@ -120,7 +144,8 @@ class Backup:
         dest = Path(into) if into else self.home / f"Restored {snapshot.name}"
         dest.mkdir(parents=True, exist_ok=True)
         src = f"{source}/" if source.is_dir() else os.fspath(source)
-        p = subprocess.run(["rsync", "-aH", "--backup", "--suffix=.before-restore", f"--exclude=/{META}", f"--exclude=/{EARLIER_META}",
+        aside = f".before-restore-{time.strftime('%Y%m%d-%H%M%S')}"       # a second restore keeps what the first set aside
+        p = subprocess.run(["rsync", "-aH", "--backup", f"--suffix={aside}", f"--exclude=/{META}", f"--exclude=/{EARLIER_META}",
                             src, f"{dest}/"], capture_output=True, text=True, errors="replace")
         if p.returncode:
             raise BackupError(p.stderr.strip().splitlines()[0] if p.stderr.strip() else "The restore failed.")
@@ -129,7 +154,7 @@ class Backup:
     def delete(self, snapshot: Snapshot) -> None:
         if snapshot.path.parent.resolve() != self.root.resolve() or not STAMP.fullmatch(snapshot.name):
             raise BackupError("That is not a snapshot of this computer.")
-        shutil.rmtree(snapshot.path)
+        _remove(snapshot.path)
 
 
 def main() -> int:
@@ -145,7 +170,7 @@ def main() -> int:
         return 0
     try:
         snap = Backup(Path(target)).create(keep=s.get("backup.keep"))
-    except BackupError as e:
+    except (BackupError, OSError) as e:
         tell("The automatic backup didn't run", str(e), urgent=True)
         print(e)
         return 1

@@ -7,7 +7,7 @@ import os
 import time
 from pathlib import Path
 
-from ..core import ollama, paths, sets
+from ..core import paths, sets
 from ..core.ui import Gio, GLib, run_async
 
 log = logging.getLogger(__name__)
@@ -66,12 +66,12 @@ class Extras:
 
     def __init__(self, shell):
         self.shell, self.before, self.told = shell, saved_mode(), set()
-        self.seen = {"sets": sets.state().get("time", 0), "ollama": ollama.state().get("time", 0)}
+        self.seen = {"sets": sets.state().get("time", 0)}
         self.watches, self.first = [], False
         self.boost = False                    # whether it is at its fastest because a hand is at work
         self.quick = None                     # what the power service was told last
         self.fed = None                       # whether the charger was connected when last looked
-        for name, path in (("sets", sets.STATE), ("ollama", ollama.STATE)):
+        for name, path in (("sets", sets.STATE),):
             watch = Gio.File.new_for_path(str(path)).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
             watch.connect("changed", lambda *_a, name=name: self.news(name))
             self.watches.append(watch)
@@ -81,7 +81,6 @@ class Extras:
         self.waited = 0
         self.hurry(12, True)                  # what starts together with the desktop
         self.phone()
-        run_async(ollama.on_demand)
         GLib.timeout_add_seconds(3, self.came_back)
         GLib.timeout_add_seconds(6, self.offer_driver)
 
@@ -111,8 +110,8 @@ class Extras:
 
     # -- installed or fetched while nobody looked
     def news(self, name: str):
-        now = (sets if name == "sets" else ollama).state()
-        if name == "sets" and now.get("first") and now.get("on"):
+        now = sets.state()
+        if now.get("first") and now.get("on"):
             names = [n for n in now.get("names", []) if n in sets.SETS]
             if now.get("phase") == "download" and not self.first and names:
                 self.first = True
@@ -125,10 +124,6 @@ class Extras:
             return
         self.seen[name] = now["time"]
         post, failed = self.shell.notifications.post, now["phase"] == "failed"
-        if name == "ollama":
-            show = (("Ask something", lambda: self.shell.toggle("assistant")),) if not failed else (("Show", lambda: self.shell.settings_page("assistant")),)
-            return post("The offline assistant isn't ready" if failed else "The offline assistant is ready",
-                        now.get("error", "") if failed else "It works without internet now. Super + Space opens it.", "ashref-spark-symbolic", actions=show)
         names = [n for n in now.get("names", []) if n in sets.SETS]
         page = {"phone": "phone", "driver": "driver"}.get(sets.SETS[names[0]].group, "developer") if names else "developer"
         what = ", ".join(sets.SETS[n].title for n in names)

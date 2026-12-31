@@ -21,11 +21,14 @@ the X11 display, still see what other old programs draw and what is typed in the
 """
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import re
+import select
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -42,9 +45,15 @@ MARK = "X-Ashref-Guard"
 PLAY_ONLY = "ashref-play"                              # the sound server's door for programs that may not record
 # Hidden files that open the door to everything else, or belong to others: never inside, or only to read.
 SECRET = (".ssh", ".gnupg", ".password-store", ".aws", ".kube", ".docker", ".netrc", ".git-credentials", ".bash_history", ".local/share/keyrings", ".config/ashref", ".local/share/ashref",
-          ".local/state/ashref", ".cache/ashref", ".config/gh")
-FIXED = (".bashrc", ".bash_profile", ".bash_login", ".profile", ".bash_logout", ".zshrc", ".zshenv", ".zprofile", ".pam_environment", ".config/autostart", ".config/systemd", ".config/environment.d",
-         ".local/share/applications", ".local/share/dbus-1", ".local/share/flatpak", ".local/bin")
+          ".local/state/ashref", ".cache/ashref", ".config/ashref-release", ".config/gh")
+FIXED_FILES = (".bashrc", ".bash_aliases", ".bash_profile", ".bash_login", ".profile", ".bash_logout", ".zshrc", ".zshenv", ".zprofile", ".pam_environment")
+FIXED_FOLDERS = (".config/autostart", ".config/systemd", ".config/environment.d", ".local/share/applications", ".local/share/dbus-1", ".local/share/flatpak", ".local/bin", ".local/lib")
+FIXED = FIXED_FILES + FIXED_FOLDERS
+# What stands in for a fixed file that is missing, see hold(). bash reads only the first of three files, so two of them pass it on.
+HOLDS = "# Held by Ashref OS while an application with limits runs, and taken away afterwards.\n"
+HELD = {n: HOLDS for n in FIXED_FILES} | {
+    ".bash_profile": HOLDS + "if [ -r ~/.bash_login ]; then . ~/.bash_login; elif [ -r ~/.profile ]; then . ~/.profile; fi\n",
+    ".bash_login": HOLDS + "if [ -r ~/.profile ]; then . ~/.profile; fi\n"}
 PORTALS = ("Settings", "FileChooser", "OpenURI", "Notification", "Inhibit", "NetworkMonitor", "ProxyResolver", "MemoryMonitor", "Trash", "Print", "Request", "Session", "ScreenCast", "GlobalShortcuts")
 
 
@@ -152,7 +161,9 @@ def apply(settings, ident: str) -> None:
         silence(app, not rules["microphone"])
         run = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
         for args in flatpak_calls(app, rules, rules["microphone"] or door_is_shut(run)):
-            subprocess.run(["flatpak", *args], capture_output=True, timeout=30, check=False)
+            p = subprocess.run(["flatpak", *args], capture_output=True, text=True, timeout=30, check=False)
+            if p.returncode:                              # the limits of before are gone by now, so this must not pass in silence
+                raise OSError(f"Flatpak didn't take the limits, so they may not hold: {(p.stderr.strip().splitlines() or ['it gave no reason'])[-1][:200]}")
         return
     ours = copy.is_file() and f"\n{MARK}=" in copy.read_text("utf-8", "replace")
     if rules == ALL or not source:
@@ -282,6 +293,9 @@ def container(ident: str, rules: dict, argv: list[str], env: dict, home: Path, r
         a += ["--unsetenv", name]
     # the home folder
     a += ["--bind", str(home), str(home)]
+    if (home / ".config").is_dir() and not (home / ".config").is_symlink():
+        # A mount of its own can't be renamed: otherwise the program put the folder aside, with what is fixed in it, and made a new one.
+        a += ["--bind", str(home / ".config"), str(home / ".config")]
     if rules["files"] == "all":
         for p in ("/media", "/mnt", "/run/media"):
             if (root / p[1:]).is_dir():
@@ -311,6 +325,73 @@ def container(ident: str, rules: dict, argv: list[str], env: dict, home: Path, r
     if not rules["internet"]:
         a += ["--unshare-net"]
     return [*a, "--chdir", str(home), "--"]
+
+
+def hold(home: Path, lock: Path) -> int:
+    """Something that is missing can't be mounted read-only, and the program could make it: so folders are made, and files get a stand-in.
+    Returns the lock that says the stand-ins are in use; let_go() takes them away with the last one."""
+    fd = os.open(lock, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
+    fcntl.flock(fd, fcntl.LOCK_SH)
+    for name in FIXED:
+        p = home / name
+        if p.exists() or p.is_symlink():
+            continue
+        try:
+            if name in FIXED_FOLDERS:
+                paths.ensure(p)
+                continue
+            f = open(p, "x", opener=lambda path, flags: os.open(path, flags | os.O_NOFOLLOW, 0o600))    # noqa: SIM115
+            try:
+                with f:
+                    f.write(HELD[name])
+            except OSError:                               # a full drive: half a stand-in would never be known as one again
+                p.unlink(missing_ok=True)
+                raise
+        except FileExistsError:
+            continue                                      # another one that starts at the same moment
+        except OSError as e:
+            print(f"ashref-guard: {name} can't be kept from the application: {e}", file=sys.stderr)
+    return fd
+
+
+def let_go(home: Path, fd: int) -> None:
+    """Take the stand-ins away, unless another application needs them: without the file its mount would be gone as well."""
+    fcntl.flock(fd, fcntl.LOCK_UN)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return
+    for name, text in HELD.items():
+        p = home / name
+        try:
+            if not p.is_symlink() and p.stat().st_size == len(text) and p.read_text("utf-8", "replace") == text:
+                p.unlink()
+        except OSError:
+            continue
+
+
+def let_go_afterwards(home: Path, fd: int, held: int) -> None:
+    """A small process that waits until nobody holds the pipe `held` any more, which the container does as long as it lives, and then tidies up."""
+    if os.fork():
+        os.close(fd)
+        return
+    try:
+        os.setsid()
+        for s in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):      # at the sign-out everything is told to end; this one comes last
+            signal.signal(s, signal.SIG_IGN)
+        other = os.open(f"/proc/self/fd/{held}", os.O_WRONLY)         # its other end: that reports when the last reader has gone
+        for n in [int(n) for n in os.listdir("/proc/self/fd")]:
+            if n not in (fd, other):
+                try:
+                    os.close(n)
+                except OSError:
+                    pass
+        wait = select.poll()
+        wait.register(other, 0)
+        wait.poll()
+        let_go(home, fd)
+    finally:
+        os._exit(0)
 
 
 def door_is_shut(run: Path) -> bool:
@@ -376,6 +457,7 @@ def main(argv: list[str]) -> int:
     door = rules["microphone"] or door_is_shut(run)
     if not door:
         print(f"ashref-guard: the microphone can't be kept from {ident} otherwise, so it runs without sound", file=sys.stderr)
+    let_go_afterwards(paths.HOME, hold(paths.HOME, place.parent / "held"), ready)
     args = container(ident, rules, command, env, paths.HOME, run, bus, tmp, door=door, screen=screen)
     args[1:1] = ["--sync-fd", str(ready)]
     os.execvp("bwrap", [*args, *command])

@@ -20,6 +20,11 @@ mv -f /etc/greetd/config.toml.dpkg-new /etc/greetd/config.toml
 # The Brave browser: its key, unless Brave's own package has brought it, and the job that installs the browser once.
 key=/usr/share/keyrings/brave-browser-archive-keyring.gpg
 [ -s "$key" ] || install -Dm644 /usr/share/ashref/brave-browser-archive-keyring.gpg "$key"
+# NVIDIA's driver, where somebody installed it: its security updates come from a place of their own, which versions before 5.4 left out.
+nv=/etc/apt/sources.list.d/ashref-nvidia.sources
+if [ -s "$nv" ] && ! grep -q trixie-security "$nv"; then
+  printf '\nTypes: deb\nURIs: http://security.debian.org/debian-security\nSuites: trixie-security\nComponents: non-free\nSigned-By: /usr/share/keyrings/debian-archive-keyring.gpg\n' >> "$nv"
+fi
 systemctl enable ashref-extras.timer ashref-firstsets.timer >/dev/null 2>&1 || true
 systemctl enable ashref-restore.service >/dev/null 2>&1 || true
 # Printing waits for somebody to print: CUPS behind its socket, the search for printers (Avahi) until it is asked on the bus. Once; who changes it later is right.
@@ -67,7 +72,8 @@ if [ -d /run/systemd/system ]; then
   systemctl daemon-reload || true
   systemctl reload 'user@*.service' 2>/dev/null || true      # who is signed in now, for the sign-out after this update
   systemctl reload dbus || true
-  systemctl try-restart ashrefd.service || true
+  # Not when it is ashrefd itself that repairs the packages: that would end the repair in the middle. It ends by itself soon after.
+  grep -q 'ashrefd\.service' /proc/self/cgroup || systemctl try-restart ashrefd.service || true
   systemctl stop ashref-finger.service 2>/dev/null || true
   systemctl stop fprintd.service 2>/dev/null || true          # comes back by itself, with the library of this version
   systemctl start --no-block ashref-extras.timer || true

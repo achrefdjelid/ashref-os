@@ -350,6 +350,7 @@ class Privacy(Page):
 
     def allow(self, ident: str, what: str, value):
         now = self.settings.get("privacy.apps")
+        before = now.get(ident)
         rules = {**guard.rules_of(self.settings, ident), what: value}
         less = {k: v for k, v in rules.items() if v != guard.ALL[k]}
         if less:
@@ -357,7 +358,21 @@ class Privacy(Page):
         else:
             now.pop(ident, None)
         self.settings.set("privacy.apps", now)
-        self.run(lambda: guard.apply(self.settings, ident), what="The limit wasn't set")
+        worked = []
+
+        def back():                                      # a limit that is not in force is not shown as one
+            if worked:
+                return
+            apps = self.settings.get("privacy.apps")
+            if before is None:
+                apps.pop(ident, None)
+            else:
+                apps[ident] = before
+            self.settings.set("privacy.apps", apps)
+            self.shown()
+            if self.refill:
+                self.refill()
+        self.run(lambda: guard.apply(self.settings, ident), lambda _r: worked.append(True), "The limit wasn't set", after=back)
 
     def control(self, ident: str, name: str, what: str, asks: dict) -> Gtk.Widget:
         value, free = guard.rules_of(self.settings, ident)[what], not guard.is_users_own(ident)
@@ -385,12 +400,12 @@ class Privacy(Page):
         def give(minutes):
             pop.popdown()
 
-            def ok():
-                shield.lease(self.settings, ident, what, minutes)
-            self.run(ok, what="The permission wasn't given")
-            clock.set_visible(False)
-            w.set_sensitive(False)
-            clock.get_parent().prepend(label(f"Until {time.strftime('%H:%M', time.localtime(time.time() + minutes * 60))}", ("caption", "dim-label")))
+            def given(_r):
+                clock.set_visible(False)
+                w.set_sensitive(False)
+                if there := clock.get_parent():
+                    there.prepend(label(f"Until {time.strftime('%H:%M', time.localtime(time.time() + minutes * 60))}", ("caption", "dim-label")))
+            self.run(lambda: shield.lease(self.settings, ident, what, minutes), given, "The permission wasn't given")
         for minutes, words in shield.WHILES:
             list_.append(button(label=words, css=("flat",), click=lambda m=minutes: give(m)))
         return box(clock, w, spacing=4)

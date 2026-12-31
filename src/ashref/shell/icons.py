@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ..core import places
+from ..core import places, ui
 from ..core.picture import Picture
 from ..core.ui import Gdk, Gio, GLib, GObject, Gtk, Pango, box, label
 
@@ -150,6 +150,8 @@ class Field(Gtk.Widget):
     # -- contents
     def clear(self):
         for icon in self.icons:
+            if icon is not self.grabbed:                 # one that is being pulled is let go of when the pull ends
+                ui.scrap(icon)
             icon.unparent()
         self.icons = []
 

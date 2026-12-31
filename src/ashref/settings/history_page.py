@@ -8,7 +8,7 @@ from ..core import history
 from ..core.ui import Adw, Gio, GLib, Gtk, button
 from .widgets import Page
 
-BY = {"you": ("You", "avatar-default-symbolic"), "assistant": ("The assistant", "ashref-spark-symbolic"), "routine": ("A routine", "alarm-symbolic")}
+BY = {"you": ("You", "avatar-default-symbolic"), "assistant": ("The assistant", "ashref-spark-symbolic")}
 SHOWN = 60
 
 

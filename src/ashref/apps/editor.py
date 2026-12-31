@@ -73,10 +73,16 @@ class Document:
         if text.count("\t") > text.count("\n    "):  # follow the file's own indentation
             self.view.set_insert_spaces_instead_of_tabs(False)
 
-    def write(self, path: Path):
-        """Write through a temporary file so a crash or a full disk can't destroy the previous content."""
+    def write(self, path: Path) -> bool:
+        """Write through a temporary file so a crash or a full disk can't destroy the previous content.
+        True: the text no longer fits the encoding the file had, and it was saved as UTF-8."""
         real = path.resolve() if path.exists() else path
-        data = self.text().encode(self.encoding, errors="replace")
+        text, encoding = self.text(), self.encoding
+        try:
+            data = text.encode(encoding)
+        except UnicodeEncodeError:
+            encoding = "utf-8"
+            data = text.encode(encoding)
         mode = real.stat().st_mode & 0o7777 if real.exists() else 0o644
         tmp = real.with_name(f".{real.name}.ashref-save")
         try:
@@ -95,8 +101,10 @@ class Document:
             except BaseException:
                 tmp.unlink(missing_ok=True)
                 raise
+        changed, self.encoding = encoding != self.encoding, encoding
         self.path, self.mtime = path, real.stat().st_mtime
         self.buffer.set_modified(False)
+        return changed
 
 
 class Editor(AshrefApp):
@@ -241,23 +249,23 @@ class Editor(AshrefApp):
                 self.toast("The file isn't UTF-8; it was opened as Latin-1")
         run_async(lambda: Document.read(path), done, lambda e: self.error(f"Couldn't open {path.name}", e))
 
-    def save(self, doc: Document | None = None, ask=False, then=None):
+    def save(self, doc: Document | None = None, ask=False, then=None, gave_up=lambda: None):
         doc = doc or self.current()
         if doc is None:
             return
         def write(path: Path):
             try:
-                doc.write(path)
+                changed = doc.write(path)
             except OSError as e:
                 self.error(f"Couldn't save {path.name}", e.strerror or str(e))
-                return
+                return gave_up()
             doc.guess_language() if doc.buffer.get_language() is None else None
             self.retitle(doc); self.update_status()
-            self.toast(f"Saved {path.name}")
+            self.toast(f"Saved {path.name} as UTF-8: the old encoding can't hold this text" if changed else f"Saved {path.name}")
             if then:
                 then()
         if doc.path is None or ask:
-            self.pick_save(write, doc.name if doc.path else "Untitled.txt", title="Save as")
+            self.pick_save(write, doc.name if doc.path else "Untitled.txt", title="Save as", closed=gave_up)
             return
         try:
             changed = doc.mtime is not None and doc.path.exists() and doc.path.stat().st_mtime > doc.mtime + 0.001
@@ -265,7 +273,7 @@ class Editor(AshrefApp):
             changed = False
         if changed:
             self.confirm(f"{doc.name} changed on disk", "Another program changed this file after you opened it. Saving replaces those changes.",
-                         "Save anyway", lambda: write(doc.path))
+                         "Save anyway", lambda: write(doc.path), closed=gave_up)
         else:
             write(doc.path)
 
@@ -282,7 +290,7 @@ class Editor(AshrefApp):
                 def step():
                     if not pending:
                         return finish(True)
-                    self.save(pending.pop(0), then=step)
+                    self.save(pending.pop(0), then=step, gave_up=lambda: finish(False))
                 step()
             else:
                 finish(False)

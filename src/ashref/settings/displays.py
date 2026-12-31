@@ -320,8 +320,11 @@ class Display(Page):
             return True
         d.set_body("Reverting to the previous settings in 15 seconds.")
         timer = GLib.timeout_add_seconds(1, tick)
+        # Closed or quit while the question waits: nobody said "keep", and the countdown ends with the program.
+        closing = self.app.connect("shutdown", lambda *_: self.settings.set("display.outputs", before))
 
         def answered(_d, response):
+            self.app.disconnect(closing)
             if left[0] > 0:
                 GLib.source_remove(timer)
             left[0] = 0

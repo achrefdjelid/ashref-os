@@ -17,6 +17,8 @@ class Page(Adw.PreferencesPage):
     def __init__(self, app):
         super().__init__()
         self.app, self.settings = app, app.settings
+        self.following: list[Callable] = []          # how to end the subscriptions of the rows
+        self.showing = False                         # a row is being set to what the settings say: that is not the person's choice
         self.build()
         self.widen()
 
@@ -43,6 +45,23 @@ class Page(Adw.PreferencesPage):
     def hidden(self):
         """Called when another page is shown; stop timers here."""
 
+    def release(self):
+        """The page is thrown away: nothing tells it of changes any more."""
+        for end in self.following:
+            end()
+        self.following.clear()
+
+    def follow_setting(self, key: str, show: Callable):
+        """Keeps a control at what the settings say, whoever changes them."""
+        def changed(changed_key, value):
+            if changed_key == key:
+                was, self.showing = self.showing, True
+                try:
+                    show(value)
+                finally:
+                    self.showing = was
+        self.following.append(self.settings.on_change(changed))
+
     def group(self, title: str = "", description: str = "", suffix: Gtk.Widget | None = None) -> Adw.PreferencesGroup:
         g = Adw.PreferencesGroup(title=title, description=description)
         if suffix:
@@ -53,19 +72,21 @@ class Page(Adw.PreferencesPage):
     # -- rows bound to a key in the settings file
     def switch(self, group, key: str, title: str, subtitle: str = "") -> Adw.SwitchRow:
         row = Adw.SwitchRow(title=title, subtitle=subtitle, active=bool(self.settings.get(key)))
-        row.connect("notify::active", lambda r, _p: r.get_active() != self.settings.get(key) and self.settings.set(key, r.get_active()))
+        row.connect("notify::active", lambda r, _p: not self.showing and r.get_active() != self.settings.get(key) and self.settings.set(key, r.get_active()))
+        self.follow_setting(key, lambda v: row.set_active(bool(v)))
         group.add(row)
         return row
 
     def choice(self, group, key: str, title: str, options: list[tuple[object, str]], subtitle: str = "") -> Adw.ActionRow:
         """A few short choices, all visible side by side."""
         bar = Gtk.Box(css_classes=["linked"], valign=Gtk.Align.CENTER)
-        first = None
+        first, keys = None, {}
         for value, text in options:
-            b = Gtk.ToggleButton(label=text, active=self.settings.get(key) == value, group=first)
+            b = keys[value] = Gtk.ToggleButton(label=text, active=self.settings.get(key) == value, group=first)
             first = first or b
-            b.connect("toggled", lambda b, value=value: b.get_active() and self.settings.set(key, value))
+            b.connect("toggled", lambda b, value=value: not self.showing and b.get_active() and self.settings.set(key, value))
             bar.append(b)
+        self.follow_setting(key, lambda v: v in keys and keys[v].set_active(True))
         row = Adw.ActionRow(title=title, subtitle=subtitle)
         row.add_suffix(bar)
         group.add(row)
@@ -74,7 +95,8 @@ class Page(Adw.PreferencesPage):
     def spin(self, group, key: str, title: str, lo: float, hi: float, step: float = 1, subtitle: str = "", digits: int = 0) -> Adw.SpinRow:
         row = Adw.SpinRow.new_with_range(lo, hi, step)
         row.set_title(title); row.set_subtitle(subtitle); row.set_digits(digits); row.set_value(self.settings.get(key))
-        row.connect("notify::value", lambda r, _p: self.settings.set(key, round(r.get_value(), digits) if digits else int(r.get_value())))
+        row.connect("notify::value", lambda r, _p: not self.showing and self.settings.set(key, round(r.get_value(), digits) if digits else int(r.get_value())))
+        self.follow_setting(key, row.set_value)
         group.add(row)
         return row
 
@@ -83,7 +105,8 @@ class Page(Adw.PreferencesPage):
         values = [v for v, _t in choices]
         current = self.settings.get(key)
         row.set_selected(values.index(current) if current in values else 0)
-        row.connect("notify::selected", lambda r, _p: values[r.get_selected()] != self.settings.get(key) and self.settings.set(key, values[r.get_selected()]))
+        row.connect("notify::selected", lambda r, _p: not self.showing and values[r.get_selected()] != self.settings.get(key) and self.settings.set(key, values[r.get_selected()]))
+        self.follow_setting(key, lambda v: v in values and row.set_selected(values.index(v)))
         group.add(row)
         return row
 

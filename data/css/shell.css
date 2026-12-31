@@ -269,14 +269,26 @@ window.nx-popups { padding: 0; }
 .bubble { padding: 10px 14px; border-radius: 6px var(--nx-r-card) var(--nx-r-card) var(--nx-r-card); background: var(--nx-fill); box-shadow: var(--nx-raise); }
 .bubble.me { border-radius: var(--nx-r-card) var(--nx-r-card) 6px var(--nx-r-card); background-image: var(--nx-accent-fill); color: var(--nx-accent-ink); border-color: transparent; box-shadow: none; }
 .bubble.ask { border: 1px solid var(--nx-accent-text); }
-.bubble.error { border: 1px solid #ff5c47; background: transparent; }
-.bubble.did { background: transparent; border: none; color: var(--nx-dim); font-size: 0.86em; padding: 0 4px; }
+.bubble.error { border: 1px solid #ff5c47; background: transparent; color: var(--nx-fg); }
+.bubble.did { background: transparent; border: none; box-shadow: none; color: var(--nx-dim); font-size: 0.86em; padding: 0 4px; }
 .bubble.bot link, .bubble.bot a { color: var(--nx-accent-text); }
 .bubble.thinking { color: var(--nx-dim); animation: nx-breathe 1.4s ease-in-out infinite; }
 @keyframes nx-breathe { from { opacity: 0.45; } 50% { opacity: 1; } to { opacity: 0.45; } }
 .nx-assistant .spark { color: var(--nx-accent-text); -gtk-icon-shadow: 0 0 10px var(--nx-glow); }
-.nx-assistant .chips { padding: 4px 14px 0; }
-.nx-assistant .chips flowboxchild { padding: 0; }
+.nx-assistant .talk { padding: 16px 14px; }
+.nx-assistant .talk-hello { padding: 6px 8px 10px; }
+.nx-assistant .talk-can { padding: 4px 26px; }
+.nx-assistant .talk-sign { padding: 9px 34px; font-weight: 600; }
+button.talk-idea { padding: 11px 14px; font-weight: 400; border-radius: var(--nx-r-card); background: var(--nx-fill); }
+button.talk-idea .section { font-weight: 600; }
+.nx-assistant .talk-extra { padding: 0 14px 8px; }
+.nx-assistant .talk-given { padding: 8px 10px; border-radius: var(--nx-r-card); background: var(--nx-fill); }
+.nx-assistant .bubble.talk-files { padding: 5px; }
+button.talk-file { padding: 7px 9px; font-weight: 400; }
+.nx-assistant .bubble.did { padding: 1px 4px; }
+.nx-assistant .bubble.did button { padding: 0 9px; min-height: 22px; font-size: 1em; }
+.nx-assistant button.talk-go { min-width: 38px; min-height: 38px; padding: 0; }
+.talk-number { min-width: 24px; min-height: 24px; border-radius: 99px; font-weight: 700; font-size: 0.86em; background-image: var(--nx-accent-fill); color: var(--nx-accent-ink); }
 button.chip { padding: 5px 12px; min-height: 0; border-radius: 999px; font-size: 0.92em; font-weight: 500; background: var(--nx-fill);
   border: 1px solid var(--nx-edge-soft); color: var(--nx-fg); box-shadow: none; transition: background 150ms ease, border-color 150ms ease, transform 160ms var(--nx-ease-out); }
 button.chip:hover { background: var(--nx-fill-strong, var(--nx-fill)); border-color: var(--nx-accent-text); }

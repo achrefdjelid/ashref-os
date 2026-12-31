@@ -24,6 +24,8 @@ changing anything on your computer, and install it when you like it.
 
 ![Workspace in Atelier, the browser in Aurora, a study space in Onyx and the browser in Ember by night](docs/screenshots/overview.jpg)
 
+![The assistant after it tidied a folder, the island asking whether to bring the windows back, Workspace, and Why?](docs/screenshots/new-5.4.jpg)
+
 ![The clipboard's history, what applications may reach, the Store, and notifications with a focus](docs/screenshots/new-4.3.jpg)
 
 ![The new installer, Security Center, the overview of all workspaces, and the menu of the template Haven](docs/screenshots/new-4.7.jpg)
@@ -34,8 +36,6 @@ changing anything on your computer, and install it when you like it.
 
 ![The new icons in Atelier and in Onyx, the apps menu, and the Store](docs/screenshots/new-4.4.jpg)
 
-![The offline assistant asking before it runs a command, developer tools, the first questions, and the phone link](docs/screenshots/new-4.3.1.jpg)
-
 **Eleven templates**, each with its own icons, menus, windows and arrangement, by night and by day: Settings, Personal, Templates.
 
 ![The templates by night and by day](docs/screenshots/templates.jpg)
@@ -44,12 +44,12 @@ changing anything on your computer, and install it when you like it.
 
 ## Try it
 
-Download `ashref-os-5.3.0-amd64.iso` (1.4 GB) and `ashref-os-5.3.0-amd64.iso.sha256` from the
-[5.3.0 release](https://github.com/achrefdjelid/ashref-os/releases/tag/v5.3.0), or [build the image yourself](docs/BUILDING.md). Check the download
+Download `ashref-os-5.4.0-amd64.iso` (1.4 GB) and `ashref-os-5.4.0-amd64.iso.sha256` from the
+[5.4.0 release](https://github.com/achrefdjelid/ashref-os/releases/tag/v5.4.0), or [build the image yourself](docs/BUILDING.md). Check the download
 in the folder that holds both files:
 
 ```bash
-sha256sum -c ashref-os-5.3.0-amd64.iso.sha256
+sha256sum -c ashref-os-5.4.0-amd64.iso.sha256
 ```
 
 In a virtual machine: 2 processors, 4 GB of memory, a 32 GB disk; in VirtualBox pick *safe graphics* in the boot menu.

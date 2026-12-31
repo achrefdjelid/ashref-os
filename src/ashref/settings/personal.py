@@ -10,12 +10,13 @@ import gi
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import GdkPixbuf  # noqa: E402
 
-from ..core import acts, ai, extensions, fonts, localai, looks, paths, plugins, theme  # noqa: E402
+from ..core import extensions, fonts, looks, paths, plugins, theme  # noqa: E402
 from ..core.config import ACCENT_PAIRS, ACCENTS  # noqa: E402
 from ..core.gallery import Cards, Gallery  # noqa: E402
 from ..core.ui import Adw, Gdk, Gio, GLib, Gtk, button, find_app, label, run_async, software_rendering  # noqa: E402
+from .assistant_page import Assistant  # noqa: E402
 from .icons_page import Icons  # noqa: E402
-from .widgets import Page, Rows, action, choice_row, info, note, secret_entry  # noqa: E402
+from .widgets import Page, Rows, action, choice_row, info, note  # noqa: E402
 
 PICTURES = (".jpg", ".jpeg", ".png", ".webp")
 
@@ -105,12 +106,13 @@ class Appearance(Page):
         g = self.group("Colours")
         row = Adw.ActionRow(title="Style", subtitle="Night is dark, Day is light")
         modes = Gtk.Box(css_classes=["linked"], valign=Gtk.Align.CENTER)
-        first = None
+        first, schemes = None, {}
         for key, text in (("dark", "Night"), ("light", "Day")):
-            b = Gtk.ToggleButton(label=text, active=s.get("appearance.scheme") == key, group=first)
+            b = schemes[key] = Gtk.ToggleButton(label=text, active=s.get("appearance.scheme") == key, group=first)
             first = first or b
-            b.connect("toggled", lambda b, key=key: b.get_active() and s.set("appearance.scheme", key))
+            b.connect("toggled", lambda b, key=key: not self.showing and b.get_active() and s.set("appearance.scheme", key))
             modes.append(b)
+        self.follow_setting("appearance.scheme", lambda v: v in schemes and schemes[v].set_active(True))
         row.add_suffix(modes)
         g.add(row)
         row = Adw.ActionRow(title="Accent colour", subtitle="Used for buttons, selections and highlights")
@@ -118,14 +120,16 @@ class Appearance(Page):
         first = None
         css = Gtk.CssProvider()
         css.load_from_string("".join(f".swatch-{k} {{ background-image: linear-gradient(135deg, {v}, {ACCENT_PAIRS[k]}); }}" for k, v in ACCENTS.items()))
+        accents = {}
         own, foreign = looks.of(s.get("appearance.template")).accent, {v.accent for v in looks.LOOKS.values()} - {"lagoon"}
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 3)
         for key in (own, *(k for k in ACCENTS if k != own and (k not in foreign or k == s.get("appearance.accent")))):      # the template's own colour comes first
-            b = Gtk.ToggleButton(css_classes=["swatch", f"swatch-{key}"], tooltip_text=key.capitalize(), active=s.get("appearance.accent") == key, group=first)
+            b = accents[key] = Gtk.ToggleButton(css_classes=["swatch", f"swatch-{key}"], tooltip_text=key.capitalize(), active=s.get("appearance.accent") == key, group=first)
             first = first or b
             b.update_property([Gtk.AccessibleProperty.LABEL], [f"{key} accent colour"])
-            b.connect("toggled", lambda b, key=key: b.get_active() and s.set("appearance.accent", key))
+            b.connect("toggled", lambda b, key=key: not self.showing and b.get_active() and s.set("appearance.accent", key))
             swatches.append(b)
+        self.follow_setting("appearance.accent", lambda v: v in accents and accents[v].set_active(True))
         row.add_suffix(swatches)
         g.add(row)
 
@@ -199,7 +203,8 @@ class Accessibility(Page):
                     marks={1.0: "100 %", 1.5: "150 %", 2.0: "200 %"})
         self.spin(g, "appearance.cursor_size", "Pointer size", 16, 96, 8)
         row = Adw.SwitchRow(title="Reduce motion", subtitle="Turns all animations off", active=not s.get("motion.on"))
-        row.connect("notify::active", lambda r, _p: s.set("motion.on", not r.get_active()))
+        row.connect("notify::active", lambda r, _p: not self.showing and s.set("motion.on", not r.get_active()))
+        self.follow_setting("motion.on", lambda v: row.set_active(not v))
         g.add(row)
         note(g, "Magnifier", "Hold Super and scroll to zoom the whole screen", "zoom-in-symbolic")
         g = self.group("Hearing and speaking")
@@ -243,153 +248,6 @@ class Search(Page):
             return self.app.error("Couldn't start the indexer", r.stderr.strip())
         self.app.toast("Rebuilding the index in the background")
         GLib.timeout_add_seconds(3, lambda: self.shown() and False)
-
-
-class Assistant(Page):
-    def build(self):
-        s = self.settings
-        g = self.group("Assistant", "Open it with Super + Space. It can open apps, change settings, set reminders, read files you name and check this "
-                       "computer's protection. Whatever a model wants to do or read, it asks you first.")
-        self.combo(g, "ai.provider", "Answers come from",
-                   [("local-commands", "Commands only, no AI"), ("ollama", "Offline assistant (Ollama)"), ("builtin", "Built-in small AI"), ("anthropic", "API (online, with your own key)")],
-                   "Whatever you choose, commands such as “volume 40” or “الوضع الليلي” are carried out at once")
-        self.switch(g, "ai.remember", "Remember the conversation", "Kept in a file only you can read, on this computer. Turning this off deletes it.")
-        from .extras import OfflineGroup
-        self.offline = OfflineGroup(self.app)
-        self.add(self.offline)
-        g = self.group("What a model may do", "For each kind: ask you every time, do it at once, or never. What you type as a command yourself is always done. "
-                       "Nothing here has an administrator's rights, and Recent changes lists all of it.")
-        for kind, (title, about) in acts.KINDS.items():
-            self.choice(g, f"ai.may_{kind}", title, [("ask", "Ask"), *([("allow", "Allow")] if kind != acts.COMMAND else []), ("never", "Never")], about)
-        self.routines = self.group("Routines", "Several things with one name. Type the name to the assistant or in the search, or give it a time.")
-        self.routine_rows = []
-        self.settings.on_change(lambda key, _v: key == "assistant.routines" and self.show_routines())
-        self.show_routines()
-        g = self.group("Built-in small AI", "Needs less than the offline assistant above: a small language model for explaining, writing and translating. It carries out nothing by itself and can be wrong, so check what matters.")
-        self.model_rows = {}
-        for m in localai.MODELS.values():
-            row = Adw.ActionRow(title=f"{m.title} model")
-            use = button(label="", click=lambda m=m: self.use_model(m))
-            drop = button("user-trash-symbolic", tip="Delete the model from this computer", css=("flat",), click=lambda m=m: self.drop_model(m))
-            for b in (use, drop):
-                b.set_valign(Gtk.Align.CENTER)
-                row.add_suffix(b)
-            g.add(row)
-            self.model_rows[m.ident] = row, use, drop
-        self.switch(g, "ai.lookup", "Look facts up on Wikipedia", "Sends the main words of a question of fact to Wikipedia, never the conversation. Answers name the articles.")
-        g = self.group("API", "Your requests, and the results of actions you allow, are sent over HTTPS to the online service your key belongs to. Nothing is sent unless API is selected above.")
-        self.key_state = Adw.ActionRow(title="API key")
-        self.key_entry = secret_entry("Paste a key to store it")
-        self.key_state.add_suffix(self.key_entry)
-        save = button(label="Save", click=self.save_key, css=("suggested-action",)); save.set_valign(Gtk.Align.CENTER)
-        self.forget = button(label="Remove", click=lambda: self.save_key(clear=True)); self.forget.set_valign(Gtk.Align.CENTER)
-        self.key_state.add_suffix(save); self.key_state.add_suffix(self.forget)
-        g.add(self.key_state)
-        row = Adw.EntryRow(title="Model (empty: the standard one)", text=s.get("ai.model"), show_apply_button=True)
-        row.connect("apply", lambda r: s.set("ai.model", r.get_text().strip()))
-        g.add(row)
-        self.switch(g, "ai.web_search", "Search the web", "The online service runs the searches and bills them to your key. Answers list their sources.")
-        note(g, "Where the key is kept", "In your login keyring, encrypted with your password. It is never written to the settings file or shown again.", "dialog-password-symbolic")
-        g = self.group("Another Ollama server", "For somebody who runs Ollama themselves, here or on another computer in the house.")
-        row = Adw.EntryRow(title="Address", text=s.get("ai.ollama_url"), show_apply_button=True)
-        row.connect("apply", lambda r: (s.set("ai.ollama_url", r.get_text().strip()), self.load_models()))
-        g.add(row)
-        self.models = choice_row("Model", ["…"])
-        self.models.connect("notify::selected", self.pick_model)
-        g.add(self.models)
-        self.model_names: list[str] = []
-
-    def show_routines(self):
-        for row in self.routine_rows:
-            self.routines.remove(row)
-        kept = [r for r in self.settings.get("assistant.routines") if isinstance(r, dict) and isinstance(r.get("name"), str) and isinstance(r.get("steps"), list)]
-        self.routine_rows = []
-        for r in kept:
-            n = len(r["steps"])
-            row = Adw.ActionRow(title=GLib.markup_escape_text(r["name"]), subtitle=f"{n} step{'s' * (n != 1)}" + (f", every day at {r['at']}" if r.get("at") else ""))
-            when = Gtk.Entry(text=r.get("at") or "", placeholder_text="Time", width_chars=6, max_width_chars=6, max_length=5, valign=Gtk.Align.CENTER, tooltip_text="A time such as 21:30, or empty. Enter keeps it")
-            when.connect("activate", lambda e, r=r: self.time_of(r, e))
-            row.add_suffix(when)
-            for b in (button("media-playback-start-symbolic", tip="Do it now", css=("flat",), click=lambda r=r: self.tell_shell(f"routine {r['id']}")),
-                      button("user-trash-symbolic", tip="Delete the routine", css=("flat",), click=lambda r=r: self.settings.set("assistant.routines", [x for x in self.settings.get("assistant.routines") if x != r]))):
-                b.set_valign(Gtk.Align.CENTER)
-                row.add_suffix(b)
-            self.routine_rows.append(row)
-        if not kept:
-            self.routine_rows = [Adw.ActionRow(title="None yet", subtitle="Type to the assistant, for example: dark mode, volume 20 and open music. Then choose Keep as a routine")]
-        for row in self.routine_rows:
-            self.routines.add(row)
-
-    def time_of(self, routine: dict, entry: Gtk.Entry):
-        text = entry.get_text().strip()
-        m = re.fullmatch(r"([01]?\d|2[0-3])[:.hH]([0-5]\d)", text)
-        if text and not m:
-            self.app.toast("A time looks like 21:30")
-            return
-        at = f"{int(m[1]):02}:{m[2]}" if m else ""
-        self.settings.set("assistant.routines", [x | {"at": at} if x == routine else x for x in self.settings.get("assistant.routines")])
-        self.app.toast(f"“{routine['name']}” runs every day at {at}" if at else f"“{routine['name']}” has no time now")
-
-    def show_models(self):
-        chosen = self.settings.get("ai.local_model")
-        for m in localai.MODELS.values():
-            row, use, drop = self.model_rows[m.ident]
-            ready, fits = m.ready(), localai.fits(m)
-            row.set_subtitle(f"{m.about}. {m.size / 1e9:.1f} GB" + ("" if fits else ". This computer has too little memory for it") + (". In use" if ready and m.ident == chosen else ""))
-            use.set_label("Use" if ready else "Download")
-            use.set_visible(not (ready and m.ident == chosen))
-            use.set_sensitive(fits)
-            drop.set_visible(ready)
-
-    def use_model(self, m):
-        self.settings.update({"ai.local_model": m.ident, "ai.provider": "builtin"})
-        if not m.ready():
-            self.tell_shell(f"assistant-setup-{m.ident}")
-            self.app.toast("The assistant shows how far the download is")
-        self.show_models()
-
-    def drop_model(self, m):
-        self.app.confirm(f"Delete the {m.title.lower()} model?", f"This frees {m.size / 1e9:.1f} GB. It can be downloaded again.", "Delete", lambda: (localai.remove(m), self.show_models()))
-
-    def shown(self):
-        self.show_models()
-        self.refresh_key()
-        self.load_models()
-
-    def refresh_key(self):
-        def done(key):
-            self.key_state.set_subtitle("A key is stored" if key else "No key stored")
-            self.forget.set_sensitive(bool(key))
-        self.run(ai.load_key, done)
-
-    def save_key(self, clear=False):
-        key = "" if clear else self.key_entry.get_text().strip()
-        if not clear and len(key) < 20:
-            return self.app.toast("That doesn't look like an API key")
-        self.key_entry.set_text("")
-        self.run(lambda: ai.store_key(key), lambda _r: (self.app.toast("Key removed" if clear else "Key stored in your keyring"), self.refresh_key()),
-                 "Couldn't reach the keyring")
-
-    def load_models(self):
-        url = self.settings.get("ai.ollama_url")
-        def done(names):
-            self.model_names = names
-            self.models.set_model(Gtk.StringList.new(names or ["No models found"]))
-            current = self.settings.get("ai.ollama_model")
-            self.models.set_sensitive(bool(names))
-            if current in names:
-                self.models.set_selected(names.index(current))
-        def failed(_e):
-            self.model_names = []
-            self.models.set_model(Gtk.StringList.new(["Ollama isn't running at this address"]))
-            self.models.set_sensitive(False)
-        from ..core.ui import run_async
-        run_async(lambda: ai.Ollama(url, "").models(), done, failed)
-
-    def pick_model(self, row, _p):
-        i = row.get_selected()
-        if self.model_names and 0 <= i < len(self.model_names):
-            self.settings.set("ai.ollama_model", self.model_names[i])
 
 
 class Plugins(Page):

@@ -19,6 +19,20 @@ WATCHER_XML = """<node><interface name="org.kde.StatusNotifierWatcher">
 </interface></node>"""
 
 
+def properties(reply: GLib.Variant) -> dict:
+    """The answer of GetAll. The bytes of the picture are taken as one block: unpacked one by one they held the desktop up."""
+    out, entries = {}, reply.get_child_value(0)
+    for i in range(entries.n_children()):
+        entry = entries.get_child_value(i)
+        name, value = entry.get_child_value(0).get_string(), entry.get_child_value(1).get_variant()
+        if name == "IconPixmap" and value.get_type_string() == "a(iiay)":
+            maps = (value.get_child_value(n) for n in range(value.n_children()))
+            out[name] = [(m.get_child_value(0).get_int32(), m.get_child_value(1).get_int32(), m.get_child_value(2).get_data_as_bytes().get_data() or b"") for m in maps]
+        elif name not in ("AttentionIconPixmap", "OverlayIconPixmap", "ToolTip"):      # more pictures, which nobody shows
+            out[name] = value.unpack()
+    return out
+
+
 class Item:
     def __init__(self, bus, name: str, path: str, changed):
         self.bus, self.name, self.path, self.changed = bus, name, path, changed
@@ -29,7 +43,7 @@ class Item:
     def load(self):
         def done(bus, res):
             try:
-                self.props = bus.call_finish(res).unpack()[0]
+                self.props = properties(bus.call_finish(res))
                 self.changed()
             except GLib.Error as e:
                 log.info("tray item %s: %s", self.name, e.message)

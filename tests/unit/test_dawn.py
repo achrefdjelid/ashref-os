@@ -87,21 +87,31 @@ class Dawn(unittest.TestCase):
             pass
         self.assertFalse(dawn.file().exists())
 
-    def test_the_icons(self):
-        self.assertFalse(dawn.has_icons())
-        dots = bytes(range(8)) + b"skip" + bytes(range(8, 16)) + b"skip"          # two rows of two dots, each row longer than what is seen
-        where = ("eDP-1", 1920, 1200, 0.0, 6.5, 2.0, 2.0)
-        dawn.keep_icons(where, 2, 2, dots, 12)
+    def test_what_stands_on_the_screen_is_kept_for_the_next_start(self):
+        s = self.settings(self.picture())
+        self.assertEqual((dawn.has_icons(), dawn.compose(s)), (False, 0))
+        screen, at = (1920, 1200), (0.0, 6.5, 2.0, 2.0)
+
+        def part(n, **more):
+            return {"output": "eDP-1", "screen": screen, "at": at, "dots": (2, 2), "data": bytes([n]) * 16, "name": "icons", "for": "", "sign": dawn.sign(s), "times": [], **more}
+        bar = part(2, name="bar", **{"for": "ashref-panel"})
+        dawn.keep_parts([bar, part(1), part(3, output="bad name\n"), part(4, dots=(2, 3))])
+        self.assertEqual(dawn.parts_file().stat().st_mode & 0o777, 0o600)
+        self.assertEqual(dawn.compose(s), 2)
+        self.assertTrue(dawn.has_icons())
         f = dawn.icons_file()
-        self.assertEqual(f.read_bytes(), b"ICONS\neDP-1 1920000 1200000 0 6500 2000 2000\n2 2\n255\n" + bytes(range(16)))
+        size = b"1920000 1200000 0 6500 2000 2000\n2 2\n255\n"
+        self.assertEqual(f.read_bytes(), b"ICONS\neDP-1 " + size + bytes([1]) * 16 + b"\nPIECE\neDP-1 ashref-panel " + size + bytes([2]) * 16 + b"\n")
         self.assertEqual(f.stat().st_mode & 0o777, 0o600)
-        was = f.stat().st_mtime_ns
-        dawn.keep_icons(where, 2, 2, dots, 12)
-        self.assertEqual(f.stat().st_mtime_ns, was)      # the same is not written again
-        dawn.keep_icons(("bad name\n", *where[1:]), 2, 2, dots, 12)
-        self.assertEqual(f.stat().st_mtime_ns, was)
-        dawn.forget_icons()
-        self.assertFalse(dawn.has_icons())
+        # what belongs to another day is replaced by what is always true
+        dawn.keep_parts([part(1), bar | {"day": "2001-01-01"}, bar | {"data": bytes([5]) * 16}])
+        self.assertEqual(dawn.compose(s), 2)
+        self.assertIn(bytes([5]) * 16, f.read_bytes())
+        # and under another look nothing of it is shown
+        s.set("appearance.scheme", "light" if s.get("appearance.scheme") == "dark" else "dark")
+        self.assertEqual((dawn.compose(s), dawn.has_icons()), (0, False))
+        dawn.parts_file().write_bytes(b"junk")
+        self.assertEqual(dawn.compose(s), 0)
 
     def test_the_compositor_gets_it_only_if_it_knows_it(self):
         s = self.settings(self.picture())

@@ -80,13 +80,20 @@ def packages(status: Path) -> dict[str, str]:
     return out
 
 
-def merge(now: str, then: str) -> str:
-    """An account file: everything that is there now, and the system accounts of then that are missing."""
+def of_the_system(table: str) -> set[str]:
+    """The names in a passwd or group file that belong to the system and not to a person."""
+    rows = (line.split(":") for line in table.splitlines())
+    return {r[0] for r in rows if len(r) > 2 and r[2].isdigit() and not 1000 <= int(r[2]) < 60000}
+
+
+def merge(now: str, then: str, back: set[str]) -> str:
+    """An account file: everything that is there now, and what is missing of then, as far as its name is in `back`: a person's account
+    that was deleted since stays deleted."""
     have = {line.split(":", 1)[0] for line in now.splitlines()}
     out = now if not now or now.endswith("\n") else now + "\n"
     for line in then.splitlines():
         name, _, rest = line.partition(":")
-        if name and rest and name not in have:
+        if rest and name in back and name not in have:
             out += line + "\n"
     return out
 
@@ -305,12 +312,11 @@ class Snapshots:
         say("Settings")
         kept = {n: (root / "etc" / n).read_text("utf-8", "surrogateescape") for n in ("passwd", "group", "shadow", "gshadow") if (root / "etc" / n).is_file()}
         _run([*sync, "--checksum", *(f"--exclude={s}" for s in STAY), f"{folder}/etc/", f"{root / 'etc'}/"], ok=(0, 24))
-        for name, now in kept.items():
-            old = folder / "etc" / name
-            if old.is_file():
-                new = merge(now, old.read_text("utf-8", "surrogateescape"))
-                if new != now:
-                    _rewrite(root / "etc" / name, new)
+        then = {n: (folder / "etc" / n).read_text("utf-8", "surrogateescape") for n in kept if (folder / "etc" / n).is_file()}
+        for name, old in then.items():
+            new = merge(kept[name], old, of_the_system(then.get({"shadow": "passwd", "gshadow": "group"}.get(name, name), "")))
+            if new != kept[name]:
+                _rewrite(root / "etc" / name, new)
         for what in STATE:
             source = folder / what
             if source.is_dir():

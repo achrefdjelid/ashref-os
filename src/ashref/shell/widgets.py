@@ -210,9 +210,9 @@ def clock(desk) -> Gtk.Widget:
     redraw = []
 
     def tick():
-        now.set_label(the_time(desk))
-        day.set_label(time.strftime("%A"))
-        date.set_label(time.strftime("%-d %B %Y"))
+        now.when, day.when, date.when = "%H:%M" if desk.shell.settings.get("panel.clock_24h") else "%-I:%M", "%A", "%-d %B %Y"
+        for w in (now, day, date):
+            w.set_label(time.strftime(w.when))
         for more in redraw:
             more()
     if form == "orb":                                    # the time inside a ball
@@ -242,6 +242,7 @@ def clock(desk) -> Gtk.Widget:
         discs = box(spacing=5, homogeneous=True, css=("w-discs",))
         five = [label(css=("disc", "tnum"), xalign=0.5) for _ in range(5)]
         for d in five:
+            d.dated = True
             discs.append(d)
         five[2].add_css_class("today")
         redraw.append(lambda: (dial.queue_draw(), *(d.set_label(str((dt.date.today() + dt.timedelta(days=i - 2)).day)) for i, d in enumerate(five))))
@@ -286,6 +287,7 @@ def clock(desk) -> Gtk.Widget:
         dial = Drawing(desk.shell, 92, 92, hands)
         redraw.append(dial.queue_draw)
         out = box(dial, box(now, day, date, vertical=True, valign=C), spacing=16)
+    out.fleeting_parts = True                            # hands and figures that are drawn show the time as well
     desk.every(5, tick)
     return out
 
@@ -374,6 +376,7 @@ def month(desk) -> Gtk.Widget:
         col.append(grid)
         event_rows(col, events)
     desk.every(60, tick)
+    col.dated = True
     return col
 
 

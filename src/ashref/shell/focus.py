@@ -7,14 +7,16 @@ import time
 
 from ..core import focus, ui
 from ..core.ui import GLib
+from .signs import arcs
 
 
 class Focus:
     def __init__(self, shell):
         self.shell, self.settings = shell, shell.settings
         self.on = bool(self.settings.get("notifications.dnd"))
-        self.seen, self.timer = "", 0
+        self.seen, self.timer, self.sign = "", 0, None
         self.settings.on_change(self.changed)
+        shell.status.connect("changed", lambda *_: setattr(self, "sign", self.showing()))           # the bars have just loaded this
         self.look()
         GLib.timeout_add_seconds(20, self.look)
 
@@ -50,10 +52,18 @@ class Focus:
             self.seen = entry[2]
             if not s.get("notifications.dnd"):
                 focus.begin(s, entry[0], until=entry[1].timestamp())
-        for bars in self.shell.bars.values():
-            for bar in bars:
-                bar.load_status()
+        if (sign := self.showing()) != self.sign:         # nobody else says that these have changed
+            self.sign = sign
+            for bars in self.shell.bars.values():
+                for bar in bars:
+                    bar.load_status()
         return True
+
+    def showing(self) -> tuple:
+        """What the bars show that changes without a word: the time left of a focus, and the strength of the wireless network."""
+        s = self.settings
+        net = self.shell.status.network()
+        return ((focus.mode(s).name, focus.left(s)) if s.get("notifications.dnd") else None, net["kind"], net["label"], arcs(net.get("strength", 0)))
 
     def toggle(self):
         if self.settings.get("notifications.dnd"):

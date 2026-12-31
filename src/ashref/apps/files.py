@@ -164,6 +164,8 @@ class FilesWindow:
         self.win = app.window(self.frame)
         self.win.files = self
         self.win.files = self
+        self.working = 0                                          # what runs away from the window, see at_work()
+        self.win.connect("close-request", lambda *_: self.closing())
         self.menu = Gtk.PopoverMenu(has_arrow=False, halign=Gtk.Align.START)
         self.menu.set_parent(self.views)
         self.actions()
@@ -746,6 +748,30 @@ class FilesWindow:
         self.transfer(sources, target, same)
         return True
 
+    def closing(self) -> bool:
+        """While something is at work, closing only hides the window: the work goes on (as in the Store)."""
+        if not self.working:
+            return False
+        self.win.set_visible(False)
+        return True
+
+    def at_work(self, work, finish, said, trouble=lambda: False):
+        """Run `work` on a thread. A window closed meanwhile ends when all is done and says so, or comes back with what went wrong."""
+        self.working += 1
+
+        def end(result):
+            self.working -= 1
+            hidden = not self.win.get_visible()
+            finish(result)
+            if not hidden:
+                return
+            if isinstance(result, Exception) or trouble():
+                self.win.present()
+            elif not self.working:
+                self.app.send_notification(None, Gio.Notification.new(said(result)))
+                self.win.destroy()
+        run_async(work, end, end)
+
     def transfer(self, sources: list[Path], target: Path, move: bool):
         if not sources:
             return
@@ -771,8 +797,10 @@ class FilesWindow:
             elif job.errors:
                 self.app.error("Some items were skipped", "\n".join(job.errors[:8]))
             else:
-                self.app.toast(f"{len(result)} item{'' if len(result) == 1 else 's'} {'moved' if move else 'copied'}")
-        run_async(lambda: (fileops.move if move else fileops.copy)(sources, target, job), finish, finish)
+                self.app.toast(said(result))
+        def said(result):
+            return f"{len(result)} item{'' if len(result) == 1 else 's'} {'moved' if move else 'copied'}"
+        self.at_work(lambda: (fileops.move if move else fileops.copy)(sources, target, job), finish, said, lambda: bool(job.errors))
 
     def guard(self, heading: str, work, done=None):
         """Run a quick file operation and show a dialog if it fails."""
@@ -833,11 +861,17 @@ class FilesWindow:
                 for i in chosen:
                     f = file_of(i)
                     fileops.delete_forever([Path(f.get_path())]) if f.get_path() and not self.in_trash() else self.delete_gio(f)
-            run_async(work, lambda _r: (self.app.toast("Deleted"), self.relist_trash()), lambda e: self.app.error("Couldn't delete", e))
+            def finish(result):
+                if isinstance(result, Exception):
+                    return self.app.error("Couldn't delete", result)
+                self.app.toast("Deleted")
+                self.relist_trash()
+            self.at_work(work, finish, lambda _r: "Deleted")
         self.app.confirm(f"Delete {names} forever?", "This can't be undone.", "Delete", run)
 
     def delete_gio(self, f: Gio.File):
-        if f.query_file_type(Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, None) == Gio.FileType.DIRECTORY:
+        # The trash takes whole things only: what lies inside goes with its folder and can't be removed by itself (as "gio trash --empty" does it).
+        if f.get_uri_scheme() != "trash" and f.query_file_type(Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, None) == Gio.FileType.DIRECTORY:
             for child in f.enumerate_children("standard::name", Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, None):
                 self.delete_gio(f.get_child(child.get_name()))
         f.delete(None)
@@ -863,7 +897,12 @@ class FilesWindow:
     def empty_trash(self):
         def run():
             items = [file_of(self.selection.get_item(i)) for i in range(self.selection.get_n_items())]
-            run_async(lambda: [self.delete_gio(f) for f in items], lambda _r: (self.app.toast("The trash is empty"), self.relist_trash()), lambda e: (self.relist_trash(), self.app.error("Couldn't empty the trash", e)))
+            def finish(result):
+                self.relist_trash()
+                if isinstance(result, Exception):
+                    return self.app.error("Couldn't empty the trash", result)
+                self.app.toast("The trash is empty")
+            self.at_work(lambda: [self.delete_gio(f) for f in items], finish, lambda _r: "The trash is empty")
         self.app.confirm("Empty the trash?", "Everything in the trash will be deleted forever.", "Empty", run)
 
     def compress(self):
@@ -880,7 +919,7 @@ class FilesWindow:
                     self.app.error("Couldn't create the archive", result)
                 else:
                     self.select_path(result)
-            run_async(work, finish, finish)
+            self.at_work(work, finish, lambda made: f"{made.name} is ready")
         self.app.prompt("Compress", name, "Create", run, body=body, select=(0, len(name) - 4))
 
     def extract(self):
@@ -892,7 +931,7 @@ class FilesWindow:
                 self.app.error("Couldn't extract the archive", result)
             else:
                 self.select_path(result)
-        run_async(lambda: archive.extract(src, folder), finish, finish)
+        self.at_work(lambda: archive.extract(src, folder), finish, lambda made: f"Extracted to {made.name}")
 
     def terminal(self):
         self.guard("Couldn't open the terminal", lambda: GLib.spawn_async(["ashref-app", "terminal", f"--cwd={self.path()}"], flags=GLib.SpawnFlags.SEARCH_PATH))

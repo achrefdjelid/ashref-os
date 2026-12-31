@@ -61,7 +61,7 @@ class Windows(GObject.Object):
         try:
             self.wf.watch(self._event, self._lost)
             self.reload()
-        except WayfireError as e:
+        except (WayfireError, OSError) as e:          # a compositor that is slow to answer at the start says it with a timeout
             log.warning("%s; retrying", e)
             GLib.timeout_add_seconds(2, self._connect)
         return False
@@ -141,6 +141,15 @@ class Windows(GObject.Object):
         for v in list(self.views.values()):
             if (area := now.get(v.get("output-id"))) and not (v.get("tiled-edges") or v.get("fullscreen") or v.get("minimized")) and (to := inside(v["geometry"], area)):
                 self._try(self.wf.place, v["id"], *to)
+
+    def clear_of(self, edge: int):
+        """The window in use lies under something that begins at `edge`: it moves beside it, and becomes narrower if it has to."""
+        v = self.views.get(self.focused)
+        if v and (area := self.areas().get(v.get("output-id"))) and not (v.get("tiled-edges") or v.get("fullscreen") or v.get("minimized")):
+            g = v["geometry"]
+            if g["x"] + g["width"] > edge:
+                x = max(area["x"], edge - g["width"])
+                self._try(self.wf.place, v["id"], x, g["y"], min(g["width"], edge - x), g["height"])
 
     @staticmethod
     def without_dialogs(views: dict[int, dict]) -> dict[int, dict]:

@@ -1,89 +1,10 @@
-"""What the assistant may do, plans of several steps, and routines.
-
-There are four kinds of acts. To look and to change, to open and to run a command: the person decides for each whether a model asks every
-time, may do it, or never may. A command is always asked for. Nothing here has an administrator's rights, and no setting gives them."""
+"""Work on files the assistant can do as one act: tidying a folder by kind, and starting a project."""
 from __future__ import annotations
 
 import re
-import uuid
 from pathlib import Path
 
 from . import fileops
-
-LOOK, OPEN, CHANGE, COMMAND = "look", "open", "change", "command"
-KINDS = {LOOK: ("Look", "Read files you name, your notes and calendar, the screen and the state of the computer"),
-         OPEN: ("Open", "Applications, pages of Settings, the Store, your spaces"),
-         CHANGE: ("Change", "Settings, sound and light, notes, reminders, new files, tidying a folder"),
-         COMMAND: ("Run commands", "With your rights, in your folder. Each one is shown and asked for")}
-KIND = {"search_files": LOOK, "read_file": LOOK, "list_folder": LOOK, "find_notes": LOOK, "list_events": LOOK, "system_status": LOOK, "security_status": LOOK, "look_at_screen": LOOK, "find_cause": LOOK,
-        "open_app": OPEN, "open_settings": OPEN, "find_software": OPEN, "open_space": OPEN, "switch_workspace": OPEN, "go_back": OPEN, "run_command": COMMAND}
-STEPS = 12
-
-
-def kind(tool: str) -> str:
-    """A tool that isn't in the list counts as one that changes something."""
-    return KIND.get(tool, CHANGE)
-
-
-def rule(settings, tool: str) -> str:
-    """"ask", "allow" or "never", for a model. What the person types is their own doing and isn't asked about."""
-    k = kind(tool)
-    chosen = settings.get(f"ai.may_{k}")
-    return "ask" if k == COMMAND and chosen == "allow" else chosen
-
-
-# -- several steps in one sentence
-JOIN = re.compile(r"\s*(?:[;\n]|,(?!\d)|،|\bthen\b|\band then\b|\band\b|&|\bet\b|\bpuis\b|\bet puis\b|(?<=\s)(?:و ?من ?بعد|ومنبعد|ثم|بعدها|و)(?=\s))\s*", re.I)
-VERB = re.compile(r"^(open|start|launch|ouvre|lance|افتح|حل|شغل)\s+", re.I)
-
-
-def split(text: str) -> list[str]:
-    return [p.strip() for p in JOIN.split(text) if p and p.strip()]
-
-
-def plan(text: str, parse) -> list[tuple[str, dict]]:
-    """The steps of a wish such as "dark mode, volume 30 and open files and notes", or nothing unless every part is a command."""
-    parts, out, verb = split(text), [], ""
-    if not 2 <= len(parts) <= STEPS:
-        return []
-    for part in parts:
-        call = parse(part)
-        if call is None and verb:
-            call = parse(f"{verb} {part}")
-        if call is None:
-            return []
-        if m := VERB.match(part):
-            verb = m[1]
-        elif call[0] != "open_app":
-            verb = ""
-        out.append(call)
-    return out
-
-
-# -- routines
-def clean(raw, tools) -> list[dict]:
-    """[{"id", "name", "steps": [[tool, arguments]], "at": "HH:MM" or ""}]; whatever no longer fits is left out."""
-    out = []
-    for r in raw if isinstance(raw, list) else []:
-        if not isinstance(r, dict) or not isinstance(r.get("name"), str) or not r["name"].strip() or not isinstance(r.get("steps"), list):
-            continue
-        steps = []
-        for s in r["steps"][:STEPS]:
-            if isinstance(s, list) and len(s) == 2 and s[0] in tools and kind(s[0]) != COMMAND:
-                try:
-                    steps.append([s[0], tools[s[0]].validate(s[1])])
-                except ValueError:
-                    continue
-        at = r.get("at") if isinstance(r.get("at"), str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", r["at"]) else ""
-        if steps:
-            out.append({"id": str(r.get("id") or uuid.uuid4().hex[:8]), "name": " ".join(r["name"].split())[:40], "steps": steps, "at": at})
-    return out
-
-
-def called(routines: list[dict], text: str) -> dict | None:
-    want = " ".join(text.split()).casefold().rstrip(".!?")
-    return next((r for r in routines if r["name"].casefold() == want), None)
-
 
 # -- tidying a folder
 SORTS = {"Pictures": "jpg jpeg png gif webp heic avif bmp tif tiff svg raw cr2 nef", "Videos": "mp4 mkv mov avi webm m4v mpg mpeg wmv", "Music": "mp3 flac ogg opus m4a wav aac wma",

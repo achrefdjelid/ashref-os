@@ -184,6 +184,8 @@ class Launcher(Overlay):
         self.show_group("all")
 
     def fill_pinned(self):
+        for child in self.children(self.pinned):
+            ui.scrap(child)                               # its handlers hold it: it would never be freed
         self.pinned.remove_all()
         for ident in self.shell.settings.get("panel.pinned"):
             if info := ui.find_app(ident):
@@ -256,6 +258,8 @@ class Launcher(Overlay):
         self.title.set_label(next(t for i, t, _ic, _w in GROUPS if i == group))
         if self.built is not self.known:                  # they are built once; a group only hides the others
             self.built = self.known
+            for child in self.children(self.grid):
+                ui.scrap(child)
             self.grid.remove_all()
             for a in self.known:
                 child = self.tile(a)
@@ -328,7 +332,7 @@ class Launcher(Overlay):
                 self.show_group(self.group)
             self.stack.set_visible_child_name("home" if self.group == "home" else "apps")
             return
-        self.results = search.find(text, self.known, self.find_files, self.plugin_results, spaces=self.shell.spaces.store.load(), routines=self.shell.acts.routines())
+        self.results = search.find(text, self.known, self.find_files, self.plugin_results, spaces=self.shell.spaces.store.load())
         self.list.remove_all()
         for r in self.results:
             icon = r.icon

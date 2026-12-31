@@ -48,6 +48,12 @@ class ashref_swipe_t : public wf::plugin_interface_t
         } else if ((std::abs(y) > ENOUGH) && (std::abs(y) > 1.6 * std::abs(x)))
         {
             watching = false;
+            auto output = wf::get_core().seat->get_active_output();
+            if (!output || output->is_inhibited())
+            {
+                return;                        /* the screen is locked: nothing is opened behind it */
+            }
+
             if (fingers == 4)
             {
                 overview(y < 0);

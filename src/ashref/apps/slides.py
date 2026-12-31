@@ -33,14 +33,14 @@ class Slides:
         keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
         keys.connect("key-pressed", self.key)
         self.w.add_controller(keys)
-        for n, by in ((1, 1), (3, -1)):
+        for n, run in ((1, self.press), (3, lambda *_: self.step(-1))):
             click = Gtk.GestureClick(button=n)
-            click.connect("released", lambda _g, _n, _x, _y, by=by: self.step(by))
+            click.connect("released", run)
             self.area.add_controller(click)
         wheel = Gtk.EventControllerScroll.new(Gtk.EventControllerScrollFlags.VERTICAL | Gtk.EventControllerScrollFlags.DISCRETE)
         wheel.connect("scroll", lambda _c, _dx, dy: self.step(1 if dy > 0 else -1) or True)
         self.area.add_controller(wheel)
-        self.spot = None
+        self.spot, self.link = None, None                        # where the pointer is, and the link under it
         motion = Gtk.EventControllerMotion()
         motion.connect("motion", self.moved)
         self.w.add_controller(motion)
@@ -131,6 +131,23 @@ class Slides:
             self.old = None
         self.area.queue_draw()
 
+    def link_at(self, x: float, y: float) -> tuple | None:
+        """The link under a point of the screen."""
+        if self.cover or self.over or self.app.doc is not self.doc:             # another document was opened in the window behind
+            return None
+        w, h, s = self.area.get_width(), self.area.get_height(), self.app.sheets[self.at]
+        sw, sh = (s.h, s.w) if self.turn % 2 else (s.w, s.h)
+        z = min(w / sw, h / sh)
+        return self.app.link_at(self.at, (x - (w - sw * z) / 2) / z, (y - (h - sh * z) / 2) / z, self.turn, True)
+
+    def press(self, _g, n, x, y):
+        """A click opens the link under it, anywhere else it turns the page."""
+        link = self.link_at(x, y)
+        if link is None:
+            self.step(1)
+        elif n == 1:
+            self.app.press(link, self.at, lambda page, _y: self.show(page))
+
     def step(self, by: int):
         if self.cover:
             self.cover = None
@@ -187,7 +204,11 @@ class Slides:
     def moved(self, _c, x, y):
         if self.spot is not None and abs(x - self.spot[0]) + abs(y - self.spot[1]) > 3:         # the window coming up under a still pointer is no movement
             self.bar.set_visible(True)
-            self.w.set_cursor(None)
+            link = self.link_at(x, y)
+            self.w.set_cursor(Gdk.Cursor.new_from_name("pointer") if link else None)
+            if link is not self.link:
+                self.link = link
+                self.area.set_tooltip_text(self.app.hint(link, self.at) if link else None)
             if self.rest:
                 GLib.source_remove(self.rest)
             self.rest = GLib.timeout_add(REST, self.hide)

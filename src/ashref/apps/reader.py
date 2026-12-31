@@ -26,6 +26,34 @@ PAPERS = {"white": None, "warm": (0.98, 0.93, 0.82), "night": (0.92, 0.93, 0.90)
 MARK = (1.0, 0.86, 0.25)                                                                     # the colour of a highlight
 
 
+OPENED = ("http", "https", "mailto", "tel")                                                  # what a link may hand to another application; never a program or a file
+SHUT = "This link can't be opened"
+
+
+def links(page) -> list[tuple]:
+    """The links of a page: x1, y1, x2, y2 counted from its bottom left corner, and what each leads to: ("address", text), ("place", Poppler.Dest),
+    ("step", name) or None."""
+    found = []
+    for m in page.get_link_mapping():
+        a, act, to = m.area, m.action, None      # the action needs a name of its own: `m.action.uri.uri` reads it after it is freed, and gets rubbish
+        try:
+            if act.type == Poppler.ActionType.URI and act.uri.uri:
+                to = "address", act.uri.uri.strip()
+            elif act.type == Poppler.ActionType.GOTO_DEST and act.goto_dest.dest:
+                to = "place", act.goto_dest.dest.copy()
+            elif act.type == Poppler.ActionType.NAMED:
+                to = "step", act.named.named_dest
+        except UnicodeDecodeError:               # an address that is no text
+            pass
+        found.append((a.x1, a.y1, a.x2, a.y2, to))
+    return found
+
+
+def upright(turn: int, w: float, h: float, x: float, y: float) -> tuple[float, float]:
+    """The point of a page of w x h under a point of its picture, which is turned clockwise by `turn` quarters."""
+    return ((x, y), (y, h - x), (w - x, h - y), (w - y, x))[turn]
+
+
 def turned(cr, turn: int, w: float, h: float) -> None:
     """From here on `cr` draws a page of w x h, turned clockwise by `turn` quarters, with its corner at 0, 0."""
     if turn:
@@ -51,21 +79,31 @@ def paint(page, w: float, h: float, scale: float, paper: str, turn: int) -> cair
 
 
 STRIP = 256                                          # dots: how much of a page goes to the graphics card at once
+SEAM = 4                                             # rows of dots laid under the place where two strips meet, to each side
 
 
 class Picture:
     """A painted page as strips the graphics card keeps. While a page is scrolled nothing of it is painted or sent anew: as one cairo picture
-    it was both, some twenty megabytes for every frame at 200 %."""
+    it was both, some twenty megabytes for every frame at 200 %.
+    At 150 % every other step of scrolling puts the strips between two dots of the display. Their edges are then drawn half transparent, and where two
+    meet, the desk behind the page showed through as a thin line. So a narrow piece of the page lies under each meeting; it stops short of the sides
+    of the page, whose own edges must not be drawn twice."""
 
     def __init__(self, s: cairo.ImageSurface):
         s.flush()
         self.width, self.height, stride = s.get_width(), s.get_height(), s.get_stride()
-        data = s.get_data()
-        self.strips = [Gdk.MemoryTexture.new(self.width, min(STRIP, self.height - y), Gdk.MemoryFormat.B8G8R8X8 if sys.byteorder == "little" else Gdk.MemoryFormat.X8R8G8B8,
-                                             GLib.Bytes.new(bytes(data[y * stride:min(y + STRIP, self.height) * stride])), stride) for y in range(0, self.height, STRIP)]
+        data, form = s.get_data(), Gdk.MemoryFormat.B8G8R8X8 if sys.byteorder == "little" else Gdk.MemoryFormat.X8R8G8B8
+
+        def piece(top: int, end: int, inset: int = 0):
+            end = min(end, self.height)
+            return Gdk.MemoryTexture.new(self.width - 2 * inset, end - top, form, GLib.Bytes.new(bytes(data[top * stride + 4 * inset:end * stride])), stride)
+        self.strips = [piece(y, y + STRIP) for y in range(0, self.height, STRIP)]
+        self.seams = [piece(y - SEAM, y + SEAM, 1) for y in range(STRIP, self.height, STRIP)] if self.width > 2 else []
 
     def show(self, snapshot, size: float) -> None:
         """Draw it `size` times as large as one dot is one point."""
+        for i, t in enumerate(self.seams, 1):
+            snapshot.append_texture(t, Graphene.Rect().init(size, (i * STRIP - SEAM) * size, t.get_width() * size, t.get_height() * size))
         for i, t in enumerate(self.strips):
             snapshot.append_texture(t, Graphene.Rect().init(0, i * STRIP * size, self.width * size, t.get_height() * size))
 
@@ -84,6 +122,7 @@ class Painter:
     def __init__(self, uri: str, password: str | None):
         self.uri, self.password = uri, password
         self.jobs: queue.LifoQueue = queue.LifoQueue()
+        self.links: dict[int, list] = {}                        # of the pages painted so far
         threading.Thread(target=self.work, daemon=True, name="painter").start()
 
     def ask(self, index: int, want: tuple, wanted, done):
@@ -105,6 +144,8 @@ class Painter:
                 try:
                     page = doc.get_page(index)
                     picture = Picture(paint(page, *page.get_size(), *want))
+                    if index not in self.links:
+                        self.links[index] = links(page)
                 except (cairo.Error, MemoryError):
                     pass
             GLib.idle_add(lambda d=done, p=picture: d(p) and False)
@@ -123,6 +164,7 @@ class Sheet(Gtk.DrawingArea):
         self.changed = 0                                        # marks that only this window's document has
         self.hits: list[Poppler.Rectangle] = []
         self.chosen: Poppler.Rectangle | None = None
+        self.over: tuple | None = None                          # the link under the pointer
         self.set_cursor(Gdk.Cursor.new_from_name("text"))
         drag = Gtk.GestureDrag()
         drag.connect("drag-begin", lambda *_: app.unselect())
@@ -131,6 +173,9 @@ class Sheet(Gtk.DrawingArea):
         click = Gtk.GestureClick()
         click.connect("released", self.follow)
         self.add_controller(click)
+        motion = Gtk.EventControllerMotion()
+        motion.connect("motion", self.hover)
+        self.add_controller(motion)
 
     @property
     def width(self) -> float:
@@ -142,8 +187,7 @@ class Sheet(Gtk.DrawingArea):
 
     def on_page(self, x: float, y: float) -> tuple[float, float]:
         """The point of the document, counted from its top left corner, under a point of the picture."""
-        x, y = x / self.app.zoom, y / self.app.zoom
-        return ((x, y), (y, self.h - x), (self.w - x, self.h - y), (self.w - y, x))[self.app.turn]
+        return upright(self.app.turn, self.w, self.h, x / self.app.zoom, y / self.app.zoom)
 
     def shown_y(self, x: float, y: float) -> float:
         """How far down the picture a point of the document is."""
@@ -216,6 +260,8 @@ class Sheet(Gtk.DrawingArea):
         return [region.get_rectangle(i) for i in range(region.num_rectangles())]
 
     def select(self, g, dx, dy):
+        if self.chosen is None and not self.drag_check_threshold(0, 0, round(dx), round(dy)):
+            return                                              # a hand that trembles while it clicks chooses nothing
         _ok, x, y = g.get_start_point()
         r = Poppler.Rectangle()
         (r.x1, r.y1), (r.x2, r.y2) = self.on_page(x, y), self.on_page(x + dx, y + dy)
@@ -226,20 +272,20 @@ class Sheet(Gtk.DrawingArea):
     def text(self) -> str:
         return self.page.get_selected_text(Poppler.SelectionStyle.GLYPH, self.chosen) if self.chosen is not None else ""
 
-    def follow(self, g, n, x, y):
-        """A click on a link inside the document jumps there; links to web pages open in the browser."""
-        if n != 1 or self.chosen is not None and self.text():
-            return
-        px, py = self.on_page(x, y)
-        py = self.h - py
-        for m in self.page.get_link_mapping():
-            a = m.area
-            if a.x1 <= px <= a.x2 and a.y1 <= py <= a.y2:
-                if m.action.type == Poppler.ActionType.GOTO_DEST:
-                    self.app.go_dest(m.action.goto_dest.dest)
-                elif m.action.type == Poppler.ActionType.URI and m.action.uri.uri.startswith(("http://", "https://")):
-                    Gio.AppInfo.launch_default_for_uri(m.action.uri.uri, None)
-                return
+    def hover(self, c, x, y):
+        """Over a link the pointer is a hand, and it is said where the link leads."""
+        if c.get_current_event_state() & Gdk.ModifierType.BUTTON1_MASK:
+            return                                              # text is being chosen
+        link = self.app.link_at(self.index, x / self.app.zoom, y / self.app.zoom, self.app.turn)
+        if link is not self.over:
+            self.over = link
+            self.set_cursor(Gdk.Cursor.new_from_name("pointer" if link else "text"))
+            self.set_tooltip_text(self.app.hint(link, self.index) if link else None)
+
+    def follow(self, _g, n, x, y):
+        """A click on a link goes where it leads, a drag that began on one has chosen text."""
+        if n < 2 and self.chosen is None and (link := self.app.link_at(self.index, x / self.app.zoom, y / self.app.zoom, self.app.turn, True)):
+            self.app.press(link, self.index, self.app.jump)
 
 
 class Small(Gtk.DrawingArea):
@@ -287,6 +333,7 @@ class Reader(AshrefApp):
         self.fit: str | None = "width"                  # what the size of the pages follows: "width", "page" or nothing
         self.tops: list[float] = []
         self.seen = -1                                  # the page `moved` tidied up around last
+        self.trail: list[tuple[int, float]] = []        # where links were pressed: the page, and how far into it
         self.aim: tuple[int, float] | None = None       # the page, and how far into it, to show once the pages have their size
 
     def build(self):
@@ -360,7 +407,8 @@ class Reader(AshrefApp):
                                  ("open-with", self.open_with), ("show-file", self.show_file), ("properties", self.properties, "<Alt>Return"), ("side", lambda: self.b_side.set_active(not self.b_side.get_active()), "F9"),
                                  ("fullscreen", lambda: w.unfullscreen() if w.is_fullscreen() else w.fullscreen(), "F11"), ("night", lambda: self.set_paper("white" if self.paper == "night" else "night"), "<Control>n"),
                                  ("first", lambda: self.go(0), "<Control>Home"), ("last", lambda: self.go(len(self.sheets) - 1), "<Control>End"),
-                                 ("next-page", lambda: self.go(self.current() + self.stride()), "<Control>Page_Down", "<Alt>Right"), ("prev-page", lambda: self.go(self.current() - self.stride()), "<Control>Page_Up", "<Alt>Left")):
+                                 ("next-page", lambda: self.go(self.current() + self.stride()), "<Control>Page_Down", "<Alt>Right"), ("prev-page", lambda: self.go(self.current() - self.stride()), "<Control>Page_Up"),
+                                 ("back", self.back, "<Alt>Left")):
             self.action(name, run, *keys)
         self.a_pair = Gio.SimpleAction.new_stateful("pair", None, GLib.Variant("b", False))
         self.a_pair.connect("activate", lambda *_: self.set_pair(not self.pair))
@@ -448,7 +496,7 @@ class Reader(AshrefApp):
             self.painter.close()
         self.painter = Painter(Gio.File.new_for_path(str(path)).get_uri(), password)
         self.doc, self.path, self.hit, self.found, self.selected = doc, path, None, [], None
-        self.turn = 0
+        self.turn, self.trail = 0, []
         self.sheets = [Sheet(self, i) for i in range(doc.get_n_pages())]
         self.arrange()
         self.small_again()
@@ -555,11 +603,76 @@ class Reader(AshrefApp):
             self.scroll.get_vadjustment().set_value(self.top(index) + y - 8)
 
     def go_dest(self, dest):
+        at = self.place(dest)
+        if at is not None:
+            self.go(at[0], at[1] * self.zoom)
+
+    def place(self, dest) -> tuple[int, float] | None:
+        """The page a place of the document is on, and how far down it, in points."""
         if dest.type == Poppler.DestType.NAMED:
-            dest = self.doc.find_dest(dest.named_dest)
-        if dest is not None and dest.page_num > 0:
-            s = self.sheets[min(dest.page_num, len(self.sheets)) - 1]
-            self.go(s.index, s.shown_y(0, s.h - dest.top) * self.zoom if dest.change_top and dest.top else 0)
+            try:
+                dest = self.doc.find_dest(dest.named_dest)
+            except UnicodeDecodeError:                  # old documents have names that are no text
+                return None
+        if dest is None or dest.page_num <= 0:
+            return None
+        s = self.sheets[min(dest.page_num, len(self.sheets)) - 1]
+        # `change_top` can't be asked: the binding misreads it as 0. A place without a height has 0 there. On its side a page has no "how far down".
+        return s.index, max(0, min(s.height, s.shown_y(0, s.h - dest.top))) if dest.top and self.turn % 2 == 0 else 0
+
+    # -- links
+    def link_at(self, index: int, x: float, y: float, turn: int, wait: bool = False) -> tuple | None:
+        """The link under a point of a page's picture, in points. The painter finds the links along with the picture; `wait` finds them now if it has not."""
+        known = self.painter.links
+        if wait and index not in known:
+            known[index] = links(self.sheets[index].page)
+        s = self.sheets[index]
+        x, y = upright(turn, s.w, s.h, x, y)
+        return next((k for k in known.get(index, ()) if k[0] <= x <= k[2] and k[1] <= s.h - y <= k[3]), None)
+
+    def leads(self, link: tuple, here: int) -> str | tuple[int, float] | None:
+        """Where a link on the page `here` leads: an address, a page with how far down it, or nowhere this application goes."""
+        kind, to = link[4] or ("", None)
+        if kind == "address":
+            return to if (GLib.uri_parse_scheme(to) or "").lower() in OPENED else None
+        if kind == "place":
+            return self.place(to)
+        last = len(self.sheets) - 1
+        page = {"NextPage": here + 1, "PrevPage": here - 1, "FirstPage": 0, "LastPage": last}.get(to)
+        return None if page is None else (max(0, min(last, page)), 0)
+
+    def hint(self, link: tuple, here: int) -> str:
+        to = self.leads(link, here)
+        if isinstance(to, str):                          # signs that turn the writing around could make it read like another address
+            to = "".join(c if c.isprintable() else "\ufffd" for c in to)
+            return to if len(to) <= 200 else to[:199] + "…"
+        return f"Page {to[0] + 1}" if to else SHUT
+
+    def press(self, link: tuple, here: int, go) -> None:
+        """Open what a link leads to; `go(page, how far down it)` shows a page of this document."""
+        to = self.leads(link, here)
+        if to is None:
+            self.toast(SHUT)
+        elif isinstance(to, tuple):
+            go(to[0], to[1] * self.zoom)
+        else:
+            try:
+                Gio.AppInfo.launch_default_for_uri(to, None)
+            except GLib.Error as e:
+                self.error("Couldn't open the link", e)
+
+    def jump(self, index: int, y: float):
+        page = self.current()
+        self.trail.append((page, (self.scroll.get_vadjustment().get_value() - self.top(page)) / max(1, self.sheets[page].height * self.zoom)))
+        self.go(index, y)
+
+    def back(self):
+        """To where the last link was pressed, or a page back when there was none."""
+        if self.trail:
+            page, part = self.trail.pop()
+            self.scroll.get_vadjustment().set_value(self.top(page) + part * self.sheets[page].height * self.zoom)
+        else:
+            self.go(self.current() - self.stride())
 
     def moved(self):
         if self.sheets:

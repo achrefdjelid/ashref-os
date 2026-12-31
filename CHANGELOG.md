@@ -2,6 +2,22 @@
 
 The newest version comes first.
 
+## 5.4.1 (31 December 2026)
+
+Links in your PDF documents open, and pages stay clean while you scroll.
+
+### New
+- Reader opens the links in a document: web pages, mail addresses, phone numbers, and places in the same document. The pointer becomes a hand over a link and you see where it leads before you press it.
+- Alt+Left takes you back to where you pressed a link.
+- Links work while you show a document on the whole screen too. A click anywhere else turns the page.
+
+### Better
+- A chapter opens at its own place on the page and not at the top of it.
+- Pages stay clean while you scroll, at every size of the display.
+
+### Safer
+- A link in a document never starts a program and never opens a file of your computer.
+
 ## 5.4.0 (31 December 2026)
 
 A new assistant that does things for you, after signing in once, and a desktop that is all there at the first moment.

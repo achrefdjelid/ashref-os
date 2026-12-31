@@ -3,6 +3,8 @@ import datetime as dt
 import http.client
 import io
 import json
+import os
+import sys
 import tempfile
 import time
 import unittest
@@ -10,6 +12,8 @@ import urllib.error
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
+
+sys.path.insert(0, os.environ.get("ASHREF_CODE") or str(Path(__file__).resolve().parents[2] / "src"))
 
 try:
     from ashref.core import weather

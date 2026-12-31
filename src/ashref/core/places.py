@@ -48,7 +48,7 @@ def arrange(names: list[str], kept: dict[str, Cell], size: Cell, closed: frozens
             if c not in taken:
                 out[n] = c
                 taken.add(c)
-    free = ((x, y) for x in range(size[0] + len(names)) for y in range(size[1]) if (x, y) not in taken)
+    free = ((x, y) for x in range(max([size[0], *(c[0] + 1 for c in taken)]) + len(names)) for y in range(size[1]) if (x, y) not in taken)
     for n in names:
         if n not in out:
             out[n] = next(free)

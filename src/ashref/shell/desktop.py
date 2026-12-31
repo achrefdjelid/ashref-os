@@ -1,12 +1,14 @@
 """The desktop surface of one monitor: wallpaper, icons from ~/Desktop, and widgets."""
 from __future__ import annotations
 
+import math
 import os
+import time
 from pathlib import Path
 
-from ..core import fileops, launchers, looks, motion, openers, places, theme, ui
+from ..core import dawn, fileops, launchers, looks, motion, openers, places, theme, ui, wfconfig
 from ..core.ui import Gdk, Gio, GLib, Graphene, Gsk, Gtk, box
-from . import glass, nowplaying, pins, widgets
+from . import glass, handover, nowplaying, pins, widgets
 from .icons import Field, Icon
 from .layer import Layer, attach
 from .taskbar import popup_menu
@@ -48,6 +50,7 @@ class Desktop(Gtk.Window):
         self.timers: list[int] = []
         attach(self, "background", "top bottom left right", "desktop", monitor, exclusive=-1, keyboard="demand")
         self.wall_due = self.room_due = 0
+        self.risen, self.dusk_due, self.previews = False, 0, 0
         self.picture = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, hexpand=True, vexpand=True)
         self.layer = Gtk.Overlay(child=self.picture)
         self.icons = Field(shell.settings)
@@ -80,6 +83,7 @@ class Desktop(Gtk.Window):
                 w = Gio.File.new_for_path(str(folder)).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
                 w.connect("changed", lambda *_, changed=changed: changed())
                 self.watches.append(w)
+            self.icons.connect("drawn", lambda *_: self.dusk_soon())
             self.load_icons()
             self.load_widgets()
         # A window that is shown gives the keyboard to its first focusable child, and a FlowBox selects the child it
@@ -133,6 +137,9 @@ class Desktop(Gtk.Window):
         if self.wall_due:
             GLib.source_remove(self.wall_due)
             self.wall_due = 0
+        if self.dusk_due:
+            GLib.source_remove(self.dusk_due)
+            self.dusk_due = 0
         self.stop_timers()
         for w in self.watches:
             w.cancel()
@@ -140,6 +147,8 @@ class Desktop(Gtk.Window):
         self.destroy()
 
     def on_setting(self, key, _value):
+        if key.startswith("appearance."):
+            self.icons.look_anew()
         if key in ("appearance.wallpaper", "appearance.scheme", "appearance.template") and not self.wall_due:
             self.wall_due = GLib.idle_add(self.load_wallpaper)
         if self.primary and key in ("desktop.icons", "desktop.trash", "desktop.icon_size", "appearance.font_size", "appearance.text_scale"):
@@ -163,8 +172,8 @@ class Desktop(Gtk.Window):
         s = self.shell.settings
         chosen = Path(s.get("appearance.wallpaper")) if s.get("appearance.wallpaper") else None
         fallback = theme.wallpaper(s.get("appearance.scheme"), s.get("appearance.template"))
-        geo, scale = self.monitor.get_geometry(), max(1, self.monitor.get_scale_factor())
-        want = (max(640, geo.width * scale), max(480, geo.height * scale))
+        geo, scale = self.monitor.get_geometry(), max(1, self.monitor.get_scale())      # 1.5 is 1.5: the next whole number means a picture of nearly twice the dots
+        want = (max(640, round(geo.width * scale)), max(480, round(geo.height * scale)))
 
         def decode():
             from gi.repository import GdkPixbuf
@@ -175,18 +184,87 @@ class Desktop(Gtk.Window):
                         k = max(want[0] / w, want[1] / h)
                         picture = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(p), round(w * min(k, 1)), round(h * min(k, 1)), True)
                         soft = glass.frosted(picture, geo.width, geo.height, 16 if looks.of(self.shell.settings.get("appearance.template")).liquid else 48)
-                        return picture, soft, glass.brightness(soft)
+                        return picture, soft, glass.brightness(soft), p
                     except (GLib.Error, ZeroDivisionError) as e:
                         self.shell.log.warning("wallpaper %s: %s", p, e)
             return None
 
         def show(found):
             if found:
-                self.show_picture(glass.texture(found[0]))
+                self.show_picture(self.on_card(glass.texture(found[0])))
                 glass.set_backdrop(self.monitor.get_connector(), found[1], geo.width, geo.height)   # what glass shows under the mica material
                 # Text that sits straight on the picture (icon names, the clock) is white on a dark picture and dark on a light one.
                 (self.add_css_class if found[2] > 0.62 else self.remove_css_class)("on-bright")
+                self.after_dawn()
+                if self.primary and wfconfig.dawns():
+                    back = theme.of(s)["view"]
+                    ui.run_async(lambda: dawn.ready(found[3]) or dawn.keep(found[3], found[0], back), lambda _r: None, lambda e: self.shell.log.info("dawn: %s", e))
         ui.run_async(decode, show)
+        return False
+
+    def on_card(self, picture: Gdk.Texture) -> Gdk.Texture:
+        """The same picture, kept by the graphics card alone. One made from dots in memory stays there as well for as long as it is shown:
+        some 15 to 25 MB for a wallpaper that nobody reads a second time."""
+        renderer = self.get_renderer()
+        if renderer is None or self.shell.styler.software:
+            return picture
+        area, whole = Graphene.Rect().init(0, 0, picture.get_width(), picture.get_height()), Gtk.Snapshot()
+        whole.append_texture(picture, area)
+        return renderer.render_texture(whole.to_node(), area) or picture
+
+    def after_dawn(self):
+        """The compositor showed the wallpaper and the icons until now (core/dawn.py). Once the icons have their pictures, two more frames are
+        asked for: with the third the first is on the screen, and the others can go."""
+        if self.risen or not wfconfig.dawns():
+            return
+        self.risen, frames, since = True, [0], time.monotonic()
+
+        def shown(_w, _clock):
+            ready = not self.previews and all(i.image.shown is not None or i.image.own is not None for i in self.icons.icons)
+            if ready or time.monotonic() - since > 3:    # a picture nobody can read is not waited for
+                frames[0] += 1
+            if frames[0] < 3:
+                self.queue_draw()
+                return True
+            self.shell.windows.wallpaper_there(self.monitor.get_connector() or "")
+            return False
+        self.add_tick_callback(shown)
+
+    def dusk_soon(self):
+        """The icons look different now: note it for the next start, once they have been left alone for a while."""
+        if wfconfig.dawns():
+            if self.dusk_due:
+                GLib.source_remove(self.dusk_due)
+            self.dusk_due = GLib.timeout_add_seconds(4, self.dusk)
+
+    def dusk(self) -> bool:
+        self.dusk_due = 0
+        renderer, surface = self.get_renderer(), self.get_surface()
+        if renderer is None or surface is None or not self.get_mapped() or self.previews:
+            return False                                 # what is changing now is drawn again afterwards, and this comes back
+        k, w, h = surface.get_scale(), self.get_width(), self.get_height()
+        places_ = [(r, look) for i, look in self.icons.looks() if (r := i.compute_bounds(self))[0] and look is not None]
+        if not places_:
+            dawn.forget_icons()
+            return False
+        x0, y0 = (max(0, math.floor((min(getattr(r[1].origin, c) for r, _l in places_) - 6) * k)) for c in "xy")
+        x1 = min(round(w * k), math.ceil((max(r[1].origin.x + r[1].size.width for r, _l in places_) + 6) * k))
+        y1 = min(round(h * k), math.ceil((max(r[1].origin.y + r[1].size.height for r, _l in places_) + 6) * k))
+        if x1 <= x0 or y1 <= y0:
+            return False
+        whole = Gtk.Snapshot()                           # drawn as large as the display's own dots are
+        whole.scale(k, k)
+        for r, look in places_:
+            whole.save()
+            whole.translate(r[1].origin)
+            whole.append_node(look)
+            whole.restore()
+        area = Graphene.Rect().init(x0, y0, x1 - x0, y1 - y0)
+        load = Gdk.TextureDownloader.new(renderer.render_texture(whole.to_node(), area))
+        load.set_format(Gdk.MemoryFormat.R8G8B8A8_PREMULTIPLIED)
+        dots, stride = load.download_bytes()
+        where = (self.monitor.get_connector() or "?", w, h, x0 / k, y0 / k, (x1 - x0) / k, (y1 - y0) / k)
+        ui.run_async(lambda: dawn.keep_icons(where, x1 - x0, y1 - y0, dots.get_data(), stride), lambda _r: None, lambda e: self.shell.log.info("dawn: %s", e))
         return False
 
     def show_picture(self, texture: Gdk.Texture):
@@ -292,7 +370,8 @@ class Desktop(Gtk.Window):
         self.stale = False
         before, chosen = {i.path for i in self.icons.icons}, set(self.selected())
         self.icons.clear()
-        self.arriving = [] if not motion.on(self.shell.settings, "desktop") else None if not before else before
+        # At the start they lie there already (core/dawn.py): to let them come again would be a flicker.
+        self.arriving = [] if not motion.on(self.shell.settings, "desktop") or not self.risen and dawn.has_icons() else None if not before else before
         self.trash_image = None
         entries: list[Path] = []
         if self.shell.settings.get("desktop.icons"):
@@ -332,7 +411,12 @@ class Desktop(Gtk.Window):
                 raise ValueError("too large for a preview")
             pix = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path), size, size, True)
             return Gdk.Texture.new_for_pixbuf(pix.apply_embedded_orientation() or pix)
-        ui.run_async(read, image.set_from_paintable, lambda e: self.shell.log.info("no preview of %s: %s", path.name, e))
+        self.previews += 1
+
+        def done(texture=None, e=None):
+            self.previews -= 1
+            image.set_from_paintable(texture) if e is None else self.shell.log.info("no preview of %s: %s", path.name, e)
+        ui.run_async(read, done, lambda e: done(e=e))
 
     def add_icon(self, name: str, icon: Gio.Icon, path: Path | None) -> Icon:
         child = Icon(self.icons, name, icon, path)
@@ -453,7 +537,7 @@ class Desktop(Gtk.Window):
                 return self.show_menu(parts, x, y)
             self.icons.only(target)
             parts = [[("Open the trash", lambda: self.open(None))], [("Hide this icon", lambda: sh.settings.set("desktop.trash", False))]] if p is None else \
-                [[("Open", lambda: self.open(p)), *([] if p.is_dir() else [("Open with…", lambda: sh.spawn(["ashref-app", "openwith", str(p)]))]), ("Show in Files", lambda: sh.spawn(["ashref-app", "files", str(self.folder)]))], [("Rename…", lambda: GLib.timeout_add(180, lambda: self.rename(p) or False)), ("Move to trash", lambda: self.to_trash([p]))]]
+                [[("Open", lambda: self.open(p)), *([] if p.is_dir() else [("Open with…", lambda: sh.spawn(["ashref-app", "openwith", str(p)]))]), ("Show in Files", lambda: sh.spawn(["ashref-app", "files", str(self.folder)])), ("Go on with it on the phone", lambda: handover.show(sh, [p.as_uri()]))], [("Rename…", lambda: GLib.timeout_add(180, lambda: self.rename(p) or False)), ("Move to trash", lambda: self.to_trash([p]))]]
         else:
             parts = [[("New folder", lambda: self.make(fileops.new_folder)), ("New text file", lambda: self.make(fileops.new_file))],
                      [("Open in Files", lambda: sh.spawn(["ashref-app", "files", str(self.folder)])), ("Open terminal here", lambda: sh.spawn(["ashref-app", "terminal", f"--cwd={self.folder}"]))],
@@ -490,6 +574,11 @@ class Desktop(Gtk.Window):
         for _p, w in self.shell.plugins.call("widget"):
             if isinstance(w, Gtk.Widget) and w.get_parent() is None:
                 self.widgets.append(self.framed(box(w, css=("w-body",))))
+        for r in self.shell.extensions.runners("widget"):
+            w = r.widget()
+            w.tile, w.desk = self.framed(box(w, css=("w-body",))), self
+            w.tile.there = r.card is not None
+            self.widgets.append(w.tile)
         self.leave_out()
         self.icons.settle()
 

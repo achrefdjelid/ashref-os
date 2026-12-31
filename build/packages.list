@@ -16,6 +16,9 @@ firmware-brcm80211 firmware-nvidia-graphics intel-microcode amd64-microcode blue
 network-manager wpasupplicant iw rfkill wireless-regdb iproute2 iputils-ping netbase ca-certificates curl wget
 openssh-client bluez libspa-0.2-bluetooth ufw nftables
 
+# --- printers: those that need no driver (IPP Everywhere, AirPrint), on the network and on the cable
+cups cups-daemon cups-client cups-filters cups-ipp-utils ipp-usb avahi-daemon libnss-mdns
+
 # --- fingerprints
 fprintd libtss2-esys-3.0.2-0t64 libtss2-rc0t64 libtss2-mu-4.0.1-0t64 libtss2-tcti-device0t64
 

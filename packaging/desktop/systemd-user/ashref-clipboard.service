@@ -7,7 +7,9 @@ After=ashref-shell.service
 [Service]
 Environment=PYTHONPATH=/usr/lib/ashref
 ExecCondition=/usr/bin/ashref-session-alive
-ExecStart=/usr/bin/wl-paste --watch busctl --user call org.ashrefos.Shell /org/ashrefos/Shell org.ashrefos.Shell ClipboardChanged
+# The first copy is told at once, and the desktop has to be there to hear it. The waiting is part of the service itself and not an ExecStartPre: the session
+# only counts as begun once this unit has started, some services wait for the session, and the desktop asks those while it starts.
+ExecStart=/bin/sh -c '/usr/bin/gdbus wait --session --timeout 30 org.ashrefos.Shell; exec /usr/bin/wl-paste --watch busctl --user call org.ashrefos.Shell /org/ashrefos/Shell org.ashrefos.Shell ClipboardChanged'
 Slice=session.slice
 Restart=on-failure
 RestartSec=3

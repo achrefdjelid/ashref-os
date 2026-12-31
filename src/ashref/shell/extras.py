@@ -81,6 +81,7 @@ class Extras:
         self.waited = 0
         self.hurry(12, True)                  # what starts together with the desktop
         self.phone()
+        run_async(ollama.on_demand)
         GLib.timeout_add_seconds(3, self.came_back)
         GLib.timeout_add_seconds(6, self.offer_driver)
 

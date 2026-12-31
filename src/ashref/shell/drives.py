@@ -3,12 +3,14 @@
 What was already there when the desktop started is left alone. A stick can have several parts; they are handled together."""
 from __future__ import annotations
 
+from ..core import ui
 from ..core.ui import Gio, GLib
 
 SETTLE = 250                           # milliseconds in which the other parts of a drive turn up, once the first can be used
 
 
 def size_of(root: Gio.File) -> str:
+    """Asked by a thread: on some sticks the system counts what is free first, which takes seconds, and the whole desktop stood still for as long."""
     try:
         i = root.query_filesystem_info("filesystem::size,filesystem::free", None)
         total, free = i.get_attribute_uint64("filesystem::size"), i.get_attribute_uint64("filesystem::free")
@@ -80,20 +82,20 @@ class Drives:
 
     def tell(self, drive, volumes: list, ready: list, locked: list):
         s, post = self.shell.settings, self.shell.notifications.post
-        if (first := self.first.pop(drive, None)) is not None:
-            self.shell.notifications.close(first, 3)
+        told = self.first.pop(drive, 0)            # that it is there: what is on it is said in the same place
         away = ("Safely remove", lambda: self.eject(drive, volumes, ready))
         if ready:
             first = ready[0]
             show = lambda: self.open(first)  # noqa: E731
-            note = post(first.get_name(), " · ".join(x for x in ("Plugged in", size_of(first.get_root()), f"{len(ready)} parts" if len(ready) > 1 else "") if x),
-                        "drive-removable-media-symbolic", actions=(("Open", show), away), sure=True)
+            words = lambda size: " · ".join(x for x in ("Plugged in", size, f"{len(ready)} parts" if len(ready) > 1 else "") if x)  # noqa: E731
+            note = post(first.get_name(), words(""), "drive-removable-media-symbolic", actions=(("Open", show), away), sure=True, replaces=told)
+            ui.run_async(lambda: size_of(first.get_root()), lambda size: size and self.shell.notifications.amend(note, words(size)), lambda e: self.shell.log.info("drive: %s", e))
             if s.get("drives.plugged") == "open" and not self.shell.locked():
                 show()
         else:
             name = volumes[0].get_name() if volumes else drive.get_name()
             note = post(name, "Plugged in. It is locked with a password, or its format is not known here.", "drive-removable-media-symbolic",
-                        actions=(("Open Files", lambda: self.shell.spawn(["ashref-app", "files"])),), sure=True)
+                        actions=(("Open Files", lambda: self.shell.spawn(["ashref-app", "files"])),), sure=True, replaces=told)
             for _v, e in locked:
                 self.shell.log.info("drive: %s", e.message)
         self.notes.append((drive, volumes, note))

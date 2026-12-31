@@ -10,6 +10,7 @@ from collections import deque
 import psutil
 
 from ..core import fileops, system, theme
+from . import whypage
 from ..core.ui import Adw, Gdk, Gio, GLib, GObject, Gtk, AshrefApp, Pango, box, button, label, run_async
 
 HISTORY = 90  # samples kept per graph (one every second)
@@ -67,6 +68,16 @@ class Monitor(AshrefApp):
     name = "Monitor"
     size = (980, 680)
 
+    def __init__(self):
+        super().__init__(flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+        self.add_main_option("why", ord("w"), GLib.OptionFlags.NONE, GLib.OptionArg.NONE, "Tell why the computer is slow, hot or losing its charge", None)
+
+    def do_command_line(self, cl):
+        self.activate()
+        if cl.get_options_dict().contains("why"):
+            self.stack.set_visible_child_name("why")
+        return 0
+
     def title(self):
         return "System Monitor"
 
@@ -79,6 +90,7 @@ class Monitor(AshrefApp):
         stack.add_titled_with_icon(self.overview(), "overview", "Overview", "ashref-pulse-symbolic")
         stack.add_titled_with_icon(self.processes(), "processes", "Processes", "view-list-symbolic")
         stack.add_titled_with_icon(self.storage(), "storage", "File systems", "drive-harddisk-symbolic")
+        stack.add_titled_with_icon(whypage.Why(self), "why", "Why?", "dialog-question-symbolic")
         self.stack = stack
         header = Adw.HeaderBar(title_widget=Adw.ViewSwitcher(stack=stack, policy=Adw.ViewSwitcherPolicy.WIDE))
         self.search_button = Gtk.ToggleButton(icon_name="system-search-symbolic", tooltip_text="Search processes (Ctrl+F)")

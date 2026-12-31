@@ -1,6 +1,7 @@
 """ashref-shell: one process that draws the whole desktop interface."""
 from __future__ import annotations
 
+import faulthandler
 import json
 import os
 import subprocess
@@ -10,9 +11,15 @@ from pathlib import Path
 
 import psutil
 
-from . import layer  # noqa: F401  (must come first: loads the layer-shell library before GTK)
+# At the start GTK and Adwaita ask the portal for the settings of a desktop, and wait until it and three services behind it are up: a third of a
+# second, for answers this desktop gives itself. Only here, not for what is started from here (see do_startup).
+KEPT = {k: os.environ.get(k) for k in ("GDK_DEBUG", "ADW_DISABLE_PORTAL")}
+os.environ |= {"GDK_DEBUG": ",".join(filter(None, (KEPT["GDK_DEBUG"], "no-portals"))), "ADW_DISABLE_PORTAL": "1"}
+
+from . import layer  # noqa: E402,F401  (must come first: loads the layer-shell library before GTK)
 from . import glass
-from ..core import account, brightness, finger, focus, fonts, forms, glprobe, guard, iconset, keyring, liner, localai, motion, paths, playing, plugins, rates, recording, sizes, snapshots, system, ui, usage, wfconfig
+from ..core import account, brightness, finger, focus, fonts, forms, glprobe, guard, iconset, keyring, liner, localai, motion, paths, playing, plugins, profiles, rates, receipt, recording, sizes, snapshots, system, ui, usage, wfconfig, why
+from ..core.alive import alive
 from ..core.reminders import Reminders
 from ..core.config import Settings
 from ..core.log import setup
@@ -20,8 +27,10 @@ from ..core.ui import Adw, Gdk, Gio, GLib, Gtk
 from .assistant import Assistant
 from .desktop import Desktop
 from .hints import Hints
+from .island import Island
 from .apps import Apps
 from .launcher import Launcher
+from .origin import Origin
 from .notifications import Center, Notifications
 from .dimmer import Dimmer, Number
 from . import clipboard as copied
@@ -35,6 +44,11 @@ from .polkit import Agent
 from .quick import Quick
 from .status import Status
 from .side import SidePanel
+from .acts import Acts
+from .flow import Flow
+from . import handover
+from .extensions import Extensions
+from .shield import Shield
 from .spaces import Keeper
 from .layer import Strut, afresh
 from .taskbar import GAP, Taskbar, dock_edge, thick
@@ -52,6 +66,8 @@ XML = f"""<node><interface name="{BUS}">
   <method name="State"><arg type="s" direction="out"/></method>
   <method name="Cover"><arg type="s" direction="in"/><arg type="s" direction="out"/></method>
   <method name="Words"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="d" direction="in"/><arg type="s" direction="out"/></method>
+  <method name="Activity"><arg type="s" direction="in" name="id"/><arg type="s" direction="in" name="application"/><arg type="s" direction="in" name="title"/><arg type="s" direction="in" name="text"/><arg type="d" direction="in" name="part"/><arg type="b" direction="out"/></method>
+  <method name="ActivityOver"><arg type="s" direction="in" name="id"/></method>
   <method name="Volume"><arg type="s" direction="in"/><arg type="i" direction="out"/><arg type="b" direction="out"/></method>
 </interface></node>"""
 PANELS = {"launcher": Launcher, "apps": Apps, "quick": Quick, "center": Center, "clipboard": Clipboard, "assistant": Assistant,
@@ -69,6 +85,7 @@ class Shell(Adw.Application):
         self.spaces: Keeper | None = None
         self.privacy: Privacy | None = None
         self.panels: dict[str, layer.Overlay] = {}
+        self.deaf = 0.0                                   # until then what is copied is not kept (shell/handover.py)
         self.bars: dict = {}
         self.carrying = False            # see shell/pins.py
         self.hints = Hints()
@@ -85,6 +102,8 @@ class Shell(Adw.Application):
 
     def do_startup(self):
         Adw.Application.do_startup(self)
+        for k, v in KEPT.items():
+            os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
         self.hold()
         Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_search_path(str(paths.SHARE / "icons"))
         self.software = glprobe.is_software(glprobe.renderer())
@@ -95,6 +114,7 @@ class Shell(Adw.Application):
         motion.menus()
         self.apply_look()
         self.windows, self.status, self.tray = Windows(), Status(), Tray()
+        self.extensions = Extensions(self)
         self.plugins = plugins.Host()
         self.plugins.sync(self.settings.get("plugins.enabled"), plugins.discover())
         self.notifications = Notifications(self)
@@ -104,7 +124,9 @@ class Shell(Adw.Application):
         self.radio = playing.Radio(None, lambda: self.settings.get("music.online"), ui.run_async)                      # what is played, for the desktop and the Control Center
         self.radio.start()
         self.recorder = Recorder(self)
+        self.recorder.connect("changed", lambda *_: self.notifications.covered())
         self.osd = Osd(self)
+        self.island = Island(self)
         self.agent = Agent(self)
         self.agent.start()
         self.settings.on_change(self.on_setting)
@@ -123,6 +145,10 @@ class Shell(Adw.Application):
         GLib.timeout_add(2500, self.went_back)
         self.warmed, self.ready_timer = set(), 0          # the panels that have been drawn once as they look now
         self.ready_soon(1200)
+        self.acts = Acts(self)
+        self.flow = Flow(self)
+        self.origin = Origin(self)
+        self.meter, self.metering = receipt.Meter(), False
         self.spaces = Keeper(self)
         layer.give_back = self.windows.give_back
         self.focus = Focus(self)
@@ -130,6 +156,8 @@ class Shell(Adw.Application):
         self.extras = Extras(self)
         self.drives = Drives(self)
         self.tries = Tries(self)
+        self.shield = Shield(self)
+        self.island.later()
         GLib.timeout_add_seconds(90, self.tell_of_store)
         GLib.timeout_add_seconds(45, self.tell_of_finger)
         GLib.timeout_add_seconds(8, self.size_login)
@@ -166,7 +194,31 @@ class Shell(Adw.Application):
                     self.spaces.minute()
             except (OSError, psutil.Error) as e:
                 self.log.info("usage: %s", e)
+        self.count_battery()
         return True
+
+    def profile(self, ident: str):
+        """Begin one, or end it when it is the one that runs."""
+        st, on = self.status, profiles.now(self.settings)
+        if ident == "off" or ident == on:
+            if on:
+                profiles.end(self.settings, st.profile, st.profiles, st.set_profile)
+                self.osd.flash(profiles.PROFILES[on].icon, None, f"{profiles.PROFILES[on].name} is off")
+        elif ident in profiles.PROFILES:
+            profiles.begin(self.settings, ident, st.profile, st.profiles, st.set_profile)
+            self.osd.flash(profiles.PROFILES[ident].icon, None, f"{profiles.PROFILES[ident].name} is on")
+
+    def count_battery(self):
+        """Another minute of the battery (see core/receipt.py)."""
+        if self.metering or self.status.battery is None or not self.settings.get("power.receipt"):
+            return
+        self.metering = True
+
+        def over(e=None):
+            self.metering = False
+            if isinstance(e, Exception):
+                self.log.info("receipt: %s", e)
+        ui.run_async(lambda: self.meter.tick(time.monotonic(), why.drain(), why.groups(), lambda g, pid: why.called(why.plain(g), pid)) and None, over, over)
 
     # -- reminders: kept in a file, so one that came due while signed out is shown at the next sign-in
     def remind(self, seconds: int, text: str) -> dict:
@@ -460,6 +512,8 @@ class Shell(Adw.Application):
             self.apply_look()
         if key.startswith("display.night"):
             self.apply_night_light()
+        if key.startswith("flow.") and self.spaces:
+            self.flow.changed(key)
         if key == "display.fastest" and self.settings.get(key):
             self.faster_displays()
         if key == "display.calm_on_battery":
@@ -559,13 +613,18 @@ class Shell(Adw.Application):
         self.unit("reload-or-restart" if self.settings.get("display.night_light") else "try-reload-or-restart", "ashref-night-light.service")
 
     # -- D-Bus
-    def called(self, _b, _s, _p, _i, method, params, inv):
+    def called(self, _b, sender, _p, _i, method, params, inv):
         if method == "Do":
             inv.return_value(None)
             self.do(params.unpack()[0])
         elif method == "ClipboardChanged":
             inv.return_value(None)
             self.read_clipboard()
+        elif method == "Activity":
+            inv.return_value(GLib.Variant("(b)", (self.island.activity(sender or "", *params.unpack()),)))
+        elif method == "ActivityOver":
+            inv.return_value(None)
+            self.island.activity_over(sender or "", params.unpack()[0])
         elif method == "Volume":                           # for the lock screen: "" asks, "=30" sets, "mute" turns it off and on
             def work(what=params.unpack()[0]):
                 a = system.audio()
@@ -611,7 +670,7 @@ class Shell(Adw.Application):
                 "applications": self.panels["apps"].now() if "apps" in self.panels else None,
                 "copied": [i["kind"] for i in self.panels["clipboard"].history.items[:5]] if "clipboard" in self.panels else [],
                 "focus": self.settings.get("focus.mode") if self.settings.get("notifications.dnd") else "", "popups": [n.title for n in self.notifications.shown()],
-                "in_use": self.privacy.now if self.privacy else {},
+                "island": list(self.island.key or ()), "goes_on": [a.ident for a in self.island.ranked()], "in_use": self.privacy.now if self.privacy else {},
                 "groups": {k: len(v) for k, v in focus.groups(self.notifications.history)},
                 "workspace": self.windows.workspace(), "space": self.spaces.now, "version": self.updates.running,
                 "update": {"offer": self.updates.offer, "waiting": self.updates.waiting, "installing": self.updates.now["installing"]}}
@@ -759,6 +818,22 @@ class Shell(Adw.Application):
             focus.begin(s, name, int(minutes) if minutes.isdigit() else s.get("focus.length"))
         elif action == "record":                # a key that starts the recorder, and ends a recording
             recording.stop() if self.recorder.now else self.spawn(["ashref-app", "recorder"])
+        elif action.startswith(("undo-last", "routine ")):
+            self.acts.do(action)
+        elif action.startswith("profile-"):
+            self.profile(action.removeprefix("profile-"))
+        elif action.startswith("extension-again "):
+            self.extensions.sync(action.removeprefix("extension-again "))
+        elif action.startswith("shield "):
+            self.shield.do(action.removeprefix("shield "))
+        elif action.startswith("flow-"):
+            self.flow.do(action)
+        elif action == "handover":
+            handover.begin(self)
+        elif action == "moments":
+            self.spawn(["ashref-app", "workspace", "--space=moments"])
+        elif action == "why":
+            self.spawn(["ashref-app", "monitor", "--why"])
         elif action in ("screenshot", "screenshot-area"):
             self.screenshot(action.endswith("area"))
         else:
@@ -856,7 +931,7 @@ class Shell(Adw.Application):
                      lambda e: self.notifications.post("Screenshot failed", str(e), "dialog-error-symbolic"))
 
     def read_clipboard(self):
-        if self.settings.get("clipboard.enabled"):
+        if self.settings.get("clipboard.enabled") and time.monotonic() > self.deaf:
             def done(found):
                 panel = self.panel("clipboard")
                 if found and (self.settings.get("clipboard.pictures") or not found[0].startswith("image/")) and panel.history.take(*found):
@@ -871,6 +946,7 @@ class Shell(Adw.Application):
         copied.write("text/plain;charset=utf-8", text.encode())
 
     def logout(self):
+        self.flow.leave()
         subprocess.Popen(["ashref-session-end"])
 
     # -- launching: every app runs in its own systemd scope, so it outlives the shell and has its own resource accounting
@@ -881,13 +957,13 @@ class Shell(Adw.Application):
         except OSError as e:
             self.notifications.post("Couldn't start the app", str(e), "dialog-error-symbolic")
 
-    def launch(self, info, sure: bool = False):
+    def launch(self, info, sure: bool = False, files: list[str] | tuple = ()):
         if not sure and self.focus.waits(info):
             return
         if argv := guard.command(self.settings, info):
             for bars in self.bars.values():
                 bars[-1].launching(info)
-            self.spawn(argv)
+            self.spawn([*argv, *files])
 
     def open_uri(self, uri: str):
         self.spawn(["gio", "open", uri])
@@ -897,6 +973,9 @@ class Shell(Adw.Application):
 
 
 def main() -> int:
+    faulthandler.enable()                                # where it was when it fell stands in the journal
+    if alive():
+        GLib.timeout_add_seconds(20, alive)
     return Shell().run([sys.argv[0]])
 
 

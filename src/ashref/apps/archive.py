@@ -54,6 +54,9 @@ class Archive(AshrefApp):
             self.open_path(self.pending)
         return w
 
+    def holds(self, _window):
+        return [self.path.absolute().as_uri()] if self.path else []
+
     def do_open(self, files, _n, _hint):
         path = next((Path(f.get_path()) for f in files if f.get_path()), None)
         if self.get_active_window() is None:

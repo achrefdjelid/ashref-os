@@ -41,7 +41,8 @@ def beside(g: dict, old: dict, new: dict) -> tuple[int, int, int, int] | None:
 class Windows(GObject.Object):
     __gsignals__ = {"changed": (GObject.SignalFlags.RUN_FIRST, None, ()),
                     "workspace": (GObject.SignalFlags.RUN_FIRST, None, ()),
-                    "in-use": (GObject.SignalFlags.RUN_FIRST, None, (bool,)), "opened": (GObject.SignalFlags.RUN_FIRST, None, ())}
+                    "in-use": (GObject.SignalFlags.RUN_FIRST, None, (bool,)), "opened": (GObject.SignalFlags.RUN_FIRST, None, ()),
+                    "moved": (GObject.SignalFlags.RUN_FIRST, None, ())}             # any window has another place, size or state
 
     def __init__(self):
         super().__init__()
@@ -50,9 +51,10 @@ class Windows(GObject.Object):
         self.outputs: list[dict] = []
         self.focused: int | None = None
         self.last: int | None = None         # the window that had the keyboard last
-        self._pending = 0
+        self._pending, self._where = 0, None
         self.used = False                    # whether somebody has touched the computer within the last seconds
         self.busy = False                    # whether somebody presses, pulls or scrolls right now
+        self.types = False                   # whether somebody writes
         self._connect()
 
     def _connect(self) -> bool:
@@ -70,7 +72,7 @@ class Windows(GObject.Object):
 
     def _event(self, e: dict):
         if e.get("event") == "ashref-in-use":
-            self.used, self.busy = bool(e.get("used")), bool(e.get("busy"))
+            self.used, self.busy, self.types = bool(e.get("used")), bool(e.get("busy")), bool(e.get("types"))
             self.emit("in-use", self.used)
             return
         if e.get("event") == "view-mapped":
@@ -103,6 +105,10 @@ class Windows(GObject.Object):
         self.outputs = outputs
         self.focused = next((i for i, v in views.items() if v["activated"]), None)
         self.last = self.focused if self.focused is not None else self.last
+        where = {i: (v.get("geometry"), v["minimized"], v.get("fullscreen")) for i, v in self.views.items()}
+        if where != self._where:
+            self._where = where
+            self.emit("moved")
         if changed:
             self.emit("changed")
         if moved:
@@ -164,6 +170,10 @@ class Windows(GObject.Object):
             fn(*args)
         except WayfireError as e:
             log.warning("%s", e)
+
+    def wallpaper_there(self, connector: str):
+        """The desktop shows its wallpaper: the one the compositor had put there for the start can go."""
+        self._try(lambda: self.wf.call("ashref-dawn/over", output=connector))
 
     def activate(self, view: int):
         if self.views.get(view, {}).get("minimized"):

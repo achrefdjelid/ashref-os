@@ -190,12 +190,15 @@ class Overlay(Gtk.Window):
     kind = "overlay"
     layer = "top"
     dim = False
+    KEPT = 20                        # seconds a closed panel keeps its surface, for whoever opens it again at once
+    TRIED = 2                        # and one that was only drawn to be ready: what counts by then lies with the graphics card
 
     def __init__(self, shell):
         super().__init__(application=shell, css_classes=["nx-overlay"] + (["nx-shaded"] if self.dim else []))
         self.shell, self.monitor = shell, None
         self.aside = False
         self.leaving = 0                 # timer of a panel on its way out: still drawn, but closed for all other purposes
+        self.idle = 0                    # timer until a closed panel gives its surface back
         attach(self, "overlay" if self.dim else self.layer, "top bottom left right", self.kind, exclusive=-1, keyboard="exclusive")
         self.root = Stage()
         self.root.ended = lambda: self.leaving and GLib.idle_add(self.left)
@@ -248,6 +251,7 @@ class Overlay(Gtk.Window):
         if monitor is None or self.get_visible() or self.leaving:
             return False
         self.aside = True                                 # not open for any purpose; opening it meanwhile puts an end to this
+        self.awake()
         Layer.set_monitor(self, monitor)
         self.card.monitor = self.monitor = monitor
         Layer.set_keyboard_mode(self, Layer.KeyboardMode.NONE)
@@ -260,12 +264,13 @@ class Overlay(Gtk.Window):
 
         def drawn():
             self.root.rehearse()
-            return self.aside and self.gone()
+            return self.aside and self.gone(self.TRIED)
         self.root.first = drawn                           # by then everything has its place: a card that is not laid out yet gives an empty picture
         self.root.queue_draw()
         return True
 
     def open_panel(self, monitor=None) -> None:
+        self.awake()
         if monitor is not None:
             Layer.set_monitor(self, monitor)
             self.card.monitor = self.monitor = monitor
@@ -329,7 +334,7 @@ class Overlay(Gtk.Window):
             self.gone()
         return False
 
-    def gone(self) -> bool:
+    def gone(self, kept: int = 0) -> bool:
         self.leaving, self.aside, self.root.first = 0, False, None
         self.set_visible(False)
         self.remove_css_class("shown")
@@ -338,4 +343,27 @@ class Overlay(Gtk.Window):
         Layer.set_keyboard_mode(self, Layer.KeyboardMode.EXCLUSIVE)
         if surface := self.get_surface():
             surface.set_input_region(cairo.Region(cairo.RectangleInt(0, 0, 32767, 32767)))
+        self.awake()
+        self.idle = GLib.timeout_add_seconds(kept or self.KEPT, self.release)
+        return False
+
+    def awake(self) -> None:
+        if self.idle:
+            GLib.source_remove(self.idle)
+            self.idle = 0
+
+    def finish(self) -> None:
+        """It goes for good: no timer may come back to it."""
+        if self.leaving:
+            GLib.source_remove(self.leaving)
+            self.leaving = 0
+        self.awake()
+        self.destroy()
+
+    def release(self) -> bool:
+        """A closed panel holds pictures as large as the screen, some 60 MB each, half a gigabyte for all of them. What was made for the
+        letters and by the graphics card stays, so that opening it takes only about 15 ms more."""
+        self.idle = 0
+        if not self.get_visible() and not self.leaving and self.get_realized():
+            self.unrealize()
         return False

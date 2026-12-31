@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import time
 
-from ..core import fileops, focus, guard, paths, sensors, snapshots, system
+from ..core import fileops, focus, guard, paths, sensors, shield, snapshots, system
 from ..core.ui import Adw, Gio, GLib, Gtk, box, button, find_app, label, run_async
 from .widgets import Page, Rows, note
 
@@ -46,6 +46,13 @@ def choose_apps(page: Page, title: str, about: str, chosen: list[str], done, app
 class Notifications(Page):
     def build(self):
         s = self.settings
+        g = self.group("The island", "One black drop at the top of the screen tells you everything: messages, the volume, music, and what is going on.")
+        self.switch(g, "island.on", "Use the island", "Off: messages appear at the right, and the volume below")
+        more = [self.switch(g, "island.live", "Keep what goes on in sight", "Music, a recording, a timer, a copy or a download stay as a small pill. Over a window it is only a thin line"),
+                self.switch(g, "island.music", "Music", "The song that plays, with its keys")]
+        follow = lambda: [r.set_sensitive(s.get("island.on")) for r in more]                   # noqa: E731
+        s.on_change(lambda key, _v: key == "island.on" and follow())
+        follow()
         g = self.group("Focus", "While you focus, messages wait quietly in the list (Super + N). Urgent ones always come through.")
         self.now = Adw.ActionRow()
         self.stop = button(label="End", click=lambda: focus.end(s))
@@ -70,6 +77,9 @@ class Notifications(Page):
         self.combo(g, "focus.length", "A focus lasts", [(m, t) for m, t in focus.LENGTHS], "You can end it at any time")
         self.switch(g, "focus.fullscreen", "Quiet in full screen", "Nothing pops up over a film, a game or a presentation")
         self.switch(g, "focus.summary", "Tell me what I missed", "One message at the end instead of many")
+        g = self.group("The right moment")
+        self.switch(g, "notifications.moment", "Wait while I type", "A message appears when you pause, after 20 seconds at the latest. Urgent ones come at once")
+        self.switch(g, "notifications.curtain", "Hide the words while others see the screen", "While the screen is recorded, or shared in a call, only the name of the application appears")
         self.plan = self.group("Timetable", "The focus starts and ends by itself at these times.", button("list-add-symbolic", label="Add", click=lambda: self.edit(None), css=("flat",)))
         self.plan_rows: list[Gtk.Widget] = []
         self.apps = self.group("Applications", "Silent: only in the list, never as a pop-up. Off: not at all.")
@@ -236,6 +246,7 @@ class Privacy(Page):
         self.used = Rows(self.group("Recently used", "Which applications used the camera or the microphone in the last two weeks. Kept only on this computer.",
                                     button(label="Clear", tip="Clear the list", click=self.forget, css=("flat",))))
         self.switch(self.group(), "privacy.diary", "Remember who used them")
+        self.switch(self.group(), "files.origin", "Remember where files came from", "In the properties of a file in Downloads: the site, when, and in which space. Never for a private window. It is written into the file itself, and stays on this computer")
         self.switch(self.group("Music"), "music.online", "Fetch covers and words of songs",
                     "The cover from the player that names it, such as Spotify. The words from lrclib.net, when you open them, and on the lock screen while music plays: it learns title, artist and length")
         self.list_group = self.group("Applications", "A change counts from the next start of the application.")
@@ -246,7 +257,8 @@ class Privacy(Page):
         g = self.group("Good to know")
         note(g, "How a limit works", "A limited application runs in a container that lacks what you switched off. It counts when the application is started from the desktop, not for a command in a terminal.", "dialog-information-symbolic")
         note(g, "What it is not", "It is no protection against software made to break out. Install only what you trust. The applications of Ashref OS are part of the system and are not listed.", "dialog-warning-symbolic")
-        s.on_change(lambda key, _v: key == "privacy.apps" and self.get_mapped() and self.summaries())
+        self.refill = None
+        s.on_change(lambda key, _v: key == "privacy.apps" and self.get_mapped() and (self.summaries(), self.refill and self.refill()))
 
     # -- reading
     def entries(self):
@@ -360,7 +372,28 @@ class Privacy(Page):
             w.connect("notify::active", lambda w, _p: self.allow(ident, what, w.get_active()))
         w.set_valign(Gtk.Align.CENTER)
         w.update_property([Gtk.AccessibleProperty.LABEL], [f"{self.NAMES[what]}: {name}"])
-        return w
+        given = next((x for x in shield.leases(self.settings) if x["app"] == ident and x["what"] == what), None)
+        if given:
+            return box(label(f"Until {time.strftime('%H:%M', time.localtime(given['until']))}", ("caption", "dim-label")), w, spacing=8)
+        if not free or value == guard.ALL[what] or asks[what] in (False, "none"):
+            return w
+        # Switched off: it can be given for a while, and takes itself back (ashref.shell.shield).
+        list_ = box(vertical=True)
+        pop = Gtk.Popover(child=list_)
+        clock = Gtk.MenuButton(icon_name="alarm-symbolic", popover=pop, css_classes=["flat"], valign=Gtk.Align.CENTER, tooltip_text="Allow for a while")
+
+        def give(minutes):
+            pop.popdown()
+
+            def ok():
+                shield.lease(self.settings, ident, what, minutes)
+            self.run(ok, what="The permission wasn't given")
+            clock.set_visible(False)
+            w.set_sensitive(False)
+            clock.get_parent().prepend(label(f"Until {time.strftime('%H:%M', time.localtime(time.time() + minutes * 60))}", ("caption", "dim-label")))
+        for minutes, words in shield.WHILES:
+            list_.append(button(label=words, css=("flat",), click=lambda m=minutes: give(m)))
+        return box(clock, w, spacing=4)
 
     def app_row(self, ident, name, icon, asks):
         exp = Adw.ExpanderRow(title=esc(name))
@@ -384,16 +417,21 @@ class Privacy(Page):
 
     def by_permission(self, what: str):
         rows = Gtk.ListBox(css_classes=["boxed-list"], selection_mode=Gtk.SelectionMode.NONE, valign=Gtk.Align.START)
-        for ident, name, icon, asks in self.known:
-            r = Adw.ActionRow(title=esc(name))
-            if icon:
-                r.add_prefix(Gtk.Image(gicon=icon, pixel_size=28))
-            r.add_suffix(self.control(ident, name, what, asks))
-            rows.append(r)
+
+        def fill():
+            rows.remove_all()
+            for ident, name, icon, asks in self.known:
+                r = Adw.ActionRow(title=esc(name))
+                if icon:
+                    r.add_prefix(Gtk.Image(gicon=icon, pixel_size=28))
+                r.add_suffix(self.control(ident, name, what, asks))
+                rows.append(r)
+        fill()
+        self.refill = fill                               # a permission that was given for a while ends while this is open
         view = Adw.ToolbarView(content=Gtk.ScrolledWindow(child=box(rows, vertical=True, margin_top=6, margin_bottom=18, margin_start=18, margin_end=18), hscrollbar_policy=Gtk.PolicyType.NEVER))
         view.add_top_bar(Adw.HeaderBar())
         d = Adw.Dialog(title=f"{self.NAMES[what]}: who may use it", content_width=520, content_height=600, child=view)
-        d.connect("closed", lambda *_: self.shown())
+        d.connect("closed", lambda *_: (setattr(self, "refill", None), self.shown()))
         d.present(self.app.get_active_window())
 
     def forget(self):

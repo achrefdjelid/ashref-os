@@ -24,7 +24,7 @@ class Icon(Gtk.Box):
         self.append(self.image)
         self.append(self.text)
         self.update_property([Gtk.AccessibleProperty.LABEL], [name])
-        self.entry = None
+        self.entry = self.look = None                    # `look`: how it is drawn while nobody touches it (Field.looks)
         press = Gtk.GestureClick(button=1)
         press.connect("pressed", self.pressed)
         press.connect("released", self.released)
@@ -89,7 +89,8 @@ class Icon(Gtk.Box):
 
 class Field(Gtk.Widget):
     """All icons of one desktop."""
-    __gsignals__ = {"opened": (GObject.SignalFlags.RUN_FIRST, None, (object,)), "named": (GObject.SignalFlags.RUN_FIRST, None, ())}
+    __gsignals__ = {"opened": (GObject.SignalFlags.RUN_FIRST, None, (object,)), "named": (GObject.SignalFlags.RUN_FIRST, None, ()),
+                    "drawn": (GObject.SignalFlags.RUN_FIRST, None, ())}
 
     def __init__(self, settings):
         super().__init__(hexpand=True, vexpand=True, overflow=Gtk.Overflow.VISIBLE)
@@ -125,6 +126,26 @@ class Field(Gtk.Widget):
         for icon in self.icons:                          # GTK wants to have asked before it is given a place
             icon.measure(Gtk.Orientation.HORIZONTAL, -1)
         return 0, 0, -1, -1
+
+    def do_snapshot(self, snapshot):
+        Gtk.Widget.do_snapshot(self, snapshot)
+        self.emit("drawn")                               # one of them looks different, or lies elsewhere
+
+    def looks(self) -> list[tuple[Icon, object]]:
+        """Every icon as it is drawn while nobody touches it. One that is chosen, named or under the pointer now is given as it was before:
+        what was opened from the desktop stays chosen for as long as the desktop runs."""
+        busy = Gtk.StateFlags.SELECTED | Gtk.StateFlags.PRELIGHT | Gtk.StateFlags.ACTIVE
+        for i in self.icons:
+            if i.look is None or not (i.entry or i.get_state_flags() & busy):
+                s, r = Gtk.Snapshot(), i.compute_bounds(i)[1]
+                Gtk.WidgetPaintable.new(i).get_current_image().snapshot(s, r.size.width, r.size.height)
+                i.look = s.to_node()
+        return [(i, i.look) for i in self.icons]
+
+    def look_anew(self) -> None:
+        """The template or the letters have changed: what was kept is of before."""
+        for i in self.icons:
+            i.look = None
 
     # -- contents
     def clear(self):

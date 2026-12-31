@@ -9,7 +9,7 @@ import os
 import re
 from pathlib import Path
 
-from . import fonts, forms, looks, motion, paths, recording, theme
+from . import dawn, fonts, forms, looks, motion, paths, recording, theme
 
 DO = "busctl --user call org.ashrefos.Shell /org/ashrefos/Shell org.ashrefos.Shell Do s "
 KEYS = [  # name, binding, shell action or command
@@ -19,6 +19,7 @@ KEYS = [  # name, binding, shell action or command
     ("power", "<ctrl> <alt> KEY_DELETE | KEY_POWER", DO + "power-menu"), ("terminal", "<super> KEY_ENTER", "ashref-app terminal"),
     ("files", "<super> KEY_E", "ashref-app files"), ("settings", "<super> KEY_I", "ashref-app settings"),
     ("displays", "<super> KEY_P | KEY_SWITCHVIDEOMODE", "ashref-app settings --page display"), ("monitor", "<ctrl> <shift> KEY_ESC", "ashref-app monitor"), ("shot", "KEY_SYSRQ", DO + "screenshot"), ("shotapp", "<super> <shift> KEY_S", "ashref-app screenshot"), ("record", "<super> <shift> KEY_R", DO + "record"),
+    ("handover", "<super> <shift> KEY_H", DO + "handover"),
     ("shotarea", "<shift> KEY_SYSRQ", DO + "screenshot-area"), ("mute", "KEY_MUTE", DO + "volume-mute"),
     ("sizeauto", "<super> KEY_0", DO + "size-auto"), ("micmute", "KEY_MICMUTE", DO + "mic-mute"),
 ]
@@ -62,6 +63,11 @@ def frames() -> bool:
     return _knows("frame")
 
 
+def dawns() -> bool:
+    """And for the plugin that shows the wallpaper before the desktop is there (src/wayfire/dawn.cpp)."""
+    return _knows("dawn")
+
+
 def _knows(name: str) -> bool:
     try:
         return name in glass_mark().read_text().split()
@@ -97,6 +103,8 @@ def render(settings, software: bool = False, extra: str = "", testing: bool = Fa
                "oswitch ashref-overview session-lock shortcuts-inhibit switcher vswitch wayfire-shell window-rules wm-actions xdg-activation zoom").split()
     plugins += (["animate"] if g("motion.on") else []) + (["ashref-flow"] if flow else []) + (["ashref-glass"] if bent else ["blur"] if fx == "full" else []) + (["wobbly"] if elastic else [])
     plugins += (["cube"] if cube else []) + (["stipc"] if testing else [])
+    if dawns():
+        plugins.insert(0, "ashref-dawn")
     if frames():
         plugins[plugins.index("decoration")] = "ashref-frame"
     dark = theme.luminance(t["header"]) < 0.4
@@ -124,6 +132,7 @@ def render(settings, software: bool = False, extra: str = "", testing: bool = Fa
                          "key": 8 if g("appearance.template") == "liquid" else 12, "shade": 0.5 if dark else 0.32},
         "grid": {"duration": span("snap", 280, 0), "type": "crossfade" if motion.on(settings, "snap") else "none", "slot_l": "<super> KEY_LEFT", "slot_r": "<super> KEY_RIGHT", "slot_c": "<super> KEY_UP",
                  "restore": "none"},
+        "ashref-dawn": {"picture": dawn.file(), "icons": dawn.icons_file()},
         "ashref-steady": {"restore": "<super> KEY_DOWN"},      # Wayfire's own "restore" falls over when no window has the keyboard
         "move": {"activate": "<super> BTN_LEFT", "enable_snap": "true", "preview_base_color": _color(t["accent"], 0.25), "preview_base_border": _color(t["accent"], 0.9)},
         "resize": {"activate": "<super> BTN_RIGHT"},
@@ -180,8 +189,8 @@ def render(settings, software: bool = False, extra: str = "", testing: bool = Fa
             if section in s and motion.on(settings, kind):
                 s[section][option] = f"{motion.ms(settings, length)}ms circle"
     if fx == "full":  # the glass material: everything translucent shows a blurred, slightly more vivid copy of what is behind it
-        # The sheet that darkens a display and the one of slurp, to choose a part of the screen, are to be seen through.
-        panes = 'type is "panel" | (type is "overlay" & !(app_id is "ashref-dimmer") & !(app_id is "selection"))'
+        # The island is black, and nothing of it is glass. The sheet that darkens a display and the one of slurp, to choose a part of the screen, are to be seen through.
+        panes = 'type is "panel" | (type is "overlay" & !(app_id is "ashref-dimmer") & !(app_id is "ashref-island") & !(app_id is "selection"))'
         own = f'(type is "toplevel" & app_id contains "ashrefos") | {panes}'
         foreign = 'type is "toplevel" & !(app_id is "brave-browser")'
         s["blur"] = {"blur_by_default": f'({foreign}) | {panes}', "method": "kawase", "kawase_offset": 4.2,

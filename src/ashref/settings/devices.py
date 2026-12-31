@@ -12,7 +12,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from ..core import fileops, finger, keyring, nets, radios, rates, seal, security, system
+from ..core import fileops, finger, keyring, nets, profiles, radios, rates, receipt, seal, security, system
 from ..core.tone import test_tone
 from ..core.ui import Adw, Gio, GLib, Gtk, box, button, label, run_async
 from .widgets import Page, Rows, action, choice_row, duration_choices, info, note, secret_entry
@@ -617,14 +617,25 @@ class Power(Page):
                        "Switches to the power saver, and back when the charger is connected")
             self.combo(self.battery_group, "power.quick", "Full speed", [("use", "While you use it"), ("always", "Always"), ("never", "Never")],
                        "In the balanced mode, on battery until 20 % are left. Always: the battery lasts about a fifth less")
-            row = self.switch(self.battery_group, "display.calm_on_battery", "Calm screen on battery", "The built-in screen runs at about 60 Hz without the charger, and at full speed with it")
-            run_async(system.outputs, lambda outs: row.set_visible(rates.can_calm(outs)), lambda _e: None)        # a panel that knows one rate only has no choice
+            self.switch(self.battery_group, "power.receipt", "Count what the battery is used for", "System Monitor shows it under Why?. It stays on this computer for two weeks. Off: what was counted is deleted")
+            self.settings.on_change(lambda k, v: k == "power.receipt" and not v and receipt.clear())
+            calm = self.switch(self.battery_group, "display.calm_on_battery", "Calm screen on battery", "The built-in screen runs at about 60 Hz without the charger, and at full speed with it")
+            run_async(system.outputs, lambda outs: calm.set_visible(rates.can_calm(outs)), lambda _e: None)        # a panel that knows one rate only has no choice
         g = self.group("Power mode")
         self.profile = choice_row("Mode", ["…"], "Trades speed against energy use and fan noise")
         self.profile.connect("notify::selected", self.set_profile)
         g.add(self.profile)
-        self.profiles, self.loading = [], False
         self.no_profiles = note(g, "Power modes aren't available", "This hardware (or virtual machine) offers no way to change them.")
+        self.profiles, self.loading = [], False
+        g = self.group("Profiles", "Several settings at once. When you end one, everything goes back to how it was.")
+        self.kinds = {}
+        for ident, p in profiles.PROFILES.items():
+            row = Adw.SwitchRow(title=p.name, subtitle=p.does, active=profiles.now(self.settings) == ident)
+            row.add_prefix(Gtk.Image(icon_name=p.icon))
+            row.connect("notify::active", self.set_kind, ident)
+            self.kinds[ident] = row
+            g.add(row)
+        self.settings.on_change(lambda k, _v: k == "profile.now" and self.show_kinds())
         action(self.group(), "When the screen and the computer go off", "", "Screen and sleep", lambda: self.app.open_page("sleep"))
         self.timer = 0
 
@@ -667,6 +678,15 @@ class Power(Page):
     def hidden(self):
         if self.timer:
             GLib.source_remove(self.timer); self.timer = 0
+
+    def show_kinds(self):
+        for ident, row in self.kinds.items():
+            if row.get_active() is not (profiles.now(self.settings) == ident):
+                row.set_active(profiles.now(self.settings) == ident)
+
+    def set_kind(self, row, _p, ident):
+        if row.get_active() is not (profiles.now(self.settings) == ident):
+            self.tell_shell(f"profile-{ident}")
 
     def set_profile(self, row, _p):
         if self.loading or not self.profiles:

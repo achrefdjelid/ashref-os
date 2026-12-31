@@ -31,7 +31,8 @@ PAGES = [  # id, title, keywords, icon
     ("network", "Network", "wifi wi-fi internet ethernet wireless hotspot", "network-wireless-symbolic"),
     ("bluetooth", "Bluetooth", "headset pair wireless device", "bluetooth-symbolic"),
     ("phone", "Phone link", "kde connect android iphone mobile pair files clipboard ring", "phone-symbolic"),
-    ("apps", "Applications", "installed default startup autostart remove uninstall browser", "view-grid-symbolic"),
+    ("printers", "Printers", "print printer paper page ink scanner cups airprint queue test imprimante طابعة طباعة", "printer-symbolic"),
+    ("apps", "Applications", "installed default startup autostart remove uninstall browser together offer suggest pair", "view-grid-symbolic"),
     ("developer", "Developer and designer packs", "programming tools git github vscode visual studio code codeblocks docker python node nodejs npm java php go rust gcc c++ cmake compiler design gimp inkscape krita blender scribus darktable kdenlive fonts drawing", "ashref-code-symbolic"),
     ("assistant", "Assistant", "ai model ollama api key online offline", "ashref-spark-symbolic"),
     ("notifications", "Notifications and focus", "do not disturb silence quiet alerts apps timetable study work mode distraction", "ashref-bell-symbolic"),
@@ -42,6 +43,7 @@ PAGES = [  # id, title, keywords, icon
     ("security", "Security", "firewall ports audit log apparmor protection", "security-high-symbolic"),
     ("users", "Users", "accounts people administrator add remove", "system-users-symbolic"),
     ("updates", "Updates and recovery", "upgrade update repair restore automatic version", "software-update-available-symbolic"),
+    ("history", "Recent changes", "undo history changed settings back mistake assistant did journal log", "edit-undo-symbolic"),
     ("snapshots", "Snapshots", "go back undo restore system rollback before update recovery", "document-revert-symbolic"),
     ("backup", "Backup", "my files home folder copy restore", "document-save-symbolic"),
     ("services", "Background services", "systemd daemon startup running", "system-run-symbolic"),
@@ -50,10 +52,17 @@ PAGES = [  # id, title, keywords, icon
 ACTIONS = [  # shell action, title, keywords, icon
     ("lock", "Lock the screen", "lock secure", "system-lock-screen-symbolic"),
     ("power-menu", "Shut down or restart", "power off shutdown reboot restart log out sign out suspend sleep", "system-shutdown-symbolic"),
+    ("moments", "Moments: go back to what was open", "moments back restore session windows before earlier return history flow time", "document-open-recent-symbolic"),
+    ("handover", "Go on with this on the phone", "handover phone send page file qr continue mobile تليفون", "phone-symbolic"),
+    ("undo-last", "Undo the last change", "undo revert back settings mistake annuler رجع", "edit-undo-symbolic"),
+    ("flow-back", "Bring back the last windows", "restore reopen windows closed session back flow", "edit-undo-symbolic"),
+    ("why", "Why is it slow, hot or losing its charge?", "slow lag stutter heavy hot heat warm fan battery drain charge crash problem performance why", "dialog-question-symbolic"),
     ("identify", "Show display numbers", "monitor which screen", "video-display-symbolic"),
     ("screenshot", "Take a screenshot", "screen capture print", "camera-photo-symbolic"),
     ("clipboard", "Clipboard history", "paste copy", "edit-paste-symbolic"),
     ("theme", "Switch between dark and light", "dark mode light mode theme", "weather-clear-night-symbolic"),
+    ("profile-gaming", "Gaming on or off", "game play performance fast fps profile jeu لعب", "applications-games-symbolic"),
+    ("profile-development", "Development on or off", "code build compile developer profile awake", "ashref-code-symbolic"),
     ("dnd", "Focus on or off", "do not disturb notifications silence quiet distraction", "notifications-disabled-symbolic"),
 ]
 
@@ -93,7 +102,7 @@ def score(query: str, title: str, extra: str = "") -> float:
     return 0
 
 
-def find(query: str, apps=(), files=None, plugins=None, limit: int = 12, spaces=()) -> list[Result]:
+def find(query: str, apps=(), files=None, plugins=None, limit: int = 12, spaces=(), routines=()) -> list[Result]:
     """`apps` are Gio.AppInfo-like objects, `files` is a callable returning paths, `plugins` a callable returning dicts."""
     out: list[Result] = []
     query = query.strip()
@@ -112,6 +121,10 @@ def find(query: str, apps=(), files=None, plugins=None, limit: int = 12, spaces=
     for sp in spaces:
         if s := score(query, sp.name, "workspace space open " + sp.kind):
             out.append(Result("action", sp.name, "Open this workspace", sp.sign, f"space-open {sp.id}", s + 5))
+    for r in routines:
+        if s := score(query, r["name"], "routine"):
+            n = len(r["steps"])
+            out.append(Result("action", r["name"], f"Routine, {n} step{'s' * (n != 1)}", "ashref-spark-symbolic", f"routine {r['id']}", s + 5))
     for ident, title, words, icon in PAGES:
         if s := score(query, title, words):
             out.append(Result("setting", title, "Settings", icon, ident, s))
@@ -125,7 +138,9 @@ def find(query: str, apps=(), files=None, plugins=None, limit: int = 12, spaces=
             s = score(query, path.name) or 22
             out.append(Result("file", path.name, str(path.parent).replace(home, "~", 1), None, path, s * 0.7 - i * 0.1))
     for d in plugins(query) if plugins else ():
-        if isinstance(d, dict) and d.get("title") and isinstance(d.get("command"), list):
+        if isinstance(d, dict) and d.get("extension"):               # one that runs in a container names no command (core/extensions.py)
+            out.append(Result("plugin", d["title"], d["subtitle"], d["icon"], d, 40))
+        elif isinstance(d, dict) and d.get("title") and isinstance(d.get("command"), list):
             out.append(Result("plugin", str(d["title"]), str(d.get("subtitle", "")), str(d.get("icon", "application-x-addon-symbolic")),
                               [str(x) for x in d["command"]], 40))
     return sorted(out, key=lambda r: -r.score)[:limit]

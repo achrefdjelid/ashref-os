@@ -214,6 +214,11 @@ class Memos(AshrefApp):
             self.error("It couldn't be moved to the trash", e)
         self.reload()
 
+    def here(self, _window):
+        """The one that plays, else the newest."""
+        found = [self.playing[0]] if self.playing else self.store.list()
+        return [found[0]["path"].absolute().as_uri()] if found else []
+
     # -- listening
     def play(self, m, key, wave):
         again = self.playing and self.playing[0]["path"] == m["path"]

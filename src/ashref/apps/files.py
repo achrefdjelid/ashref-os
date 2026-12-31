@@ -9,7 +9,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from ..core import archive, fileops, guard, motion, openers
+from ..core import activity, archive, fileops, guard, motion, openers, origin
 from ..core.frame import Frame  # noqa: E402
 from ..core.listing import Order
 from ..core.picture import Picture
@@ -38,6 +38,13 @@ def file_of(info: Gio.FileInfo) -> Gio.File:
 
 def is_dir(info: Gio.FileInfo) -> bool:
     return info.get_file_type() == Gio.FileType.DIRECTORY
+
+
+def program(info: Gio.FileInfo) -> bool:
+    """A file that can be started as it is, not an entry of the menu."""
+    path = file_of(info).get_path() if file_of(info) else None
+    return bool(path) and info.get_file_type() == Gio.FileType.REGULAR and os.access(path, os.X_OK) and not path.endswith(".desktop") \
+        and Gio.content_type_is_a(info.get_content_type() or "", "application/x-executable") | path.lower().endswith((".appimage", ".sh", ".run", ".py")) | ("script" in (info.get_content_type() or ""))
 
 
 def kind(info: Gio.FileInfo) -> str:
@@ -136,6 +143,7 @@ class FilesWindow:
 
         # sidebar
         self.places: dict[str, tuple] = {}               # name -> what a click does, the folder
+        self.renamed: dict[str, Path] = {}               # old path: new path, until the listing has caught up
         self.volumes = Gio.VolumeMonitor.get()
         for sig in ("mount-added", "mount-removed", "volume-added", "volume-removed"):
             self.volumes.connect(sig, lambda *_: self.load_places())
@@ -154,6 +162,7 @@ class FilesWindow:
         self.views.set_vexpand(True)
         self.frame = Frame(app, "Files", body, header, lambda ident: self.places[ident][0](), wide=218)
         self.win = app.window(self.frame)
+        self.win.files = self
         self.win.files = self
         self.menu = Gtk.PopoverMenu(has_arrow=False, halign=Gtk.Align.START)
         self.menu.set_parent(self.views)
@@ -285,7 +294,7 @@ class FilesWindow:
         if trash:
             section(*([("Restore", "restore"), ("Delete forever", "delete")] if chosen else []), ("Empty the trash", "empty-trash"))
         elif chosen:
-            section(("Open", "open"), ("Open with…", "open-with"))
+            section(("Open", "open"), ("Open with…", "open-with"), *([("Try it on a copy of my files…", "trial")] if len(chosen) == 1 and program(chosen[0]) else []))
             section(("Cut", "cut"), ("Copy", "copy"), ("Rename…", "rename"), ("Move to trash", "trash"))
             section(("Extract here", "extract") if len(chosen) == 1 and archive.is_archive(chosen[0].get_name()) else ("Compress…", "compress"), *([("Send to a phone…", "share")] if all(i.get_file_type() == Gio.FileType.REGULAR for i in chosen) else []))
             section(("Properties", "properties"),)
@@ -302,7 +311,7 @@ class FilesWindow:
         return [self.selection.get_item(bits.get_nth(i)) for i in range(bits.get_size())]
 
     def selected_paths(self) -> list[Path]:
-        return [Path(p) for p in (file_of(i).get_path() for i in self.selected()) if p]
+        return [fileops.now_called(Path(p), self.renamed) for p in (file_of(i).get_path() for i in self.selected()) if p]
 
     # -- navigation --------------------------------------------------------------------------------------------
     def in_trash(self) -> bool:
@@ -318,7 +327,7 @@ class FilesWindow:
                 self.back.append(self.folder); self.forward.clear()
             if motion.on(self.app.settings, "pages"):
                 self.way = way or ("ahead" if folder.has_prefix(self.folder) else "back" if self.folder.has_prefix(folder) else "in")
-        self.folder, self.come = folder, True
+        self.folder, self.come, self.renamed = folder, True, {}
         if self.search_button.get_active():
             self.search_button.set_active(False)
         self.end_search()
@@ -648,7 +657,7 @@ class FilesWindow:
         add("cut", lambda: self.copy(True), "<Control>x"); add("copy", lambda: self.copy(False), "<Control>c"); add("paste", self.paste, "<Control>v")
         add("rename", self.rename, "F2"); add("trash", self.trash, "Delete"); add("delete", self.delete, "<Shift>Delete")
         add("new-folder", self.new_folder, "<Control><Shift>n"); add("new-file", self.new_file); add("compress", self.compress); add("share", lambda: GLib.spawn_async(["/usr/bin/ashref-app", "share", *(str(p) for p in self.selected_paths())]))
-        add("extract", self.extract); add("properties", self.properties, "<Alt>Return"); add("terminal", self.terminal)
+        add("extract", self.extract); add("trial", self.trial); add("properties", self.properties, "<Alt>Return"); add("terminal", self.terminal)
         add("select-all", lambda: self.selection.select_all(), "<Control>a"); add("refresh", lambda: self.go(self.folder, record=False), "F5", "<Control>r")
         add("back", self.go_back, "<Alt>Left"); add("forward", self.go_forward, "<Alt>Right"); add("up", self.go_up, "<Alt>Up", "BackSpace")
         add("location", self.edit_location, "<Control>l"); add("find", lambda: self.search_button.set_active(True), "<Control>f")
@@ -744,12 +753,16 @@ class FilesWindow:
             self.app.toast("Wait for the current operation to finish")
             return
         verb = "Moving" if move else "Copying"
+        what = sources[0].name if len(sources) == 1 else f"{len(sources)} items"
+        seen = activity.Activity("org.ashrefos.Files", f"{verb} {what}")
         def progress(done, total, name):
+            seen.tell(done / total if total else None, f"To {target.name or target}")
             GLib.idle_add(lambda: (self.bar.set_fraction(done / total if total else 0), self.bar_text.set_label(f"{verb} {name}")) and False)
         self.job = job = fileops.Job(progress=progress)
         self.bar.set_fraction(0); self.bar_text.set_label(f"{verb}…"); self.progress.set_reveal_child(True)
         def finish(result):
             self.job = None
+            seen.over()
             self.progress.set_reveal_child(False)
             if isinstance(result, fileops.Cancelled):
                 self.app.toast("Cancelled")
@@ -795,7 +808,13 @@ class FilesWindow:
             self.app.prompt("Rename", old, "Rename", lambda name: self.guard("Couldn't rename", lambda: fileops.name_launcher(path, name)), select=(0, len(old)))
             return
         stem = len(path.name) - len("".join(path.suffixes[-1:])) if path.is_file() else len(path.name)
-        self.app.prompt("Rename", path.name, "Rename", lambda name: self.guard("Couldn't rename", lambda: fileops.rename(path, name), self.select_path), select=(0, stem or len(path.name)))
+        self.app.prompt("Rename", path.name, "Rename", lambda name: self.guard("Couldn't rename", lambda: fileops.rename(path, name), lambda new: self.named(path, new)), select=(0, stem or len(path.name)))
+
+    def named(self, old: Path, new: Path):
+        if new != old:
+            self.renamed.pop(str(new), None)
+            self.renamed[str(old)] = new
+        self.select_path(new)
 
     def trash(self):
         if self.in_trash():
@@ -878,6 +897,10 @@ class FilesWindow:
     def terminal(self):
         self.guard("Couldn't open the terminal", lambda: GLib.spawn_async(["ashref-app", "terminal", f"--cwd={self.path()}"], flags=GLib.SpawnFlags.SEARCH_PATH))
 
+    def trial(self):
+        if chosen := self.selected():
+            self.guard("Couldn't start the trial", lambda: GLib.spawn_async(["ashref-app", "trial", file_of(chosen[0]).get_path()], flags=GLib.SpawnFlags.SEARCH_PATH))
+
     def properties(self):
         chosen = self.selected()
         info = openers.named(chosen[0]) if chosen else self.folder.query_info(ATTRS, Gio.FileQueryInfoFlags.NONE, None)
@@ -898,6 +921,11 @@ class FilesWindow:
             opens = row("Opens with", now.get_display_name() if now else "Nothing yet")
             opens.add_suffix(button(label="Change…", css=("flat",), click=lambda: (d.close(), self.open_with())))
         path = f.get_path()
+        if path and not is_dir(info) and (known := origin.read(path)):
+            came = row("Came from", origin.words(known))
+            if site := known["page"] or known["url"]:
+                came.add_suffix(button("web-browser-symbolic", tip="Open the page", css=("flat",), click=lambda: self.guard("Couldn't open the page", lambda: Gio.AppInfo.launch_default_for_uri(site, None))))
+            came.add_suffix(button("edit-clear-symbolic", tip="Forget this", css=("flat",), click=lambda: (origin.forget(path), group.remove(came))))
         if path:
             try:
                 st = os.lstat(path)
@@ -919,7 +947,8 @@ class FilesWindow:
             if is_dir(info):
                 run_async(lambda: fileops.tree_size(Path(path)), lambda n: size.set_subtitle(f"{fileops.human_size(n)} ({n:,} bytes)"), lambda e: size.set_subtitle("Unknown"))
         d = Adw.Dialog(title="Properties", content_width=420)
-        view = Adw.ToolbarView(content=box(group, vertical=True, margin_top=6, margin_bottom=18, margin_start=18, margin_end=18))
+        view = Adw.ToolbarView(content=Gtk.ScrolledWindow(child=box(group, vertical=True, margin_top=6, margin_bottom=18, margin_start=18, margin_end=18), hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                                          propagate_natural_height=True))                  # a low window scrolls it
         view.add_top_bar(Adw.HeaderBar())
         d.set_child(view)
         d.present(self.win)
@@ -953,6 +982,14 @@ class Files(AshrefApp):
 
     def build(self):
         return FilesWindow(self, Gio.File.new_for_path(str(Path.home()))).win
+
+    def holds(self, window):
+        folder = window.files.folder if hasattr(window, "files") else None
+        return [folder.get_uri()] if folder is not None and folder.get_uri_scheme() == "file" else []
+
+    def here(self, window):
+        chosen = window.files.selected_paths() if hasattr(window, "files") and not window.files.in_trash() else []
+        return [p.absolute().as_uri() for p in chosen[:50]] or super().here(window)
 
     def do_open(self, files, _n, _hint):
         for f in files:

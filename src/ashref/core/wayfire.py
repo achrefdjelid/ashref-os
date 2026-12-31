@@ -93,6 +93,10 @@ class Wayfire:
     def place(self, view: int, x: int, y: int, width: int, height: int) -> None:
         self.call("window-rules/configure-view", id=view, geometry={"x": x, "y": y, "width": width, "height": height})
 
+    def tile(self, view: int, slot: str) -> None:
+        """Lay a window on a part of the screen, "c" for all of it, or give it back its own size with ""."""
+        self.call(f"grid/slot_{slot}" if slot else "grid/restore", view_id=view)
+
     # -- outputs and workspaces
     def outputs(self) -> list[dict]:
         return self.call("window-rules/list-outputs")

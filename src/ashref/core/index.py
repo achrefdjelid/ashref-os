@@ -124,6 +124,11 @@ class Index:
         return [p for (p,) in rows if os.path.exists(p)][:limit]
 
 
+def rest(seconds: int) -> None:
+    """Until the next look around nothing of this program is needed: a shell that sleeps takes its place and holds 1 MB instead of 20."""
+    os.execv("/bin/sh", ["sh", "-c", 'sleep "$1"; exec "$0" -m ashref.core.index', sys.executable, str(seconds)])
+
+
 def main() -> int:
     from .config import Settings
     from .log import setup
@@ -134,8 +139,7 @@ def main() -> int:
     while True:
         cfg = Settings()
         if "--once" not in sys.argv and (paths.CACHE / "index.db").exists() and on_battery():
-            time.sleep(interval)                 # it can wait for the charger; what is indexed already is found all the same
-            continue
+            rest(interval)                       # it can wait for the charger; what is indexed already is found all the same
         if cfg.get("search.index"):
             index = Index()
             started = time.monotonic()
@@ -148,7 +152,7 @@ def main() -> int:
             log.info("indexing is off; removed the index")
         if "--once" in sys.argv:
             return 0
-        time.sleep(interval)
+        rest(interval)
 
 
 if __name__ == "__main__":

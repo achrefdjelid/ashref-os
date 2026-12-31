@@ -18,7 +18,7 @@ gi.require_version("PackageKitGlib", "1.0")
 from gi.repository import GdkPixbuf  # noqa: E402
 from gi.repository import PackageKitGlib as Pk  # noqa: E402
 
-from ..core import fileops, flathub, forms, launchers, makers, system, updates  # noqa: E402
+from ..core import activity, fileops, flathub, forms, launchers, makers, system, updates  # noqa: E402
 from ..core.catalogue import GROUPS, Catalogue, fetch, pictures  # noqa: E402
 from ..core.frame import Frame  # noqa: E402
 from ..core.picture import Picture  # noqa: E402
@@ -133,6 +133,7 @@ class Store(AshrefApp):
         head.pack_start(self.back)
         self.progress = Gtk.ProgressBar(hexpand=True, valign=Gtk.Align.CENTER)
         self.progress_text = label("", "small")
+        self.seen: activity.Activity | None = None       # for the island
         self.waiting = label("", ("small", "dim"))
         self.banner = Gtk.Revealer(child=box(self.progress_text, self.progress, self.waiting, spacing=12, css=("statusbar",)))
         self.frame = Frame(self, "Store", box(self.pages, self.banner, vertical=True), head, self.go, self.search, wide=200)
@@ -694,6 +695,8 @@ class Store(AshrefApp):
         GLib.idle_add(lambda: self.show_progress(part, text) or False)
 
     def show_progress(self, part: float | None, text: str):
+        if self.seen:
+            self.seen.tell(part, text)
         if part is None:
             self.progress.pulse()
         else:
@@ -711,6 +714,7 @@ class Store(AshrefApp):
                 self.queue.append((title, pkg, work, done))
             return self.tell_queue()
         self.busy_with, self.busy_pkg, self.part = title, pkg, 0
+        self.seen = activity.Activity("org.ashrefos.Store", title)
         self.progress.set_fraction(0)
         self.progress_text.set_label(title)
         self.banner.set_reveal_child(True)
@@ -718,6 +722,7 @@ class Store(AshrefApp):
 
         def finish(result):
             self.busy_with = self.busy_pkg = None
+            self.seen.over()
             following = self.queue.pop(0) if self.queue else None
             self.banner.set_reveal_child(following is not None)
             try:

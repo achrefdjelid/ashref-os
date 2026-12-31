@@ -123,6 +123,21 @@ def watching(proc: Path = Path("/proc")) -> list[dict]:
     return out
 
 
+def screen_shared(dump: list | None = None) -> bool:
+    """Whether a program gets the screen through the desktop's own door for that, as in a video call. One that films the screen by itself isn't seen here."""
+    if dump is None:
+        try:
+            dump = json.loads(subprocess.run(["pw-dump"], capture_output=True, text=True, timeout=3).stdout or "[]")
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return False
+    for o in dump:
+        info = o.get("info") or {}
+        p = info.get("props") or {}
+        if o.get("type", "").endswith(":Node") and info.get("state") == "running" and (p.get("media.role") == "Screen" or "xdg-desktop-portal" in str(p.get("node.name", ""))):
+            return True
+    return False
+
+
 def _through_pipewire() -> list[dict]:
     try:
         dump = json.loads(subprocess.run(["pw-dump"], capture_output=True, text=True, timeout=5).stdout or "[]")

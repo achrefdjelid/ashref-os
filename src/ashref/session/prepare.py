@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from ..core import glprobe, oldname, paths, sizes, wfconfig
+from ..core import dawn, glprobe, oldname, paths, sizes, wfconfig
 from ..core.config import Settings
 
 SOFT = Path("/usr/lib/ashref/ashref-soft.so")      # src/soft: the desktop on a computer whose 3D device cannot draw
@@ -118,6 +118,10 @@ def main() -> int:
         mark.write_text(wfconfig.plugins_here()) if wfconfig.GLASS.is_file() else mark.unlink(missing_ok=True)
     except OSError:
         pass
+    try:                                         # the picture for the first moment, if the desktop hasn't left it ready
+        dawn.make(s, [d[1:3] for d in sizes.connected()])
+    except Exception as e:                       # a picture nobody can read must not stand between a person and the desktop
+        print(f"dawn: {e}", file=sys.stderr)
     wfconfig.write(s, software or safe, testing=paths.testing())
     return 0
 

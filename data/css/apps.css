@@ -199,6 +199,7 @@ scale > trough > slider, scale.marks-after > trough > slider, scale.marks-before
 .hub { padding: 4px 22px 24px; }
 /* Workspace */
 .sp-page { padding-top: 8px; }
+.mo-empty { padding: 40px 20px; }
 .sp-head { padding: 6px 6px 0; }
 .sp-top { padding: 18px 20px; }
 .ink-dark { color: #14181f; }
@@ -240,6 +241,16 @@ textview.sp-note, textview.sp-note > text { background: none; color: var(--nx-fg
 .hub-part { font-weight: 600; }
 button.hub-small, .hub-pick > button { min-height: 28px; padding: 2px 14px; border-radius: 99px; font-size: 0.92em; }
 button.hub-over.text-button:not(.flat):not(.suggested-action):not(.destructive-action):not(.link) { margin: 14px; background-image: none; background-color: rgba(240, 246, 251, 0.92); color: #15273a; }
+.sec-home { padding: 4px 26px 26px; }
+.sec-head { padding: 22px 26px; }
+.sec-emblem { min-width: 92px; min-height: 92px; border-radius: 99px; color: var(--nx-dim); background-color: var(--nx-fill); transition: background-color 250ms ease, color 250ms ease; }
+.sec-emblem.good { background-color: alpha(@success_color, 0.20); color: color-mix(in srgb, var(--success-color) 62%, var(--nx-fg)); }
+.sec-emblem.attention { background-color: alpha(@warning_color, 0.24); color: color-mix(in srgb, var(--warning-color) 62%, var(--nx-fg)); }
+.sec-tile { min-height: 116px; }
+.sec-tile .nx-state.good { background: #2b7d50; color: #ffffff; }
+.sec-tile .nx-state.attention { background: #f2b134; color: #2b1d00; }
+button.sec-more { font-weight: 400; }
+.sec-place { padding: 0 14px; }
 .hub-look { padding: 0; min-height: 128px; }
 .hub-open { padding: 7px 9px; border-radius: var(--nx-r-row); font-weight: 400; }
 .hub-file { font-weight: 600; }

@@ -11,6 +11,8 @@ A plugin adds one or more of three things to the desktop shell:
 Two examples ship with the system in `/usr/share/ashref/plugins` (in this repository: `data/plugins`):
 `org.ashrefos.uptime` (a widget) and `org.ashrefos.convert` (launcher results such as "12 km to mi").
 
+For something you give to others, make an extension instead: it runs shut in, see [DEVELOPING.md](DEVELOPING.md).
+
 ## Read this first: what a plugin is allowed to do
 
 Everything you are. A plugin is Python code loaded into the shell process, so it runs with the user's full

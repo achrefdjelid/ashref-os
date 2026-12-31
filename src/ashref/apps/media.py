@@ -83,6 +83,9 @@ class Media(AshrefApp):
             self.add(self.pending, play=True)
         return w
 
+    def holds(self, _window):
+        return [f.get_uri() for f in self.queue[max(0, self.index):][:40]]
+
     def do_open(self, files, _n, _hint):
         if self.get_active_window() is None:
             self.pending = list(files)

@@ -282,7 +282,7 @@ class Quick(Overlay):
         self.hook[0].disconnect(self.hook[1])
         self.off()
         ui.scrap(self)
-        self.destroy()
+        self.finish()
 
     def section(self, title: str, page: str, *rows) -> Gtk.Widget:
         more = button("go-next-symbolic", tip=f"{title} settings", click=lambda: (self.close_panel(), self.shell.settings_page(page)), css=("flat", "circular", "nx-more"))
@@ -323,10 +323,10 @@ class Quick(Overlay):
                 if w.get_parent():
                     w.unparent()
         tiles = [t for t in self.tiles if t is not self.speed or len(self.shell.status.profiles) > 1]
-        for _p, t in self.shell.plugins.call("toggle"):
+        for t in [t for _p, t in self.shell.plugins.call("toggle")] + self.shell.extensions.switches():
             try:
                 tile = Tile(str(t.get("icon", "application-x-addon-symbolic")), str(t["title"]), lambda t=t: (t["set"](not t["get"]()), self.load()), form={"capsules": "pad", "lenses": "lens", "float": "orb"}.get(self.form, self.form))
-                tile.show_state(bool(t["get"]()), "Plugin")
+                tile.show_state(bool(t["get"]()), "On" if t["get"]() else "Off")
                 tiles.append(tile)
             except Exception:
                 self.shell.log.exception("plugin toggle")

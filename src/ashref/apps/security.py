@@ -1,33 +1,53 @@
-"""Security Center: what protects this computer, what has happened, and what is left to do. Every line is read from the running system
-when its section is opened. Changes go through ashrefd, which asks for the rights; the protection itself is the system's and stays when
+"""Security Center: what protects this computer, what has happened, and what is left to do. The first page is a menu for everybody: one
+sentence on the whole (ashref.core.plain), what there is to do, and six tiles; what needs knowledge lies behind "For experts". Every line is
+read from the running system when its section is opened. Changes go through ashrefd, which asks for the rights; the protection itself is the system's and stays when
 this window is closed or breaks."""
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import time
+from pathlib import Path
 
-from ..core import guardian, paths, security, system
-from ..core.frame import Frame
-from ..core.ui import Adw, Gio, GLib, Gtk, AshrefApp, Pango, box, button, label, run_async
+from ..core import guardian, motion, paths, plain, security, sensors, shield, system
+from ..core.backup import Backup
+from ..core.frame import Reel, Strip
+from ..core.ui import Adw, Gio, GLib, Gtk, AshrefApp, Pango, box, button, clear, find_app, label, run_async
 from ..settings import privacy_pages, system_pages
 from ..settings.widgets import Page, Rows, action, info, note
 
-SECTIONS = [("dashboard", "Dashboard", "All at a glance", "security-high-symbolic"),
-            ("firewall", "Firewall", "Who may come in", "network-server-symbolic"),
-            ("permissions", "App permissions", "Files, camera, network", "preferences-desktop-apps-symbolic"),
-            ("apparmor", "AppArmor", "Confined programs", "view-list-symbolic"),
-            ("boot", "Secure Boot", "How it started", "media-playback-start-symbolic"),
-            ("kernel", "Kernel", "Protections in force", "preferences-system-symbolic"),
-            ("encryption", "Encryption", "Drives and passwords", "drive-harddisk-symbolic"),
-            ("updates", "Security updates", "Signed, every day", "software-update-available-symbolic"),
-            ("holes", "Vulnerabilities", "Holes with a repair", "dialog-warning-symbolic"),
-            ("privacy", "Privacy", "Camera, microphone, traces", "ashref-privacy-symbolic"),
-            ("events", "Events", "What has happened", "document-open-recent-symbolic"),
-            ("integrity", "System files", "Are they unchanged", "folder-documents-symbolic"),
-            ("recovery", "Backup and recovery", "Ways back", "document-revert-symbolic"),
-            ("audit", "Audit", "Every question, answered", "edit-find-symbolic")]
+# ident, name, a sentence for somebody who has never heard of it
+SECTIONS = {
+    "firewall": ("Who may come in", "The firewall is the door of this computer. While it is on, nobody in the network comes in unless you open a door yourself."),
+    "traffic": ("Who goes out", "The programs of yours that are talking to the internet now."),
+    "privacy": ("Camera, microphone, files", "Who may see you, hear you, read your files or go online. Off means off."),
+    "permissions": ("Apps from the Store", "Each of them lives in a box of its own. Here you see what it may reach outside."),
+    "updates": ("Updates", "They repair faults that others could use. Leave them on, and you have nothing to do."),
+    "holes": ("What waits", "Faults that are known, and that an update closes."),
+    "watch": ("Watching now", "If a program suddenly spoils many of your documents, it is halted, and you are asked."),
+    "events": ("What happened", "Wrong passwords, USB devices, and what ran as administrator."),
+    "entry": ("Password and lock", "What stands between a stranger and what is yours."),
+    "recovery": ("Ways back", "If something goes wrong, you can go back to how it was."),
+    "checks": ("Protections", "Every protection, and whether it is on. Read from the running system."),
+    "encryption": ("Encryption", "An encrypted drive can't be read by whoever takes it out of the computer."),
+    "boot": ("Secure Boot", "How this computer started, and who checked it."),
+    "apparmor": ("AppArmor", "Limits for programs, which hold even when somebody has broken into one."),
+    "kernel": ("Kernel", "Protections in the innermost part of the system."),
+    "integrity": ("System files", "Whether the files of the system are still as they were delivered."),
+    "audit": ("Audit", "Many questions about this computer, each with an answer and a report to keep."),
+}
+# The menu on the first page: the sections of a tile, its name, symbol and colour
+AREAS = [(("firewall", "traffic"), "Internet", "network-wireless-symbolic", "sky"),
+         (("privacy", "permissions"), "Camera and apps", "camera-web-symbolic", "mint"),
+         (("updates", "holes"), "Updates", "software-update-available-symbolic", "lilac"),
+         (("watch", "events"), "Unusual activity", "ashref-pulse-symbolic", "lilac"),
+         (("entry",), "Password and lock", "ashref-key-symbolic", "mint"),
+         (("recovery",), "Backup", "document-revert-symbolic", "lilac")]
+EXPERT = [(("checks", "audit"), "All checks", "object-select-symbolic", "Every question, answered"), (("encryption",), "Encryption", "drive-harddisk-symbolic", "The drive"),
+          (("boot",), "Secure Boot", "media-playback-start-symbolic", "How it started"), (("apparmor",), "AppArmor", "view-list-symbolic", "Limits for programs"),
+          (("kernel",), "Kernel", "ashref-chip-symbolic", "The innermost part"), (("integrity",), "System files", "folder-documents-symbolic", "Are they unchanged?")]
 MARK = {"CRITICAL": ("!!", "attention"), "HIGH": ("!", "attention"), "MEDIUM": ("!", "attention"), "LOW": ("i", "info"), "INFORMATIONAL": ("i", "info")}
 KINDS = {"sign-in": "Signing in", "administrator": "Run as administrator", "accounts": "Accounts", "confined": "Confined programs", "firewall": "Firewall", "usb": "USB devices", "updates": "Updates"}
 
@@ -80,7 +100,19 @@ def note_row(text: str) -> Adw.ActionRow:
     return Adw.ActionRow(title=text)
 
 
-class Dashboard(Section):
+class Entry(Section):
+    def build(self):
+        self.rows = Rows(self.group("Now"))
+        g = self.group("Change it")
+        for title, text, page in (("Password and lock", "Your password, the fingerprint, and what the locked screen shows", "lock"), ("Screen and sleep", "How long the screen stays on when nobody is there", "sleep"), ("Accounts", "Who may sign in here", "users")):
+            action(g, title, text, "Open", lambda page=page: self.app.open_page(page))
+        action(g, "Your saved passwords", "The vault keeps them encrypted with a password only you know", "Open the vault", lambda: subprocess.Popen(["ashref-app", "vault"]))
+
+    def shown(self):
+        self.read(self.rows, lambda: read_checks(self.settings), lambda found: self.rows.set([check_line(c) for k in ("lock", "account", "lockout", "ask") for c in found if c.key == k]))
+
+
+class Checks(Section):
     def build(self):
         g = self.group("This computer", "Read from the running system each time this page opens")
         self.head = Adw.ActionRow(title="Checking…")
@@ -286,6 +318,114 @@ class Events(Section):
         self.read(self.rows, lambda: system.ashrefd("GetSecurityEvents", "i", self.days), got)
 
 
+class Watch(Section):
+    """What the watcher of the desktop has reported (ashref.shell.shield), and what is asked about."""
+    SIGNS = {"spoil": ("!!", "attention"), "keyboard": ("i", "info"), "start": ("i", "info"), "lease": ("i", "info")}
+    STATES = {"halted": "Halted. It waits for you", "ended": "You ended it", "allowed": "You let it go on"}
+
+    def build(self):
+        self.log, self.timer, self.last = shield.Log(), 0, None
+        self.waiting = Rows(self.group("Halted", "These programs do nothing until you decide."))
+        g = self.group("Watching now", "It sees what happens, and is no virus scanner: it knows no harmful program by its name.")
+        self.switch(g, "shield.brake", "Brake for spoiled documents", "Halts a program that turns many of your documents into something unreadable within seconds, and asks you. The first files are lost before it is noticed: a backup stays necessary")
+        self.switch(g, "shield.starts", "What starts by itself", "Says when something is added to what runs when you sign in or open a terminal")
+        self.switch(g, "shield.keyboards", "New keyboards", "Says when a keyboard is plugged in that this computer hasn't seen before")
+        self.odd = Rows(self.group("Unusual places", "Programs that run now from folders where programs are rarely put. Often harmless, such as something you are building yourself."))
+        self.rows = Rows(self.group("What was reported", "The last 30 days, kept only on this computer", button(label="Clear", tip="Clear the list", click=self.forget, css=("flat",))))
+
+    def shown(self):
+        self.look()
+        self.timer = self.timer or GLib.timeout_add_seconds(3, self.look)
+
+    def hidden(self):
+        if self.timer:
+            GLib.source_remove(self.timer)
+            self.timer = 0
+
+    def look(self) -> bool:
+        def got(both):
+            items, odd = both
+            state = (both, [shield.still(e) for e in items if e["state"] == "halted"])
+            if state == self.last:                       # rows that are replaced would lose the pointer and the keyboard
+                return
+            self.last = state
+            halted = [e for e in items if e["state"] == "halted" and shield.still(e)]
+            self.waiting.set([self.question(e) for e in halted])
+            self.waiting.group.set_visible(bool(halted))
+            self.odd.set([line(os.path.basename(o["path"]), f"{o['why']} · {o['path']}", "i") for o in odd] or [line("None", "Every program of your account runs from a usual place", "✓", security.GOOD)])
+            rows = []
+            for e in reversed(items):
+                what = "It has ended" if e["state"] == "halted" and e not in halted else self.STATES.get(e["state"], "")
+                rows.append(line(e["title"], " · ".join(x for x in (time.strftime("%a %d %b, %H:%M", time.localtime(e["at"])), what, e["text"]) if x), *self.SIGNS.get(e["kind"], ("i", "info"))))
+            self.rows.set(rows[:60] or [line("Nothing was reported", "", "✓", security.GOOD)])
+        run_async(lambda: (self.log.load(), shield.unusual()), got, lambda e: self.app.error("The list couldn't be read", e))
+        return True
+
+    def question(self, e: dict) -> Adw.ActionRow:
+        row = line(e["title"], e["text"], "!!", "attention")
+        for words, verb, css in (("Show files", None, ()), ("Let it go on", "allow", ()), ("End it", "end", ("destructive-action",))):
+            b = button(label=words, css=css, click=lambda verb=verb: self.tell(e, verb) if verb else self.files(e))
+            b.set_valign(Gtk.Align.CENTER)
+            row.add_suffix(b)
+        return row
+
+    def tell(self, e: dict, verb: str):
+        """The desktop decides it, as it also tells the watcher; without the desktop it is done here."""
+        done = subprocess.run(["busctl", "--user", "call", "org.ashrefos.Shell", "/org/ashrefos/Shell", "org.ashrefos.Shell", "Do", "s", f"shield {verb} {e['id']}"], capture_output=True, timeout=5, check=False)
+        if done.returncode:
+            self.log.settle(e["id"], "ended" if verb == "end" else "allowed")
+        GLib.timeout_add(300, lambda: self.look() and False)
+
+    def files(self, e: dict):
+        rows = Gtk.ListBox(css_classes=["boxed-list"], selection_mode=Gtk.SelectionMode.NONE, valign=Gtk.Align.START)
+        for f in e["files"][:200]:
+            rows.append(line(os.path.basename(f), os.path.dirname(f)))
+        view = Adw.ToolbarView(content=Gtk.ScrolledWindow(child=box(rows, vertical=True, margin_top=6, margin_bottom=18, margin_start=18, margin_end=18), hscrollbar_policy=Gtk.PolicyType.NEVER))
+        view.add_top_bar(Adw.HeaderBar())
+        Adw.Dialog(title="Files that were changed", content_width=560, content_height=560, child=view).present(self.app.get_active_window())
+
+    def forget(self):
+        self.log.forget()
+        self.look()
+
+
+class Traffic(Section):
+    def build(self):
+        self.timer, self.last = 0, None
+        action(self.group("Who may"), "Internet for each application", "Take it from an application that doesn't need it, or give it for a while", "Privacy", lambda: self.app.open_page("privacy"))
+        self.rows = Rows(self.group("Connected now", "The applications of your account and how many connections each has. Programs of the system are not among them."))
+        self.rows.set([note_row("Reading…")])
+
+    def shown(self):
+        self.look()
+        self.timer = self.timer or GLib.timeout_add_seconds(3, self.look)
+
+    def hidden(self):
+        if self.timer:
+            GLib.source_remove(self.timer)
+            self.timer = 0
+
+    def look(self) -> bool:
+        def got(found):
+            if found == self.last:
+                return
+            self.last, rows = found, []
+            for x in found:
+                info = (find_app(x["app"]) if x["app"] else None) or find_app(x["name"]) or find_app(x["name"] + "-browser")
+                n = sum(x["to"].values())
+                said = [f"{n} connection{'s' * (n != 1)} to {len(x['to'])} address{'es' * (len(x['to']) != 1)}"] if n else []
+                if x["waits"]:
+                    said.append(f"waits on port{'s' * (len(x['waits']) != 1)} {', '.join(x['waits'][:6])}")
+                row = line(info.get_display_name() if info else x["name"], "; ".join(said))
+                row.set_tooltip_text("\n".join(sorted(x["to"])[:20]) or None)
+                if info and info.get_icon():
+                    row.add_prefix(Gtk.Image(gicon=info.get_icon(), pixel_size=28))
+                rows.append(row)
+            self.rows.set(rows or [line("Nothing is connected", "", "✓", security.GOOD)])
+        run_async(shield.network, got, lambda e: self.app.error("The connections couldn't be read", e))
+        return True
+
+
 class Integrity(Section):
     def build(self):
         g = self.group("The files of the system", "Compares every file that came with a package with the sum the package brought. It finds damage and changes; somebody who already is root could change the sums as well.")
@@ -364,13 +504,181 @@ def system_version() -> str:
     return GLib.get_os_info("VERSION_ID") or ""
 
 
+def look_around(settings) -> dict:
+    """What the first page needs and is read quickly."""
+    log, names = shield.Log().load(), ("camera", "microphone")
+    kept = None
+    if target := settings.get("backup.target"):
+        try:
+            had = Backup(Path(target)).snapshots()
+            kept = max(0.0, time.time() - had[-1].created) if had else None
+        except Exception:                                # the drive isn't there: then nothing is known of it
+            kept = None
+    return {"checks": read_checks(settings), "halted": sum(e["state"] == "halted" and shield.still(e) for e in log), "reports": len(log),
+            "off": tuple(n for n in names if not sensors.is_on(n)), "users": tuple(w["name"] for w in [*sensors.watching(), *sensors.listening()]),
+            "backup": kept, "lock_after": security.locks_after(settings)}
+
+
+class Tile(Gtk.Button):
+    """A large key of the menu: a symbol, a name, and how it stands."""
+
+    def __init__(self, title: str, icon: str, hue: str, words: str, click):
+        self.title = title
+        self.words = label(words, "hub-under", ellipsize=Pango.EllipsizeMode.END, xalign=0)
+        self.state = Gtk.Label(css_classes=["nx-state"], valign=Gtk.Align.START, halign=Gtk.Align.END, hexpand=True, opacity=0)
+        top = box(box(Gtk.Image(icon_name=icon, pixel_size=24), css=("hub-sign",), valign=Gtk.Align.CENTER), self.state)
+        super().__init__(child=box(top, box(vexpand=True), label(title, "hub-title", ellipsize=Pango.EllipsizeMode.END, xalign=0), self.words, vertical=True, spacing=3),
+                         css_classes=["raised", "hub-stat", "sec-tile", f"hue-{hue}"], hexpand=True)
+        self.connect("clicked", lambda _b: click())
+        self.say(words)
+
+    def say(self, words: str, state: str = ""):
+        self.words.set_label(words)
+        self.state.set_opacity(1 if state in (security.GOOD, security.ATTENTION) else 0)          # its place stays, so that nothing moves
+        self.state.set_label("!" if state == security.ATTENTION else "✓")
+        self.state.set_css_classes(["nx-state", state] if state else ["nx-state"])
+        self.update_property([Gtk.AccessibleProperty.LABEL], [f"{self.title}. {words}"])
+
+
+class Menu(Gtk.ScrolledWindow):
+    """A page of tiles, as many side by side as there is room for."""
+
+    def __init__(self, *above, tiles: list[Tile], below=()):
+        self.tiles = tiles
+        self.grid = Gtk.Grid(column_spacing=14, row_spacing=14, column_homogeneous=True, row_homogeneous=True)
+        super().__init__(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True, child=box(*above, self.grid, *below, vertical=True, spacing=16, css=("hub", "sec-home")))
+        self.columns(3)
+
+    def columns(self, n: int):
+        for t in self.tiles:
+            if t.get_parent():
+                self.grid.remove(t)
+        for i, t in enumerate(self.tiles):
+            self.grid.attach(t, i % n, i // n, 1, 1)
+
+
+class Home:
+    """The first page."""
+
+    def __init__(self, app):
+        self.app, self.busy, self.last, self.facts, self.late = app, False, 0.0, None, (None, None)
+        self.emblem = Gtk.Image(icon_name="security-high-symbolic", pixel_size=46)
+        self.round = box(self.emblem, css=("sec-emblem",), valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER)
+        self.emblem.set_hexpand(True)
+        self.round.set_hexpand(False)                    # else the middle of the picture would widen the round, and push the words away
+        self.title, self.text = label("Looking around…", "hub-hello", wrap=True, xalign=0), label("This takes a moment.", "hub-sub", wrap=True, xalign=0)
+        self.again = button(label="Check again", click=self.shown, css=("hub-act",))
+        self.again.set_valign(Gtk.Align.CENTER)
+        head = box(self.round, box(self.title, self.text, vertical=True, spacing=4, valign=Gtk.Align.CENTER, hexpand=True), self.again, spacing=22, css=("raised", "hub-card", "sec-head"))
+        self.todo, self.hints = box(vertical=True, spacing=10, visible=False), box(vertical=True, spacing=10, visible=False)
+        self.tiles = {s[0]: Tile(name, icon, hue, "Looking…", lambda s=s: app.open_page(s[0])) for s, name, icon, hue in AREAS}
+        more = Gtk.Button(css_classes=["raised", "hub-card", "sec-more"], child=box(Gtk.Image(icon_name="preferences-system-symbolic", pixel_size=20),
+                          box(label("For experts", "hub-part", xalign=0), label("The drive, the start, the kernel, and an audit. You never have to go there.", "hub-under", xalign=0, wrap=True), vertical=True, spacing=2, hexpand=True),
+                          Gtk.Image(icon_name="go-next-symbolic"), spacing=16))
+        more.connect("clicked", lambda _b: app.open_page("expert"))
+        self.view = Menu(head, self.todo, tiles=list(self.tiles.values()), below=(more, self.hints))
+
+    def shown(self):
+        if self.busy:
+            return
+        self.busy, self.last = True, time.monotonic()
+        self.again.set_sensitive(False)
+
+        def got(facts):
+            self.facts = facts
+            self.show()
+
+            def later(both):                             # the lists of the updates take a second or two
+                self.late = both
+                self.show()
+                done()
+            run_async(lambda: (guardian.waiting(), guardian.lists_age()), later, lambda _e: done())
+
+        def done():
+            self.busy = False
+            self.again.set_sensitive(True)
+
+        def failed(e):
+            self.app.log.warning("the first page: %s", e)
+            self.title.set_label("This couldn't be read")
+            self.text.set_label(str(e))
+            done()
+        run_async(lambda: look_around(self.app.settings), got, failed)
+
+    def hidden(self):
+        pass
+
+    def show(self):
+        f = plain.front(**self.facts, waiting=self.late[0], age=self.late[1])
+        self.title.set_label(f.title)
+        self.text.set_label(f.text)
+        self.round.set_css_classes(["sec-emblem", f.state])
+        self.emblem.set_from_icon_name({security.GOOD: "security-high-symbolic", security.ATTENTION: "dialog-warning-symbolic"}.get(f.state, "security-high-symbolic"))
+        for ident, (words, state) in f.areas.items():
+            self.tiles[ident].say(words, state)
+        self.fill(self.todo, f.todos, "", "!", "attention")
+        self.fill(self.hints, f.hints, "Could be stronger", "i", "info")
+
+    def fill(self, place, items, title: str, sign: str, state: str):
+        if getattr(place, "items", None) == items:       # rows that are replaced would lose the pointer and the keyboard
+            return
+        place.items = items
+        clear(place)
+        if title and items:
+            place.append(label(title, "hub-title", xalign=0, margin_start=6, margin_top=6))
+        for t in items:
+            b = button(label=t.button, click=lambda t=t: self.go(t), css=("suggested-action",) if state == "attention" else ())
+            b.set_valign(Gtk.Align.CENTER)
+            place.append(box(mark(sign, state), box(label(t.title, "hub-part", xalign=0, wrap=True), label(t.text, "hub-under", xalign=0, wrap=True), vertical=True, spacing=2, hexpand=True), b, spacing=14, css=("raised", "hub-card")))
+        place.set_visible(bool(items))
+
+    def go(self, t: plain.Todo):
+        calls = {"firewall-on": ("SetFirewallEnabled", "The firewall wasn't changed"), "updates-on": ("SetAutomaticUpdates", "The updates weren't changed")}
+        if t.go in calls:
+            method, what = calls[t.go]
+            Page.run(self, lambda: system.ashrefd(method, "b", True), what=what, after=self.shown)
+        elif t.go == "store":
+            subprocess.Popen(["ashref-app", "store"])
+        else:
+            self.app.open_page(t.go)
+
+
+class Place(Gtk.Box):
+    """What lies behind a tile: a heading in plain words, and its sections side by side as keys if there is more than one."""
+
+    def __init__(self, app, title: str, sections: tuple):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6, css_classes=["sec-place"])
+        self.app, self.sections, self.now = app, sections, None
+        self.about = label("", "hub-sub", wrap=True, xalign=0, margin_start=12, margin_end=12)
+        self.append(label(title, "set-title", xalign=0, wrap=True, margin_start=12))
+        self.append(self.about)
+        self.keys = None
+        if len(sections) > 1:
+            self.keys = Strip(app.open_page, "text", css=("chips",), spacing=8)
+            self.keys.fill([(s, SECTIONS[s][0], "") for s in sections])
+            self.append(box(Reel(self.keys), css=("chip-row",)))
+        self.stack = Gtk.Stack(vexpand=True, hexpand=True)
+        self.append(self.stack)
+
+    def choose(self, ident: str):
+        if self.stack.get_child_by_name(ident) is None:
+            self.stack.add_named(self.app.section(ident), ident)
+        if self.now and self.now != ident and motion.on(self.app.settings, "pages"):
+            motion.travel(self.stack, "ahead" if self.sections.index(ident) > self.sections.index(self.now) else "back")
+        self.now = ident
+        self.stack.set_visible_child_name(ident)
+        self.about.set_label(SECTIONS[ident][1])
+        if self.keys:
+            self.keys.choose(ident)
+
+
 class SecurityApp(AshrefApp):
     name = "Security"
-    size = (1100, 740)
+    size = (1020, 760)
 
     def __init__(self):
         super().__init__(flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
-        self.pages, self.current = {}, None
+        self.pages, self.places, self.current = {}, {}, None
         self.add_main_option("page", ord("p"), GLib.OptionFlags.NONE, GLib.OptionArg.STRING, "Open this section", "ID")
 
     def title(self):
@@ -384,23 +692,36 @@ class SecurityApp(AshrefApp):
         return 0
 
     def build(self):
-        self.classes = {"dashboard": Dashboard, "firewall": Firewall, "permissions": Permissions, "apparmor": AppArmor, "boot": Boot, "kernel": Kernel, "encryption": Encryption, "updates": system_pages.Updates,
-                        "holes": Holes, "privacy": privacy_pages.Privacy, "events": Events, "integrity": Integrity, "recovery": Recovery, "audit": Audit}
-        self.heading = label("", "set-title", xalign=0, ellipsize=Pango.EllipsizeMode.END, margin_start=12)
-        self.stack = Gtk.Stack(vexpand=True)
-        self.frame = Frame(self, "Security Center", box(self.heading, Gtk.Separator(css_classes=["set-line"]), self.stack, vertical=True, spacing=8), Adw.HeaderBar(show_title=False), self.open_page)
-        self.frame.set_items([(i, t, icon) for i, t, _a, icon in SECTIONS], {i: a for i, _t, a, _icon in SECTIONS})
-        w = self.window(self.frame, None)
-        self.open_page("dashboard")
+        self.classes = {"firewall": Firewall, "permissions": Permissions, "apparmor": AppArmor, "boot": Boot, "kernel": Kernel, "encryption": Encryption, "updates": system_pages.Updates, "holes": Holes, "watch": Watch,
+                        "traffic": Traffic, "privacy": privacy_pages.Privacy, "events": Events, "integrity": Integrity, "recovery": Recovery, "audit": Audit, "entry": Entry, "checks": Checks}
+        self.pages, self.places, self.current = {}, {}, None
+        self.home = Home(self)
+        self.experts = Menu(box(label("For experts", "hub-hello", xalign=0), label("Nothing here has to be done. It shows how the system protects itself, line by line.", "hub-sub", wrap=True, xalign=0), vertical=True, spacing=4, margin_start=6),
+                            tiles=[Tile(name, icon, "mint", words, lambda s=s: self.open_page(s[0])) for s, name, icon, words in EXPERT])
+        self.nav = Adw.NavigationView(animate_transitions=motion.on(self.settings, "pages"))
+        self.nav.add(self.leaf("dashboard", "Security Center", self.home.view))
+        self.nav.connect("notify::visible-page", lambda *_: self.moved())
+        w = self.window(self.nav, None)
+        for width, n in ((820, 2), (520, 1)):
+            narrow = Adw.Breakpoint.new(Adw.BreakpointCondition.parse(f"max-width: {width}px"))
+            narrow.connect("apply", lambda _b, n=n: self.columns(n))
+            narrow.connect("unapply", lambda *_: self.columns(3))
+            w.add_breakpoint(narrow)
+        w.connect("notify::is-active", lambda w, _p: w.is_active() and self.current == "dashboard" and time.monotonic() - self.home.last > 5 and self.home.shown())
+        self.moved()
         return w
 
-    def open_page(self, ident: str):
-        """A section of this window; any other name is a page of Settings."""
-        if ident not in self.classes:
-            subprocess.Popen(["ashref-app", "settings", "--page", ident])
-            return
-        if self.current and self.current != ident:
-            self.pages[self.current].hidden()
+    def columns(self, n: int):
+        for menu in (self.home.view, self.experts):
+            menu.columns(n)
+        self.home.again.set_visible(n > 1)               # on a small window the words need the room; it looks by itself as well
+
+    def leaf(self, tag: str, title: str, content: Gtk.Widget) -> Adw.NavigationPage:
+        view = Adw.ToolbarView(content=content)
+        view.add_top_bar(Adw.HeaderBar(show_title=False))
+        return Adw.NavigationPage(child=view, title=title, tag=tag)
+
+    def section(self, ident: str) -> Gtk.Widget:
         if ident not in self.pages:
             try:
                 page = self.classes[ident](self)
@@ -409,13 +730,46 @@ class SecurityApp(AshrefApp):
                 page = Adw.StatusPage(icon_name="dialog-error-symbolic", title="This section couldn't be opened", description=str(e))
                 page.shown = page.hidden = lambda: None
             self.pages[ident] = page
-            self.stack.add_named(page, ident)
+        return self.pages[ident]
+
+    def place(self, sections: tuple, title: str) -> Adw.NavigationPage:
+        if sections not in self.places:
+            self.places[sections] = self.leaf(sections[0], title, Place(self, title, sections))
+        return self.places[sections]
+
+    def open_page(self, ident: str):
+        """A section of this window; any other name is a page of Settings."""
+        path = [self.nav.find_page("dashboard")]
+        if area := next(((s, name) for s, name, _icon, _hue in AREAS if ident in s), None):
+            path.append(self.place(*area))
+        elif ident == "expert" or ident in self.classes:
+            self.deep = getattr(self, "deep", None) or self.leaf("expert", "For experts", self.experts)
+            path += [self.deep, *(self.place(s, name) for s, name, _icon, _words in EXPERT if ident in s)]
+        elif ident != "dashboard":
+            subprocess.Popen(["ashref-app", "settings", "--page", ident])
+            return
+        if ident in self.classes:
+            path[-1].get_child().get_content().choose(ident)
+        now = list(self.nav.get_navigation_stack())
+        if now == path[:-1]:
+            self.nav.push(path[-1])
+        elif now != path:
+            self.nav.pop_to_page(path[-1]) if path[-1] in now else self.nav.replace(path)
+        self.moved()
+
+    def moved(self):
+        """Another page is in front: what read there again and again stops, and the new one reads."""
+        at = self.nav.get_visible_page()
+        inside = at.get_child().get_content() if at else None
+        ident = inside.now if isinstance(inside, Place) else at.get_tag() if at else None
+        if ident == self.current:
+            return
+        parts = {**self.pages, "dashboard": self.home}
+        if self.current in parts:
+            parts[self.current].hidden()
         self.current = ident
-        self.stack.set_visible_child_name(ident)
-        self.heading.set_label(next(t for i, t, _a, _icon in SECTIONS if i == ident))
-        self.frame.choose(ident)
-        self.frame.show_page()
-        self.pages[ident].shown()
+        if ident in parts:
+            parts[ident].shown()
 
 
 def main() -> int:

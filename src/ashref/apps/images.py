@@ -9,7 +9,7 @@ import gi
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import GdkPixbuf  # noqa: E402
 
-from ..core import fileops  # noqa: E402
+from ..core import fileops, paper  # noqa: E402
 from ..core.ui import Adw, Gdk, Gio, GLib, Gtk, AshrefApp, box, button, label, run_async  # noqa: E402
 
 SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg", ".tif", ".tiff", ".ico", ".avif"}
@@ -43,7 +43,7 @@ class Images(AshrefApp):
         self.b_next = button("go-next-symbolic", tip="Next (Right)", click=lambda: self.step(1))
         self.header.pack_start(self.b_prev); self.header.pack_start(self.b_next)
         menu = Gio.Menu()
-        for text, action in (("Set as wallpaper", "app.wallpaper"), ("Copy", "app.copy"), ("Save a rotated copy…", "app.save-copy"), ("Show in Files", "app.reveal"),
+        for text, action in (("Set as wallpaper", "app.wallpaper"), ("Copy", "app.copy"), ("Save a rotated copy…", "app.save-copy"), ("Print…", "app.print"), ("Show in Files", "app.reveal"),
                              ("Move to trash", "app.trash"), ("Full screen", "app.fullscreen")):
             menu.append(text, action)
         self.header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu, primary=True, tooltip_text="Menu"))
@@ -56,7 +56,7 @@ class Images(AshrefApp):
         for name, run, keys in (("open", self.open_dialog, ["<Control>o"]), ("next", lambda: self.step(1), ["Right", "space", "Page_Down"]),
                                 ("prev", lambda: self.step(-1), ["Left", "BackSpace", "Page_Up"]), ("zoom-in", lambda: self.set_zoom(self.zoom * 1.25), ["plus", "equal", "KP_Add"]),
                                 ("zoom-out", lambda: self.set_zoom(self.zoom / 1.25), ["minus", "KP_Subtract"]), ("fit", lambda: self.set_fit(True), ["f"]),
-                                ("actual", lambda: self.set_zoom(1.0), ["1", "<Control>0"]), ("rot-r", lambda: self.rotate(-90), ["r"]), ("rot-l", lambda: self.rotate(90), ["l"]),
+                                ("print", self.print, ["<Control>p"]), ("actual", lambda: self.set_zoom(1.0), ["1", "<Control>0"]), ("rot-r", lambda: self.rotate(-90), ["r"]), ("rot-l", lambda: self.rotate(90), ["l"]),
                                 ("fullscreen", self.toggle_fullscreen, ["F11"]), ("leave", lambda: w.is_fullscreen() and self.toggle_fullscreen(), ["Escape"]),
                                 ("trash", self.trash, ["Delete"]), ("wallpaper", self.wallpaper, []), ("copy", self.copy, ["<Control>c"]),
                                 ("save-copy", self.save_copy, []), ("reveal", self.reveal, [])):
@@ -76,6 +76,9 @@ class Images(AshrefApp):
         if self.pending:
             self.open_path(self.pending)
         return w
+
+    def holds(self, _window):
+        return [self.current().absolute().as_uri()] if self.current() else []
 
     def do_open(self, files, _n, _hint):
         path = next((Path(f.get_path()) for f in files if f.get_path()), None)
@@ -195,6 +198,10 @@ class Images(AshrefApp):
         if self.pixbuf:
             self.get_active_window().get_clipboard().set_texture(Gdk.Texture.new_for_pixbuf(self.pixbuf))
             self.toast("Image copied")
+
+    def print(self):
+        if self.pixbuf:
+            paper.picture(self, self.pixbuf, self.current().name)
 
     def save_copy(self):
         path = self.current()

@@ -15,3 +15,5 @@ Restart=on-failure
 RestartMode=direct
 RestartSec=1
 TimeoutStopSec=5
+# It says every 20 seconds that it still answers (ashref.shell.main alive). The computer's sleep doesn't count.
+WatchdogSec=120

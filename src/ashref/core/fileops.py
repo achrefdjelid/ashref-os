@@ -172,6 +172,15 @@ def rename(path: Path, name: str) -> Path:
     return target
 
 
+def now_called(path: Path, renamed: dict[str, Path]) -> Path:
+    """The file a listing still shows under its old name, a moment after it got a new one. A file that is there is always meant itself."""
+    seen = set()
+    while not os.path.lexists(path) and str(path) in renamed and str(path) not in seen:
+        seen.add(str(path))
+        path = renamed[str(path)]
+    return path
+
+
 def name_launcher(path: Path, name: str) -> None:
     """Change the name a .desktop file shows. The file keeps its own name, its owner and whether it may be started."""
     name = " ".join(name.split())

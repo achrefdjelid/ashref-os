@@ -6,12 +6,15 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import threading
 import types
 import unittest
 from pathlib import Path
 from unittest import mock
+
+sys.path.insert(0, os.environ.get("ASHREF_CODE") or str(Path(__file__).resolve().parents[2] / "src"))
 
 from ashref.core import config, memos, recording, wfconfig
 
@@ -135,13 +138,13 @@ class Rest(Temp):
             m.rename(gone, "Idea")
         self.assertEqual(m.list(), [])
 
-    def test_the_glass_leaves_out_the_dimmer_and_the_selection(self):
+    def test_the_glass_leaves_out_the_dimmer_the_island_and_the_selection(self):
         s = config.Settings(self.dir / "settings.json")
         for bent, section, key in ((True, "ashref-glass", "views"), (False, "blur", "blur_by_default")):
             c = configparser.ConfigParser(interpolation=None, strict=False)
             with mock.patch.object(wfconfig, "bends", return_value=bent):
                 c.read_string(wfconfig.render(s))
-            self.assertIn('type is "overlay" & !(app_id is "ashref-dimmer") & !(app_id is "selection")', c[section][key])
+            self.assertIn('type is "overlay" & !(app_id is "ashref-dimmer") & !(app_id is "ashref-island") & !(app_id is "selection")', c[section][key])
 
     def test_no_lock_and_no_sleep_during_a_recording(self):
         """The commands swayidle gets are run with a stand-in for python, which says whether the screen is recorded."""

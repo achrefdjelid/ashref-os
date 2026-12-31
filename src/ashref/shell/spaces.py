@@ -8,7 +8,7 @@ import json
 import time
 from pathlib import Path
 
-from ..core import focus, paths, spaces, ui
+from ..core import flow, focus, paths, spaces, ui
 from ..core.ui import Gio, GLib
 
 APP = "org.ashrefos.Workspace"
@@ -59,10 +59,21 @@ class Keeper:
         for bars in self.shell.bars.values():
             for bar in bars:
                 bar.load_spaces()
+        self.shell.island.timer()
 
     def minute(self):
         if self.now["current"]:
             spaces.add_time(self.now["current"])
+
+    def for_project(self, folder: Path) -> spaces.Space:
+        """A space with the folder of a new project in it, and an editor and a terminal beside."""
+        s = self.store.new("create", folder.name, self.shell.settings.get("workspaces.count"), lambda app: (i := ui.find_app(app)) and i.get_id())
+        s.apps, s.files = [i.get_id() for a in ("code", "org.ashrefos.Editor", "org.ashrefos.Terminal") if (i := ui.find_app(a)) and i.get_id()], [str(folder)]
+        if "code.desktop" in s.apps:
+            s.apps = [a for a in s.apps if a != "org.ashrefos.Editor.desktop"]
+        self.store.save(s)
+        self.look()
+        return s
 
     # -- what can be asked
     def do(self, action: str):
@@ -103,6 +114,11 @@ class Keeper:
         self.shell.windows.reload()
         self.look()
         running, argv = {v["app-id"].lower() for v in self.on_desk(space)}, []
+        kept = flow.read_windows().get(space.id, []) if space.keep and not running else []         # as it was left
+        if kept:
+            self.shell.flow.bring(kept, space.desk)
+            running |= {w["app"].lower() for w in kept}
+        held = {u for w in kept for u in w["holds"]}
         for name in space.apps:
             info = ui.find_app(name)
             names = {name.lower().removesuffix(".desktop"), ((info.get_startup_wm_class() if hasattr(info, "get_startup_wm_class") else None) or "").lower()} if info else set()
@@ -112,6 +128,8 @@ class Keeper:
             GLib.timeout_add(250 * i, lambda info=info: self.shell.launch(info) or False)
         wait = 250 * len(argv) + 300
         for uri in [Path(f).as_uri() for f in space.files if Path(f).is_absolute() and Path(f).exists()] + space.sites:
+            if uri in held or uri.rstrip("/") in {u.rstrip("/") for u in held}:
+                continue
             GLib.timeout_add(wait, lambda uri=uri: self.shell.open_uri(uri) or False)
             wait += 250
 
@@ -124,11 +142,18 @@ class Keeper:
         return [v for v in self.shell.windows.views.values() if v.get("output-id") == at[0] and spaces.desk_of(v["geometry"], at[1] - 1, screen["geometry"]["width"]) == min(space.desk, at[2])]
 
     def close(self, space):
-        """Ask every window there to close. One with unsaved work asks the person first, as always."""
+        """Ask every window there to close. One with unsaved work asks the person first, as always. How they lay is kept before."""
         self.shell.windows.reload()
-        for v in self.on_desk(space):
-            if v["app-id"] != APP:
-                self.shell.windows.close(v["id"])
+        there = {v["id"] for v in self.on_desk(space) if v["app-id"] != APP}
+
+        def ready(held):
+            try:
+                flow.keep_windows(space.id, self.shell.flow.windows(held, there) if space.keep else [])
+            except OSError as e:
+                self.shell.log.warning("spaces: %s", e)
+            for ident in there:
+                self.shell.windows.close(ident)
+        self.shell.flow.gather(ready)
         self.now["open"] = [i for i in self.now["open"] if i != space.id]
         if self.now["timer"] and self.now["timer"]["space"] == space.id:
             self.now["timer"] = None

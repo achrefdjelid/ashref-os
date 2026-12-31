@@ -31,6 +31,7 @@ SIZE, SHA256 = 1_756_992_961, "48dae470e2cf4a5d42d36dcf8a9364facef4bd277bf2a7a5e
 HOME = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "ashref/ollama"
 STATE = paths.STATE / "ollama.json"
 UNIT, JOB = "ashref-ollama.service", "ashref-ollama-get.service"
+SOCKET, DOOR = "ashref-ollama.socket", "ashref-ollama-door.service"      # the socket is always there, the other two while somebody asks
 URL = "http://127.0.0.1:11434"
 GB = 1_000_000_000
 AGENT = {"User-Agent": "AshrefOS-assistant/4.3"}
@@ -161,7 +162,9 @@ def cancel() -> None:
 
 def switch(on: bool) -> None:
     """Turned off, the files stay and nothing of it runs."""
-    if not _ctl(*(("enable", "--now") if on else ("disable", "--now")), UNIT):
+    if not on:
+        _ctl("stop", DOOR, UNIT)
+    if not _ctl(*(("enable", "--now") if on else ("disable", "--now")), SOCKET):
         raise RuntimeError("The assistant's engine didn't start." if on else "The assistant's engine didn't stop.")
     for _ in range(60 if on else 0):
         if answers():
@@ -172,13 +175,26 @@ def switch(on: bool) -> None:
 
 
 def running() -> bool:
-    return _ctl("is-active", "--quiet", UNIT)
+    """Whether it answers when somebody asks. The engine itself only runs then, and ten minutes longer."""
+    return _ctl("is-active", "--quiet", SOCKET)
+
+
+def on_demand() -> bool:
+    """Up to 5.3.0 the engine ran from the sign-in on, asked or not. Where that is still so, it is changed once."""
+    old = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "systemd/user/default.target.wants" / UNIT
+    if not old.is_symlink():
+        return False
+    old.unlink()
+    _ctl("daemon-reload")
+    _ctl("stop", UNIT)
+    return _ctl("enable", "--now", SOCKET)
 
 
 def remove() -> None:
     """Take away the engine, its models and what was half downloaded."""
     _ctl("stop", JOB)
-    _ctl("disable", "--now", UNIT)
+    _ctl("disable", "--now", SOCKET)
+    _ctl("stop", DOOR, UNIT)
     shutil.rmtree(HOME, ignore_errors=True)
     STATE.unlink(missing_ok=True)
 

@@ -67,23 +67,35 @@ class Calendar:
                              str(c.get("DESCRIPTION", "")), repeat.removeprefix("FREQ=") if repeat.count("=") == 1 else repeat))
         return out
 
+    @staticmethod
+    def entry(e: Event) -> icalendar.Event:
+        c = icalendar.Event()
+        c.add("uid", e.uid)
+        c.add("dtstamp", dt.datetime.now(dt.timezone.utc))
+        c.add("summary", e.title)
+        c.add("dtstart", e.start.date() if e.all_day else e.start)
+        c.add("dtend", e.end.date() if e.all_day else e.end)
+        if e.notes:
+            c.add("description", e.notes)
+        if e.repeat:
+            rule = e.repeat if "=" in e.repeat else f"FREQ={e.repeat}"
+            c.add("rrule", icalendar.vRecur.from_ical(rule))
+        return c
+
+    def one(self, e: Event, when: dt.datetime) -> str:
+        """This appointment alone, for a phone: at the time of this occurrence, without what a small code has no room for."""
+        once = Event(e.uid, e.title, when, when + (e.end - e.start), e.all_day, e.notes[:300], "")
+        entry = self.entry(once)
+        for name in ("uid", "dtstamp"):                  # a phone gives it its own; without them the squares of the code are half as many
+            entry.pop(name, None)
+        return entry.to_ical().decode().strip()
+
     def dump(self) -> bytes:
         cal = icalendar.Calendar()
         cal.add("prodid", "-//Ashref OS//Calendar//EN")
         cal.add("version", "2.0")
         for e in self.events.values():
-            c = icalendar.Event()
-            c.add("uid", e.uid)
-            c.add("dtstamp", dt.datetime.now(dt.timezone.utc))
-            c.add("summary", e.title)
-            c.add("dtstart", e.start.date() if e.all_day else e.start)
-            c.add("dtend", e.end.date() if e.all_day else e.end)
-            if e.notes:
-                c.add("description", e.notes)
-            if e.repeat:
-                rule = e.repeat if "=" in e.repeat else f"FREQ={e.repeat}"
-                c.add("rrule", icalendar.vRecur.from_ical(rule))
-            cal.add_component(c)
+            cal.add_component(self.entry(e))
         return cal.to_ical()
 
     def save(self) -> None:

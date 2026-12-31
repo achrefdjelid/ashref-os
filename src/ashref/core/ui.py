@@ -214,6 +214,8 @@ def scrap(widget: Gtk.Widget) -> None:
     parts, todo = [], [widget]
     while todo:
         w = todo.pop()
+        if w.__gtype__.name == "GtkTooltipWindow":       # the one bubble of the whole program hangs in the window that showed it last
+            continue
         if w.__gtype__.name not in ("GtkPopoverContent", "GtkScrollbar"):      # GTK's own, like the insides of a switch: only it can take them apart
             parts.append(w)
         if isinstance(w, WHOLE):
@@ -310,6 +312,9 @@ def steady(w: Gtk.Window) -> None:
 ROOMY = 1240          # from this width on a window shows everything a little larger
 
 
+HOLDS = '<node><interface name="org.ashrefos.Holds"><method name="Now"><arg type="a(sas)" direction="out"/></method><method name="Here"><arg type="as" direction="out"/></method></interface></node>'
+
+
 class AshrefApp(Adw.Application):
     """Base class: application id, styling, standard shortcuts, error dialogs and toasts."""
     PREFIX = "org.ashrefos"
@@ -335,6 +340,41 @@ class AshrefApp(Adw.Application):
         self.action("quit", lambda: self.quit(), "<Control>q")
         self.action("close-window", lambda: (w := self.get_active_window()) and w.close(), "<Control>w")
         self.setup()
+
+    def do_dbus_register(self, bus, path):
+        """The desktop may ask what is open here, to be able to bring it back (ashref.core.flow)."""
+        if not Adw.Application.do_dbus_register(self, bus, path):
+            return False
+
+        def called(_c, _s, _p, _i, method, _args, call):
+            if method == "Here":
+                try:
+                    w = self.get_active_window()
+                    held = [str(u) for u in self.here(w)] if w is not None and self.holds(w) is not None else []
+                except Exception:
+                    self.log.exception("what is in front")
+                    held = []
+                call.return_value(GLib.Variant("(as)", (held,)))
+                return
+            try:
+                now = [(w.get_title() or "", [str(u) for u in held]) for w in self.get_windows() if (held := self.holds(w)) is not None]
+            except Exception:                            # an answer is never worth a fault in the application
+                self.log.exception("what is open")
+                now = []
+            call.return_value(GLib.Variant("(a(sas))", (now,)))
+        try:
+            bus.register_object("/org/ashrefos/Holds", Gio.DBusNodeInfo.new_for_xml(HOLDS).interfaces[0], called, None, None)
+        except GLib.Error as e:
+            self.log.info("holds: %s", e)
+        return True
+
+    def holds(self, window: Gtk.Window) -> list[str] | None:
+        """The addresses of the files, folders or pages in this window. None: the window is private, and nobody is told of it."""
+        return []
+
+    def here(self, window: Gtk.Window) -> list[str]:
+        """Of these, the one that is looked at now, to go on with it on the phone. Not asked for a private window."""
+        return (self.holds(window) or [])[:1]
 
     def title(self) -> str:
         return self.name

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Trial Run
+Comment=Let a program work on a copy of your files, then keep or throw away what it did
+Exec=ashref-app trial
+Icon=org.ashrefos.Security
+NoDisplay=true
+StartupWMClass=org.ashrefos.Trial
+Terminal=false

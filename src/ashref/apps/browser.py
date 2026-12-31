@@ -29,7 +29,7 @@ import gi
 gi.require_version("WebKit", "6.0")
 from gi.repository import WebKit  # noqa: E402
 
-from ..core import account, fileops, fonts, forms, liquid, spaces, startpage, theme, wfconfig  # noqa: E402
+from ..core import account, activity, fileops, fonts, forms, liquid, origin, spaces, startpage, theme, wfconfig  # noqa: E402
 from ..core import glprobe, paths  # noqa: E402
 from ..core.ui import Adw, Gdk, Gio, GLib, Gtk, AshrefApp, Pango, box, button, fit, label  # noqa: E402
 
@@ -846,19 +846,27 @@ class BrowserWindow(Adw.ApplicationWindow):
             if origin is not None and not getattr(origin, "shown", False) and self.tabs.get_page(origin) is not None:
                 self.start_page(origin)                    # a tab opened for a download has no page of its own to show
             return True
+        seen = activity.Activity("org.ashrefos.Browser", "Downloading")
+        view = download.get_web_view()
+        page = (view.get_uri() or "") if view is not None else ""
         def progress(dl, *_):
+            seen.tell(dl.get_estimated_progress(), fileops.human_size(dl.get_received_data_length()))
             bar.set_fraction(dl.get_estimated_progress())
             state.set_label(f"{fileops.human_size(dl.get_received_data_length())} · {dl.get_estimated_progress() * 100:.0f} %")
         def finished(dl):
+            seen.over()
             bar.set_visible(False); cancel.set_visible(False)
             dest = dl.get_destination()
             if dest and Path(dest).exists() and not getattr(dl, "broken", False):
                 state.set_label(f"Done · {fileops.human_size(Path(dest).stat().st_size)}")
+                if not self.private and self.app.settings.get("files.origin"):
+                    origin.write(dest, dl.get_request().get_uri() or "", page, "Browser", spaces.front_name())
                 opener.set_visible(True)
                 opener.connect("clicked", lambda *_: Gio.AppInfo.launch_default_for_uri(Path(dest).parent.as_uri(), None))
                 self.toast(f"Downloaded {Path(dest).name}", "Show", lambda: Gio.AppInfo.launch_default_for_uri(Path(dest).parent.as_uri(), None))
         def failed(dl, error):
             dl.broken = True
+            seen.over()
             state.set_label("Cancelled" if error.matches(WebKit.DownloadError.quark(), WebKit.DownloadError.CANCELLED_BY_USER) else f"Failed: {error.message}")
         download.connect("decide-destination", decide)
         download.connect("notify::estimated-progress", progress)
@@ -981,6 +989,17 @@ class Browser(AshrefApp):
             self.want_private = False
         else:
             w.present()
+
+    def holds(self, window):
+        if not isinstance(window, BrowserWindow) or window.private:
+            return None
+        pages = [window.tabs.get_nth_page(i).get_child().get_uri() or "" for i in range(window.tabs.get_n_pages())]
+        return [u for u in pages if u.startswith(("http://", "https://"))]
+
+    def here(self, window):
+        page = window.tabs.get_selected_page()
+        uri = page.get_child().get_uri() or "" if page else ""
+        return [uri] if uri.startswith(("http://", "https://")) else []
 
     def do_open(self, files, _n, _hint):
         self.setup()

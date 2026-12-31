@@ -1,6 +1,7 @@
 """Building blocks shared by the settings pages. Every row is bound to a real setting or a real system call."""
 from __future__ import annotations
 
+import subprocess
 from typing import Callable
 
 from ..core import system
@@ -100,6 +101,10 @@ class Page(Adw.PreferencesPage):
         return row, scale
 
     # -- work that talks to the system
+    @staticmethod
+    def tell_shell(action: str):
+        subprocess.Popen(["busctl", "--user", "call", "org.ashrefos.Shell", "/org/ashrefos/Shell", "org.ashrefos.Shell", "Do", "s", action], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
     def run(self, work: Callable, done: Callable | None = None, what: str = "That didn't work", after: Callable | None = None):
         """Run a system call off the main thread; show a dialog if it fails. `after` runs in both cases."""
         def ok(result):

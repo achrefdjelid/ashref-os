@@ -10,6 +10,7 @@ from pathlib import Path
 
 import cairo
 
+from ..core import handover
 from ..core.ui import Adw, Gdk, Gio, GLib, Gtk, AshrefApp, box, button, label, run_async
 from ..core.wayfire import Wayfire
 
@@ -290,6 +291,15 @@ class Screenshot(AshrefApp):
         for m in self.marks:
             draw_mark(cr, m, self.picture)
         out.write_to_png(str(path))
+
+    def here(self, _window):
+        if self.picture is None:
+            return []
+        if self.saved is None or self.marks:             # what is on the screen, drawn on or not saved yet
+            path = handover.spot(time.strftime("Screenshot %Y-%m-%d %H.%M.%S.png"))
+            self.finished(path)
+            return [path.as_uri()]
+        return [self.saved.absolute().as_uri()]
 
     def copy(self):
         if self.picture:

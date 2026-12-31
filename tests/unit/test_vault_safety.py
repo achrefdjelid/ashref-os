@@ -1,10 +1,14 @@
 """The vault: nothing may be lost, and nothing may leave the computer unasked."""
 import errno
+import os
+import sys
 import tempfile
 import types
 import unittest
 from pathlib import Path
 from unittest import mock
+
+sys.path.insert(0, os.environ.get("ASHREF_CODE") or str(Path(__file__).resolve().parents[2] / "src"))
 
 try:
     from ashref.core import vault

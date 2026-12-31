@@ -75,6 +75,10 @@ class Calculator(AshrefApp):
             self.entry.grab_focus_without_selecting()
         return False
 
+    def here(self, _window):
+        said, result = self.entry.get_text().strip(), self.result.get_label()
+        return [f"text:{said} = {result}" if said and said != result else f"text:{result}"]
+
     def copy(self):
         self.result.get_clipboard().set(self.result.get_label().replace("\u202f", "").replace("\u00a0", ""))
         self.toast("Result copied")

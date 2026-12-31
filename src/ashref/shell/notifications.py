@@ -4,9 +4,9 @@ from __future__ import annotations
 import html
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
-from ..core import calendar, focus, motion, ui
+from ..core import calendar, focus, motion, sensors, ui
 from ..core.picture import Picture
 from ..core.ui import Gdk, Gio, GLib, GObject, Gtk, Pango, box, button, label
 from . import glass
@@ -23,6 +23,7 @@ XML = """<node><interface name="org.freedesktop.Notifications">
 </interface></node>"""
 EXPIRED, DISMISSED, CLOSED = 1, 2, 3
 LIMIT = 100
+PATIENCE = 20           # seconds a message waits at most for somebody who types
 
 
 def raw_texture(image: tuple) -> Gdk.Texture | None:
@@ -58,6 +59,8 @@ class Note:
     run: dict = field(default_factory=dict)      # what the buttons of the shell's own notifications do
     own: bool = False                            # from the desktop itself
     count: int = 1                               # how often the same thing was said
+    category: str = ""                           # as the program calls it: "call.incoming"
+    line: object = None                          # the label with its words, where it is on the screen now
 
     @property
     def key(self) -> str:
@@ -70,8 +73,11 @@ class Notifications(GObject.Object):
     def __init__(self, shell):
         super().__init__()
         self.shell, self.history, self.bus, self.next = shell, [], None, 1
-        self.popups: Popups | None = None
+        self.popups = None                       # who shows them: the island, or the cards on the right
         self.held: list[Note] = []               # kept back since the focus began
+        self.corner: Popups | None = None
+        self.waiting: dict[int, Note] = {}       # for the right moment
+        self.wait_timer, self.shared, self.filmed = 0, False, False
         Gio.bus_own_name(Gio.BusType.SESSION, "org.freedesktop.Notifications", Gio.BusNameOwnerFlags.REPLACE, self.acquired, None, None)
 
     def acquired(self, bus, _n):
@@ -82,10 +88,10 @@ class Notifications(GObject.Object):
         if method == "Notify":
             app, replaces, icon, title, body, actions, hints, timeout = params.unpack()
             image = hints.get("image-data") or hints.get("image_data") or hints.get("icon_data")
-            note = Note(replaces if any(n.id == replaces for n in self.history) else self.next, app[:100],
+            note = Note(replaces if any(n.id == replaces for n in [*self.history, *self.waiting.values()]) else self.next, app[:100],
                         str(hints.get("image-path") or icon), title[:300], plain(body),
                         list(zip(actions[::2], actions[1::2]))[:6], int(hints.get("urgency", 1)), bool(hints.get("transient")), timeout,
-                        image, desktop=str(hints.get("desktop-entry", "")))
+                        image, desktop=str(hints.get("desktop-entry", "")), category=str(hints.get("category", "")))
             self.next = max(self.next, note.id) + 1
             inv.return_value(GLib.Variant("(u)", (note.id,)))
             self.show(note)
@@ -105,8 +111,56 @@ class Notifications(GObject.Object):
         """What is on the screen as a pop-up now."""
         return [n for n in self.history if self.popups and n.id in self.popups.cards]
 
-    def show(self, note: Note, sure: bool = False):
+    # -- the right moment: a message that isn't urgent waits until the person stops typing, PATIENCE at most
+    def wait(self, note: Note) -> None:
+        self.waiting[note.id] = note
+        if not self.wait_timer:
+            self.wait_timer = GLib.timeout_add(500, self.waited)
+
+    def waited(self) -> bool:
+        types, now = self.shell.windows.types, time.time()
+        for note in list(self.waiting.values()):
+            if not types or now - note.created >= PATIENCE:
+                self.waiting.pop(note.id)
+                self.show(note, now=True)                # what the focus says may have changed meanwhile
+        if not self.waiting:
+            self.wait_timer = 0
+        return bool(self.waiting)
+
+    # -- the curtain: others may be looking at this screen
+    def curtain(self) -> bool:
+        return self.shell.settings.get("notifications.curtain") and (bool(self.shell.recorder.now) or self.shared)
+
+    def look_shared(self, note: Note) -> None:
+        """Whether a program is being shown the screen can't be known beforehand: the sound and picture server is asked before a message appears."""
+        def done(shared):
+            self.shared = shared
+            self.popup(note)
+
+        def failed(e):
+            self.shell.log.info("who sees the screen isn't known: %s", e)
+            self.shared = False
+            self.popup(note)
+        ui.run_async(sensors.screen_shared, done, failed)
+
+    def covered(self) -> None:
+        """A recording begins or ends: what is on the screen now is drawn again."""
+        if self.filmed is not bool(self.shell.recorder.now):
+            self.filmed = bool(self.shell.recorder.now)
+            for note in self.shown():
+                self.popups.add(note)
+
+    def popup(self, note: Note) -> None:
+        if any(n is note for n in self.history):         # not closed meanwhile
+            self.popups.add(note)
+
+    def show(self, note: Note, sure: bool = False, now: bool = False):
         s = self.shell.settings
+        if not (sure or now or note.own or note.urgency == 2 or note.category.startswith("call")) and s.get("notifications.moment") and self.shell.windows.types \
+                and focus.verdict(s, note.key, note.urgency, note.own, self.fullscreen()) == "show":
+            self.wait(note)
+            return
+        self.waiting.pop(note.id, None)
         known = s.get("notifications.known")
         if not note.own and note.key not in known and len(known) < 80:
             info = ui.find_app(note.desktop or note.app)
@@ -121,26 +175,51 @@ class Notifications(GObject.Object):
             note.count = same.count + 1
             self.close(same.id, EXPIRED)
         self.history = ([note] + [n for n in self.history if n.id != note.id])[:LIMIT]
-        if self.popups is None:
-            self.popups = Popups(self)
+        self.face()
         centre = self.shell.panels.get("center")
         if what == "show" and not (centre and centre.is_open()):
-            self.popups.add(note)
+            if s.get("notifications.curtain") and not self.shell.recorder.now:
+                self.look_shared(note)
+            else:
+                self.popups.add(note)
         elif what == "quiet":
             self.popups.drop(note.id)
             if s.get("notifications.dnd"):
                 self.held = [n for n in self.held if n.id != note.id] + [note]
         self.emit("changed")
 
-    def post(self, title: str, body: str = "", icon: str = "ashref-mark-symbolic", urgency: int = 1, timeout: int = -1, actions: tuple = (), sure: bool = False) -> int:
+    def face(self):
+        """Settings > Notifications says who shows the messages."""
+        on = self.shell.island.on
+        if self.popups is None or on is not (self.popups is self.shell.island):
+            if self.popups:
+                self.popups.clear()
+            self.corner = self.corner or (None if on else Popups(self))
+            self.popups = self.shell.island if on else self.corner
+
+    def post(self, title: str, body: str = "", icon: str = "ashref-mark-symbolic", urgency: int = 1, timeout: int = -1, actions: tuple = (), sure: bool = False, replaces: int = 0) -> int:
         """Notification from the shell itself. `actions` are (text, function) pairs; a click on the notification runs the first.
-        `sure`: the answer to something the person just did, so it appears whatever the focus says."""
-        note = Note(self.next, "Ashref OS", icon, title, body, [(text, text) for text, _f in actions], urgency, False, timeout, run=dict(actions), own=True)
+        `sure`: the answer to something the person just did, so it appears whatever the focus says. `replaces`: a message whose place it takes."""
+        note = Note(replaces if any(n.id == replaces for n in self.history) else self.next, "Ashref OS", icon, title, body, [(text, text) for text, _f in actions], urgency, False, timeout, run=dict(actions), own=True)
         self.next += 1
         self.show(note, sure)
         return note.id
 
+    def amend(self, ident: int, body: str):
+        """More is known now: the words change where they stand, and the message does not come again."""
+        note = next((n for n in self.history if n.id == ident), None)
+        if note is None:
+            return
+        note.body = body
+        if (line := note.line and note.line()) is not None:
+            line.set_label(body)
+            self.shell.island.soon()                     # it may need another size
+        self.emit("changed")
+
     def close(self, ident: int, reason: int):
+        if self.waiting.pop(ident, None):
+            self._signal("NotificationClosed", "(uu)", ident, reason)
+            return
         if not any(n.id == ident for n in self.history):
             return
         self.history = [n for n in self.history if n.id != ident]
@@ -186,7 +265,11 @@ class Notifications(GObject.Object):
         if self.bus:
             self.bus.emit_signal(None, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", name, GLib.Variant(sig, args))
 
-    def row(self, note: Note, popup: bool) -> Gtk.Widget:
+    def row(self, note: Note, popup: bool, more: int = 0, css: str = "nx-note") -> Gtk.Widget:
+        """`more`: how many others wait behind it."""
+        hidden = popup and self.curtain()
+        if hidden:
+            note = replace(note, title="A message", body="Its words are hidden while others can see the screen", image=None, icon="", actions=[a for a in note.actions if a[0] == "default"])
         if note.image and len(note.image) == 7:
             pic = raw_texture(note.image)
             image = Gtk.Image(paintable=pic, pixel_size=36) if pic else Gtk.Image(icon_name="dialog-information-symbolic", pixel_size=24)
@@ -200,13 +283,19 @@ class Notifications(GObject.Object):
         top = box(label((note.app or "Application") + (f"  ×{note.count}" if note.count > 1 else ""), ("dim", "small"), hexpand=True, ellipsize=Pango.EllipsizeMode.END),
                   label(time.strftime("%H:%M", time.localtime(note.created)), ("dim", "small")),
                   button("window-close-symbolic", tip="Dismiss", click=lambda: self.close(note.id, DISMISSED), css=("flat", "circular", "nx-x")), spacing=8)
+        if more > 0:
+            rest = button(label=f"+{more}", tip="Show them all", click=lambda: self.shell.toggle("center"), css=("flat", "small", "isl-more"))
+            top.insert_child_after(rest, top.get_first_child())
         text = box(top, label(note.title, "nt", wrap=True, lines=2, ellipsize=Pango.EllipsizeMode.END), vertical=True, spacing=2, hexpand=True)
         if note.body:
-            text.append(label(note.body, "nb", wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, lines=3 if popup else 6, ellipsize=Pango.EllipsizeMode.END, max_width_chars=38))
+            said = label(note.body, "nb", wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, lines=3 if popup else 6, ellipsize=Pango.EllipsizeMode.END, max_width_chars=38)
+            text.append(said)
+            if popup and not hidden:
+                note.line = said.weak_ref()
         acts = [(a, t) for a, t in note.actions if a != "default" and t]
         if acts:
             text.append(box(*[button(label=t[:40], click=lambda a=a: self.invoke(note, a), css=("small",)) for a, t in acts[:3]], spacing=6, margin_top=6))
-        row = box(image, text, spacing=12, css=("nx-note",) + (("urgent",) if note.urgency == 2 else ()))
+        row = box(image, text, spacing=12, css=(css,) + (("urgent",) if note.urgency == 2 else ()))
         g = Gtk.GestureClick()
         g.connect("released", lambda *_: self.activate(note))
         row.add_controller(g)

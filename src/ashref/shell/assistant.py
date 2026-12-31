@@ -6,11 +6,12 @@ import re
 import subprocess
 import tempfile
 import threading
+import uuid
 from pathlib import Path
 
 import psutil
 
-from ..core import ai, calendar, fileops, localai, notes, reminders, security, system, ui
+from ..core import acts, ai, calendar, fileops, history, localai, notes, reminders, security, system, ui, why
 from ..core.config import ACCENTS
 from ..core.looks import LOOKS
 from ..core.index import Index
@@ -221,6 +222,48 @@ def make_tools(shell) -> list[ai.Tool]:
             firewall = None
         return security.as_text(security.checks(on_main(lambda: security.locks_after(shell.settings)), firewall))
 
+    def find_cause() -> str:
+        """What core/why.py measures: a few seconds of looking, with the evidence."""
+        found = why.causes(why.measure(2.5))
+        fell = [f"{what} {how}, {dt.datetime.fromtimestamp(at):%A %H:%M}" for at, what, how in why.falls()[:4]]
+        lines = [f"**{c.title}** {c.shows} {c.advice}" for c in found] or ["Nothing stands out right now: no program keeps the others waiting, and it isn't hot."]
+        return "\n\n".join(lines) + (f"\n\nIn the last 7 days: {'; '.join(fell)}." if fell else "")
+
+    def set_power(mode: str) -> str:
+        system.choose_mode(mode)
+        return {"power-saver": "Power saver is on.", "balanced": "The balanced mode is on.", "performance": "The fastest mode is on."}[mode]
+
+    def go_back() -> str:
+        on_main(lambda: shell.do("flow-back"))
+        return "Bringing back the windows from before. Nothing that is open is closed."
+
+    def undo_last() -> str:
+        try:
+            return on_main(shell.acts.undo)
+        except ValueError as e:
+            return str(e)
+
+    def tidy_folder(path: str) -> ai.Done:
+        text, undo = acts.tidy(folder_called(path))
+        return ai.Done(text, undo)
+
+    def new_project(kind: str, name: str) -> ai.Done:
+        folder = acts.project(kind, name, Path.home())
+        space = on_main(lambda: shell.spaces.for_project(folder))
+        made = [[str(p), history.stamp(p)] for p in folder.iterdir()]
+        return ai.Done(f"Made Projects/{folder.name}, and a space for it in the Workspace app." if space else f"Made Projects/{folder.name}.", {"made": made, "folders": [str(folder)]})
+
+    def make_plan(steps: str) -> str:
+        words = ai.Offline({t.name: t for t in shell.panels["assistant"].tools if not t.model_only})
+        lines = [line.strip(" -•*\t") for line in steps.splitlines() if line.strip(" -•*\t")]
+        calls = [words.parse(line) for line in lines]
+        if wrong := [line for line, call in zip(lines, calls) if call is None]:
+            raise ValueError(f"These lines are not commands: {wrong}. Commands look like these:\n{ai.Offline.HELP}")
+        if not 1 <= len(calls) <= acts.STEPS:
+            raise ValueError(f"a plan has 1 to {acts.STEPS} steps")
+        GLib.idle_add(lambda: shell.panels["assistant"].show_plan(calls) and False)
+        return "The plan is on the user's screen with a button to carry it out. Say in one sentence what it does; do not do the steps yourself."
+
     def look_at_screen() -> ai.Picture:
         """The screen as it is now, made smaller so it costs less to send."""
         from gi.repository import GdkPixbuf
@@ -236,7 +279,7 @@ def make_tools(shell) -> list[ai.Tool]:
         return ai.Picture(bytes(data), f"The user's whole screen right now ({w}×{h} pixels, shown smaller).", "image/jpeg")
 
     text, number, flag = {"type": "string"}, {"type": "integer"}, {"type": "boolean"}
-    return [
+    tools = [
         ai.Tool("open_app", "Open an installed application by its name.", {"name": text}, open_app),
         ai.Tool("open_settings", "Open one page of the Settings app.", {"page": {"type": "string", "enum": sorted(PAGE_TITLES)}}, open_settings),
         ai.Tool("find_software", "Open the Store with a search, so the user can install software. Does not install anything itself.", {"name": text}, find_software),
@@ -270,7 +313,45 @@ def make_tools(shell) -> list[ai.Tool]:
         ai.Tool("system_status", "Read the current time, OS version, processor, memory, disk and battery state.", {}, system_status),
         ai.Tool("security_status", "Read this computer's protection state: firewall, updates, disk encryption, screen lock, app confinement, sign-in protection.", {}, security_status),
         ai.Tool("look_at_screen", "See a picture of the user's screen as it is right now. Use it when they ask about something they are looking at.", {}, look_at_screen, model_only=True),
+        ai.Tool("find_cause", "Measure for a few seconds why this computer is slow, hot or losing its charge, and list programs that crashed in the last days. Returns causes with evidence.", {}, find_cause),
+        ai.Tool("set_power", "Choose the power mode of the computer.", {"mode": {"type": "string", "enum": ["power-saver", "balanced", "performance"]}}, set_power),
+        ai.Tool("go_back", "Bring back the windows that were open before, with their files. Closes nothing.", {}, go_back),
+        ai.Tool("undo_last", "Take back the last change of settings or files that this system made.", {}, undo_last),
+        ai.Tool("tidy_folder", "Sort the loose files of a folder in the user's home folder into subfolders by kind. Deletes and replaces nothing; can be undone.", {"path": text}, tidy_folder),
+        ai.Tool("new_project", "Make a folder in Projects with the first files of a project, and a workspace for it.", {"kind": {"type": "string", "enum": list(acts.PROJECTS)}, "name": text}, new_project),
+        ai.Tool("make_plan", "For a wish that takes several steps: show the user one plan to approve as a whole. One command per line, such as: dark mode / volume 30 / open files / tidy downloads / remind me in 25 minutes to rest.",
+                {"steps": text}, make_plan, confirm=False, model_only=True),
     ]
+    return shell.acts.kept(tools, DESCRIBE)
+
+
+FOLDERS = {"DOWNLOAD": "downloads download téléchargements telechargements التحميلات تحميلات التنزيلات", "DOCUMENTS": "documents المستندات مستندات الوثائق", "DESKTOP": "desktop bureau سطح-المكتب المكتب", "PICTURES": "pictures images photos الصور صور",
+           "VIDEOS": "videos vidéos الفيديو الفيديوهات", "MUSIC": "music musique الموسيقى الموسيقي"}
+
+
+def folder_called(name: str) -> Path:
+    """A folder as a person calls it, in one of three languages, or by its path."""
+    word = name.strip().lower().replace(" ", "-")
+    kind = next((k for k, words in FOLDERS.items() if word in words.split()), None)
+    special = GLib.get_user_special_dir(getattr(GLib.UserDirectory, f"DIRECTORY_{kind}")) if kind else None
+    folder = ai.user_path(special or name)
+    if not folder.is_dir():
+        raise ValueError(f"{folder.name} is not a folder")
+    if folder == Path.home():
+        raise ValueError("the home folder itself is never sorted; name one folder in it")
+    return folder
+
+
+def tidying(path: str) -> str:
+    """What would be moved, before it is."""
+    try:
+        found = acts.sorting(folder_called(path))
+    except (OSError, ValueError) as e:
+        return f"Tidy “{path}” ({e})"
+    count = {}
+    for _p, kind in found:
+        count[kind] = count.get(kind, 0) + 1
+    return f"Sort {len(found)} loose files in “{path}” into folders" + (": " + ", ".join(f"{n} to {kind}" for kind, n in count.items()) if count else "")
 
 
 RISKY = re.compile(r"\b(rm|rmdir|dd|mkfs\S*|shred|truncate|chmod|chown|mv|kill|pkill|killall|wipefs|git\s+(reset|clean|push))\b|>|\bcurl\b.*\||\bwget\b.*\|")
@@ -300,6 +381,9 @@ DESCRIBE = {
     "run_command": lambda a: f"Run this command: {a['command']}",
     "system_status": lambda _a: "Share this computer's hardware and usage summary with the model",
     "security_status": lambda _a: "Share this computer's protection state with the model",
+    "find_cause": lambda _a: "Measure what makes this computer slow or hot", "set_power": lambda a: f"Switch to the {a['mode'].replace('-', ' ')} mode",
+    "go_back": lambda _a: "Bring back the windows from before", "undo_last": lambda _a: "Undo the last change", "tidy_folder": lambda a: tidying(a["path"]),
+    "new_project": lambda a: f"Make the {a['kind']} project “{a['name']}” in Projects", "make_plan": lambda _a: "Show a plan",
     "look_at_screen": lambda _a: "Send a picture of everything on your screen right now to the model",
 }
 
@@ -485,6 +569,17 @@ class Assistant(Overlay):
             self.entry.set_text("")
         self.chips.set_visible(False)
         self.say("me", text)
+        table = self.shell.acts.tools()
+        if routine := acts.called(self.shell.acts.routines(), text):
+            self.show_plan(routine["steps"], routine["name"], start=True)
+            return
+        words = ai.Offline(table)
+        steps = acts.plan(text, words.parse)
+        if not steps and (one := words.parse(text)) and one[0] == "tidy_folder":            # files move: shown before it is done
+            steps = [one]
+        if steps:
+            self.show_plan(steps)
+            return
         bubble, parts = self.say("bot", "…"), []
         bubble.add_css_class("thinking")
         self.running, self.stop = True, threading.Event()
@@ -518,8 +613,96 @@ class Assistant(Overlay):
                     self.shell.log.error("assistant", exc_info=error)
         ui.run_async(work, lambda _r: finish(), finish)
 
+    def show_plan(self, steps: list, name: str = "", start: bool = False):
+        """The steps of a wish, each with a tick: nothing happens before "Do it", and all of it can be undone after."""
+        table = self.shell.acts.tools()
+        steps = [(tool, args) for tool, args in steps if tool in table]
+        card, rows = box(vertical=True, spacing=8, css=("bubble", "ask", "plan")), []
+        card.append(label(name or ("My plan" if len(steps) > 1 else "Shall I?"), "heading"))
+        for tool, args in steps:
+            tick = Gtk.CheckButton(active=True, valign=Gtk.Align.START)
+            state = Gtk.Stack(valign=Gtk.Align.START, transition_type=Gtk.StackTransitionType.CROSSFADE)
+            state.add_named(tick, "tick")
+            state.add_named(Adw.Spinner() if hasattr(Adw, "Spinner") else Gtk.Spinner(spinning=True), "now")
+            state.add_named(Gtk.Image(icon_name="object-select-symbolic", css_classes=["success"]), "done")
+            state.add_named(Gtk.Image(icon_name="dialog-warning-symbolic", css_classes=["error"]), "failed")
+            words = label(DESCRIBE[tool](args), wrap=True, max_width_chars=36, hexpand=True)
+            tick.update_property([Gtk.AccessibleProperty.LABEL], [words.get_label()])
+            under = label("", ("dim", "small"), wrap=True, max_width_chars=36, visible=False)
+            rows.append((tick, state, under))
+            card.append(box(state, box(words, under, vertical=True, hexpand=True), spacing=10))
+        keys = box(spacing=6)
+        card.append(keys)
+        self.log.append(card)
+        stop = threading.Event()
+
+        def told(n, now, words):
+            _tick, state, under = shown[n]
+            state.set_visible_child_name(now)
+            under.set_label(words)
+            under.set_visible(bool(words) and (now == "failed" or len(words) > 60 or chosen[n][0] in ("tidy_folder", "find_cause")))
+            return False
+        chosen, shown = [], []
+
+        def go():
+            for (tool, args), row in zip(steps, rows):
+                if row[0].get_active():
+                    chosen.append((tool, args))
+                    shown.append(row)
+                row[0].set_sensitive(False)
+            ui.clear(keys)
+            if not chosen:
+                self.log.remove(card)
+                return
+            keys.append(button(label="Stop", css=("small",), click=stop.set))
+            ui.run_async(lambda: self.shell.acts.run(chosen, table, lambda *a: GLib.idle_add(told, *a), stopped=stop.is_set), over, lambda e: (self.shell.log.error("plan", exc_info=e), over([])))
+
+        def over(made):
+            ui.clear(keys)
+            if made:
+                keys.append(button(label="Undo", css=("small",), click=lambda: back(made)))
+            if not name and len(steps) > 1:
+                keys.append(button(label="Keep as a routine…", css=("small",), click=lambda: keep(chosen)))
+            keys.set_visible(keys.get_first_child() is not None)
+
+        def back(made):
+            said = []
+            for ident in reversed(made):
+                try:
+                    said.append(self.shell.acts.undo(ident))
+                except ValueError as e:
+                    said.append(str(e))
+            ui.clear(keys)
+            keys.append(label(next((s for s in said if s != "Undone"), "Undone"), ("dim", "small"), wrap=True, max_width_chars=38))
+
+        def keep(done):
+            ui.clear(keys)
+            entry = Gtk.Entry(placeholder_text="A name, such as Evening", hexpand=True, max_length=40)
+
+            def save(*_):
+                if title := " ".join(entry.get_text().split()):
+                    s = self.shell.settings
+                    s.set("assistant.routines", [r for r in s.get("assistant.routines") if not (isinstance(r, dict) and str(r.get("name", "")).casefold() == title.casefold())]
+                          + [{"id": uuid.uuid4().hex[:8], "name": title, "steps": [[t, a] for t, a in done], "at": ""}])
+                    ui.clear(keys)
+                    keys.append(label(f"Kept. Type “{title}” here or in the search to do it again. Settings, Assistant can give it a time.", ("dim", "small"), wrap=True, max_width_chars=38))
+            entry.connect("activate", save)
+            keys.append(entry)
+            keys.append(button(label="Keep", css=("small", "suggested-action"), click=save))
+            entry.grab_focus()
+        if start:
+            go()
+        else:
+            keys.append(button(label="Do it", css=("suggested-action", "small"), click=go))
+            keys.append(button(label="Cancel", css=("small",), click=lambda: self.log.remove(card)))
+
     def confirm(self, tool: ai.Tool, args: dict) -> bool:
-        """Called on the worker thread. Shows an Allow/Decline card and waits for the answer."""
+        """Called on the worker thread. Shows an Allow/Decline card and waits for the answer, unless the person has settled it in Settings."""
+        rule = acts.rule(self.shell.settings, tool.name)
+        if rule != "ask":
+            words = DESCRIBE[tool.name](args)
+            GLib.idle_add(lambda: self.say("did", ("Allowed in Settings: " if rule == "allow" else "Switched off in Settings: ") + words) and False)
+            return rule == "allow"
         done, answer, shown = threading.Event(), {"ok": False}, []
 
         def ask():

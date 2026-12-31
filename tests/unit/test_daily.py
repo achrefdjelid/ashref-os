@@ -2,10 +2,13 @@
 import http.client
 import json
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+
+sys.path.insert(0, os.environ.get("ASHREF_CODE") or str(Path(__file__).resolve().parents[2] / "src"))
 
 try:
     from ashref.core import memos, recording, sets, share, weather

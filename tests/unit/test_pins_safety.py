@@ -1,9 +1,13 @@
 """What is carried must not cost the person anything: places on the desktop, applications on the bars, work of the Store that waits."""
 import ast
+import os
+import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace as Fake
 from unittest import mock
+
+sys.path.insert(0, os.environ.get("ASHREF_CODE") or str(Path(__file__).resolve().parents[2] / "src"))
 
 SRC = Path(__file__).resolve().parents[2] / "src/ashref"
 try:
@@ -118,7 +122,7 @@ class Panels(unittest.TestCase):
                     self.assertEqual(side.belongs(app, ident), yes)
 
     def test_a_bar_stays_in_view_while_something_is_carried(self):
-        bar = Fake(auto=True, held=set(), room=60, hide_timer=1, glide=mock.Mock(), pointer=Fake(contains_pointer=lambda: False), shell=Fake(carrying=True, panels={}))
+        bar = Fake(auto=True, held=set(), depth=lambda: 60, hide_timer=1, glide=mock.Mock(), pointer=Fake(contains_pointer=lambda: False), shell=Fake(carrying=True, panels={}))
         taskbar.Taskbar.conceal(bar)
         bar.glide.assert_not_called()
         bar.shell.carrying = False

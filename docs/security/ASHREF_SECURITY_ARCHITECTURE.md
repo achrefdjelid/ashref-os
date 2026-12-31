@@ -48,3 +48,22 @@ Windows never run as root. They send a request to `ashrefd` (`org.ashrefos.Syste
 
 `InspectSystem`, `GetSecurityEvents` and `CheckIntegrity` are the three methods made for it. They read only. They return names, never a
 password hash. A reading that fails is shown as failed, not as good.
+
+## The Watch
+
+`ashref.core.watcher` runs beside the shell with the person's rights and no others. It can halt programs of that person only.
+
+| It notices | How | What follows |
+|---|---|---|
+| A program that turns many documents into unreadable data | inotify on the folders for documents; the first kilobytes of what was just written | The program is halted (SIGSTOP), not ended. The person ends it or lets it go on |
+| Something new that starts at sign-in or with a terminal | the folders and files for it | A message, with a way to look at it |
+| A keyboard never seen here | the kernel's notice of a new device | A message. The keyboard is not blocked |
+
+Limits: it knows no malicious program by name and is no virus scanner. Files are spoiled before it can judge, so some are lost before the brake
+works; backups and snapshots remain necessary. A program that works slowly, or with an administrator's rights, is not caught. When it is
+not certain which program writes, it halts nothing and says so.
+
+## Extensions
+
+A package (`.ashx`) carries an Ed25519 signature over the hash of every file. It shows that the package is unchanged and that an update comes from
+the same maker. It does not say that the maker is honest: the container and the question at installation are for that.

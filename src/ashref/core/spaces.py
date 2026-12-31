@@ -42,6 +42,7 @@ class Space:
     quiet: bool = False              # do not disturb while one is there
     focus: int = 25
     rest: int = 5
+    keep: bool = True                # its windows come back as they lay when it was closed (core/flow.py)
 
     @property
     def sign(self) -> str:
@@ -175,6 +176,13 @@ def read_now(path: Path | None = None) -> dict:
                 "before": raw.get("before") if isinstance(raw.get("before"), bool) else None}
     except (OSError, ValueError, AttributeError, KeyError, TypeError):
         return empty
+
+
+def front_name() -> str:
+    """The name of the space in front, or ""."""
+    now = read_now()["current"]
+    space = Store().get(now) if now else None
+    return space.name if space else ""
 
 
 def desk_of(geometry: dict, current: int, width: int) -> int:

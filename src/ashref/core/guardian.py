@@ -49,7 +49,7 @@ def parse_listening(text: str) -> list[dict]:
         if len(part) < 6:
             continue
         address, _, port = part[4].rpartition(":")
-        address = address.strip("[]").split("%")[0]
+        address = address.replace("[", "").replace("]", "").split("%")[0]
         name = re.search(r'\(\("([^"]+)"', part[6]) if len(part) > 6 else None
         own = address.startswith("127.") or address in ("::1", "::ffff:127.0.0.1")
         entry = {"proto": part[0], "address": address, "port": port, "program": name[1] if name else "", "reach": "this computer" if own else "network"}

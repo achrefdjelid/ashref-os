@@ -539,6 +539,9 @@ class Music(AshrefApp):
             self.view_keys["now"].set_active(True)
         run_async(work, done, lambda e: self.error("These songs couldn't be opened", str(e)))
 
+    def here(self, _window):
+        return [Path(self.player.now.path).as_uri()] if self.player.now else []
+
     def do_open(self, files, _n, _hint):
         if self.win is None:
             self.pending = list(files)

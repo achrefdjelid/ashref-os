@@ -422,6 +422,9 @@ class Reader(AshrefApp):
         """Draw the small pictures anew: other pages, or the same ones turned."""
         self.pages.set_model(Gtk.StringList.new([str(i + 1) for i in range(len(self.sheets))]))
 
+    def holds(self, _window):
+        return [self.path.absolute().as_uri()] if self.path else []
+
     def do_open(self, files, _n, _hint):
         self.activate()
         if files and files[0].get_path():

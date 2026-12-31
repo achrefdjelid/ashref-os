@@ -10,7 +10,7 @@ import gi
 gi.require_version("GtkSource", "5")
 from gi.repository import GtkSource  # noqa: E402
 
-from ..core import paths  # noqa: E402
+from ..core import paper, paths  # noqa: E402
 from ..core.ui import Adw, Gdk, Gio, GLib, Gtk, AshrefApp, Pango, box, button, label, run_async  # noqa: E402
 
 MAX_BYTES = 40 * 1024 * 1024
@@ -114,7 +114,7 @@ class Editor(AshrefApp):
 
     def setup(self):
         for name, run, keys in (("new", lambda: self.add(Document(self)), ["<Control>n", "<Control>t"]), ("open", self.open_dialog, ["<Control>o"]),
-                                ("save", lambda: self.save(), ["<Control>s"]), ("save-as", lambda: self.save(ask=True), ["<Control><Shift>s"]),
+                                ("save", lambda: self.save(), ["<Control>s"]), ("print", self.print, ["<Control>p"]), ("save-as", lambda: self.save(ask=True), ["<Control><Shift>s"]),
                                 ("find", lambda: self.show_find(False), ["<Control>f"]), ("replace", lambda: self.show_find(True), ["<Control>h"]),
                                 ("goto", self.goto_line, ["<Control>g"]), ("zoom-in", lambda: self.zoom(1), ["<Control>plus", "<Control>equal"]),
                                 ("zoom-out", lambda: self.zoom(-1), ["<Control>minus"]), ("wrap", self.toggle_wrap, ["<Alt>z"])):
@@ -129,7 +129,7 @@ class Editor(AshrefApp):
         header.pack_start(button("document-open-symbolic", label="Open", click=self.open_dialog))
         header.pack_start(button("tab-new-symbolic", tip="New document (Ctrl+N)", click=lambda: self.add(Document(self))))
         menu = Gio.Menu()
-        for text, action in (("Save as…", "app.save-as"), ("Find…", "app.find"), ("Find and replace…", "app.replace"), ("Go to line…", "app.goto"),
+        for text, action in (("Save as…", "app.save-as"), ("Print…", "app.print"), ("Find…", "app.find"), ("Find and replace…", "app.replace"), ("Go to line…", "app.goto"),
                              ("Wrap long lines", "app.wrap"), ("Larger text", "app.zoom-in"), ("Smaller text", "app.zoom-out")):
             menu.append(text, action)
         header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu, tooltip_text="Menu", primary=True))
@@ -164,6 +164,18 @@ class Editor(AshrefApp):
         if not self.docs:
             self.add(Document(self))
         return self.win
+
+    def holds(self, window):
+        return [d.path.as_uri() for d in self.docs.values() if d.path] if window is self.win else []
+
+    def here(self, _window):
+        d = self.current()
+        if d is None:
+            return []
+        s = d.buffer.get_selection_bounds()
+        if s:
+            return ["text:" + d.buffer.get_text(*s, True)]
+        return [d.path.as_uri()] if d.path and not d.buffer.get_modified() else ["text:" + d.text()]       # what isn't saved yet is what is seen
 
     def do_open(self, files, _n, _hint):
         self.activate()
@@ -326,6 +338,11 @@ class Editor(AshrefApp):
         lang = doc.buffer.get_language()
         self.lang_button.set_label(lang.get_name() if lang else "Plain text")
         self.indent.set_label("Spaces: 4" if doc.view.get_insert_spaces_instead_of_tabs() else "Tabs")
+
+    def print(self):
+        doc = self.current()
+        if doc is not None:
+            paper.text(self, doc.buffer, doc.name)
 
     def language_popover(self, menu_button):
         manager = GtkSource.LanguageManager.get_default()

@@ -58,7 +58,9 @@ stretches it over a box that ends between two dots. Wayfire has no place to step
 `src/wayfire/flow.cpp` says how far windows grow when they open and gives every movement of windows its curve, which Wayfire's own three
 curves don't offer. `overview.cpp` shows all windows at once. `frame.cpp` draws the title bars of programs that leave them to the desktop, in
 place of Wayfire's own `decoration`; `core/wfconfig.py` gives it the colours, the side and the shape of the keys from the template, and
-keeps `decoration` until the plugin is there.
+keeps `decoration` until the plugin is there. `dawn.cpp` shows the wallpaper with the first frame of a session: `core/dawn.py` leaves it in
+`~/.cache/ashref/dawn.ppm`, and the shell takes it away (`ashref-dawn/over`) once its own is on the screen. Beside it lies `dawn-icons.rgba`, the
+icons of the desktop as they lay there last (`Desktop.dusk`): only for the display and the size it was made for.
 
 The lock screen is gtklock with a layout of ours (`data/css/lock.ui`) and a module (`src/lock/music.c`), which draws the time and what plays as
 one scene, with OpenGL where there is a graphics chip and with cairo elsewhere. It has no access to the password. gtklock asks PAM in a child it forks; the module lets that child leave at once (`in_child`), because the graphics driver would keep it from ending, and ends it after 30 seconds if it hangs. For the volume it asks the shell (`Volume` on the bus). `lock-run` starts both, and after a fault of either the plain lock screen, while the compositor
@@ -87,7 +89,9 @@ it back could have it opened at the next start.
 | `ashref-clipboard` | the user | the session | Tells the shell what was copied. The history is kept in memory-backed storage; pinned entries on the drive |
 | `ashrefd` | root | on demand, exits when idle | The only Ashref OS code that runs as root |
 | `ashref-sets` | root | while it works | Installs or removes an optional part whose packages are fixed in `ashref.core.sets`; started by `ashrefd` |
-| `ashref-ollama` | the user, in a container | if turned on | The offline assistant's engine (Ollama), on 127.0.0.1 only |
+| the watcher | the user, lower priority | the session, if one of its switches is on | Notices programs that spoil documents, new starts and new keyboards (`ashref.core.watcher`); started and heard by the shell |
+| an extension | the user, in a container | while it answers | A program of others: no files, network or bus unless agreed to (`ashref.core.extensions`) |
+| `ashref-ollama` | the user, in a container | from the first question until ten minutes after the last | The offline assistant's engine (Ollama). `ashref-ollama.socket` listens on 127.0.0.1:11434 if the assistant is turned on, and starts it |
 | `ashref-phone` | the user | if installed and on | KDE Connect, the link to a phone |
 | greeter | `_greetd` | until login | Login screen |
 | `gtklock` | the user | while locked | Lock screen, using the compositor's session-lock protocol |
@@ -174,6 +178,32 @@ wall against a program written to break out (it shares the kernel and the displa
 `ashref.core.sensors` switches the camera and the microphones off for everybody with a rule for udev (through `ashrefd`, method `SetSensor`)
 that takes all rights from the device files. A program that already had the device open keeps it until it closes it. `ashref.shell.privacy`
 notices who uses them: inotify on `/dev/video*`, the sound server's list of recordings.
+
+## Coming back, and trying first
+
+- **Moments** (`core/flow.py`, `shell/flow.py`): a list of windows, their places and files, written when something opens or closes. Going back
+  moves what is there and starts the rest; it closes nothing. Private browser windows are never in it. `core/together.py` learns from the same
+  source which applications and files are opened together, whether Moments is on or not. The offer is made when the window of the first one
+  appears, and goes away by itself when the others are opened by hand.
+- **Handover** (`core/handover.py`, `shell/handover.py`): our applications say what is in front, by the method `Here`. Browsers of others don't;
+  there the shell presses Ctrl+L and Ctrl+C as a person would, reads the address and puts the clipboard back. The clipboard history hears nothing
+  of it. For any other program it asks, in this order: the player that plays (MPRIS), a file the program holds open or had lately whose name is
+  in the title of the window, the highlighted words, the clipboard. What a password manager put there is left alone. Text and appointments travel
+  inside the code itself; up to 1200 bytes, beyond that as a file.
+- **Printing** (`core/printing.py`, `core/paper.py`): CUPS without any driver of a maker, for printers that know IPP Everywhere or AirPrint. It
+  makes a queue when something is printed and forgets it later. Neither part runs from the start: `cups.socket` starts CUPS, a call on the bus
+  starts Avahi, which finds the printers, and `ipp-usb` comes with a printer on the cable. CUPS leaves by itself about a minute after the last page;
+  its web pages are off and no copy of a printed page is kept, because with either it would stay.
+- **History** (`core/history.py`): each change to a setting, and each act of the assistant, holds a recipe for undoing it. A recipe undoes only its
+  own change; what was changed again since stays.
+- **Acts** (`core/acts.py`): what a model may do is one of look, open, change, command. A command is always asked for; no setting changes that, and
+  nothing here has an administrator's rights.
+- **Trial Run** (`core/trial.py`): an overlay of the kernel over the home folder, laid by bubblewrap. The lower layer is the real folder, read only;
+  the upper one lies in `/var/tmp/ashref-trial-UID`. The program has its own message bus, no keys, no camera or microphone. It is no wall
+  against software written to break out.
+- **Profiles** (`core/profiles.py`): note the settings before, put them back after, except those the person changed meanwhile. None switches off a protection.
+- **Heartbeat** (`core/alive.py`): the shell tells systemd that its main loop turns. After 120 s without a sign it is ended with SIGABRT, writes down
+  the line where it stood, and is started again. Why? lists it.
 
 ## Snapshots of the system
 
@@ -265,7 +295,8 @@ What protects the system, and what does not:
   (`ashref-update.service`), because the new packages restart `ashrefd` halfway. See [RELEASING.md](RELEASING.md).
 - **Web content** runs in WebKit's sandbox (bubblewrap), apart from the browser's own process.
 - **AppArmor** is enabled with Debian's profiles on an installed system; the live system loads none.
-- **Security Center** (`ashref.apps.security`, `ashref.core.guardian`) shows all of this, the events, and an audit. See [security](security/).
+- **Security Center** (`ashref.apps.security`, `ashref.core.guardian`) shows all of this, the events, and an audit. Its first page is a menu for everybody,
+  in words from `ashref.core.plain`; what is technical lies behind "For experts". See [security](security/).
 - **Untrusted programs** can be started with `ashref-sandbox PROGRAM`: read-only system, a private home, no D-Bus,
   no network unless asked for. The compositor plugin `ashref-fence` hides the powerful Wayland protocols (pictures of the screen, clipboard
   managers, virtual keyboards, layers, the screen lock) from every connection that comes from a sandbox; Flatpak marks its own,
@@ -367,7 +398,10 @@ What keeps it in bounds:
 
 - The shell is one process; the taskbar, the menu and the overlays are windows of it, not separate programs.
 - Privileged and heavy services start on demand and stop when idle (`ashrefd`, PackageKit).
-- The indexer is incremental (by modification time), runs at idle priority and has a memory ceiling.
+- The indexer is incremental (by modification time), runs at idle priority and has a memory ceiling. Between two scans it is replaced by a
+  shell that sleeps, one megabyte instead of twenty.
+- The wallpaper is decoded at the pixels of the screen, once, and then held by the graphics card only. A panel that was closed gives its
+  surface back; one that was only prepared does so after two seconds.
 - No GPU: the session detects software rendering, uses the mica material instead of live blur, switches the 3D
   effects off and shortens animations, so the desktop stays responsive in a plain virtual machine.
 - The boot option `ashref.safe` ("safe graphics") forces the same reduced mode on a computer that does have a 3D
@@ -396,6 +430,7 @@ src/ashref/
   greeter/    login screen
   session/    session start-up helpers
   daemon/     ashrefd
+  sdk/        ashref-dev and the module that extensions import
 data/         style sheets, icons, wallpapers, boot menu theme, boot splash, .desktop files, example plugins
 packaging/    what turns the above into three Debian packages
   desktop/    ashref-desktop: programs, systemd units, D-Bus and polkit files, recovery tool

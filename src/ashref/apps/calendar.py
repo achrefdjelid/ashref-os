@@ -144,6 +144,15 @@ class CalendarApp(AshrefApp):
             row.event, row.occurrence = ev, when
             self.agenda.append(row)
 
+    def here(self, _window):
+        """Of the day that is shown, the appointment that comes next; when all are over, the last one."""
+        rows, i = [], 0
+        while row := self.agenda.get_row_at_index(i):
+            rows.append((row.occurrence, row.event))
+            i += 1
+        next_ = [r for r in rows if r[0] + (r[1].end - r[1].start) > dt.datetime.now()] or rows[-1:]
+        return ["event:" + self.store.one(next_[0][1], next_[0][0])] if next_ else []
+
     def pick(self, day: dt.date):
         self.day = day
         if day.month != self.month.month:

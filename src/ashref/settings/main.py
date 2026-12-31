@@ -17,14 +17,14 @@ GROUPS = [("Overview", "This computer at a glance", "go-home-symbolic", ["home"]
           ("Desktop", "Dock, widgets, messages", "user-desktop-symbolic", ["taskbar", "desktop", "notifications", "search"]),
           ("Display and sound", "Screens, graphics, volume", "video-display-symbolic", ["display", "driver", "sound"]),
           ("Keyboard and mouse", "Typing, pointer, easier use", "input-keyboard-symbolic", ["keyboard", "mouse", "accessibility"]),
-          ("Connections", "Network, Bluetooth, phone", "network-wireless-symbolic", ["network", "bluetooth", "phone"]),
+          ("Connections", "Network, phone, printer", "network-wireless-symbolic", ["network", "bluetooth", "phone", "printers"]),
           ("Power and lock", "Battery, sleep, password", "battery-symbolic", ["power", "sleep", "lock"]),
           ("Accounts", "You and other people", "system-users-symbolic", ["account", "users"]),
           ("Apps", "Applications, assistant", "preferences-desktop-apps-symbolic", ["apps", "assistant", "developer", "plugins"]),
           ("Privacy and security", "Permissions, protection", "ashref-privacy-symbolic", ["privacy", "security"]),
-          ("System", "Updates, backup, storage", "preferences-system-symbolic", ["updates", "snapshots", "backup", "storage", "services", "about"])]
+          ("System", "Updates, backup, storage", "preferences-system-symbolic", ["updates", "history", "snapshots", "backup", "storage", "services", "about"])]
 ALIASES = {"themes": "templates", "input": "keyboard", "bar": "taskbar", "focus": "notifications", "permissions": "privacy", "motion": "animations", "text": "fonts", "password": "lock", "background": "wallpaper"}      # names that older shortcuts may still use
-TABS = {"fonts": "Text", "sleep": "Screen and sleep", "lock": "Password and lock", "driver": "Graphics", "developer": "Packs", "phone": "Phone", "desktop": "Desktop", "mouse": "Mouse", "power": "Power", "apps": "Applications", "search": "Search", "notifications": "Notifications", "updates": "Updates", "services": "Services", "about": "About"}   # short names
+TABS = {"fonts": "Text", "sleep": "Screen and sleep", "lock": "Password and lock", "driver": "Graphics", "developer": "Packs", "phone": "Phone", "printers": "Printers", "desktop": "Desktop", "mouse": "Mouse", "power": "Power", "apps": "Applications", "search": "Search", "notifications": "Notifications", "updates": "Updates", "services": "Services", "about": "About"}   # short names
 
 
 def area_of(ident: str) -> int:
@@ -32,8 +32,8 @@ def area_of(ident: str) -> int:
 
 
 def page_class(ident: str):
-    from . import desk, devices, displays, extras, personal, privacy_pages, system_pages
-    for module in (desk, displays, extras, personal, devices, privacy_pages, system_pages):
+    from . import desk, devices, displays, extras, history_page, personal, printers, privacy_pages, system_pages
+    for module in (desk, displays, extras, personal, devices, history_page, printers, privacy_pages, system_pages):
         if ident in module.PAGES:
             return module.PAGES[ident]
     raise KeyError(ident)

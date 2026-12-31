@@ -1,4 +1,4 @@
-"""5.2.2: music and its words, what other players play, the lock screen's scene, windows that move into their icons."""
+"""5.1.0: music and its words, what other players play, the lock screen's scene, windows that move into their icons."""
 import json
 import os
 import re
@@ -454,7 +454,8 @@ class Quick(unittest.TestCase):
     def test_the_compositor_says_when_and_nothing_else(self):
         source = (ROOT / "src/wayfire/overview.cpp").read_text()
         self.assertEqual(source.count("send_json"), 1)
-        self.assertIn('{{"event", "ashref-in-use"}, {"used", used}, {"busy", busy}}', source)
+        self.assertIn('{{"event", "ashref-in-use"}, {"used", used}, {"busy", busy}, {"types", types}}', source)
+        self.assertIn("key      = [=] (auto) { typed(); }", source)                 # that somebody writes, never what
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ SHORTCUTS = [("Super", "Applications menu"), ("Super + Shift + A", "All applicat
              ("Super + P", "Display settings"), ("Super + O", "Go to the next display"), ("Super + Shift + O", "Move the window to the next display"),
              ("Ctrl + Super + ← →", "Turn to the next workspace"), ("Ctrl + Alt + drag", "Spin the workspaces"), ("Super + Arrow keys", "Snap, maximise or restore the window"), ("Super + H", "Minimise the window"),
              ("Super + Q", "Close the window"), ("Super + Scroll", "Magnify the screen"), ("Super + Plus or Minus", "Everything larger or smaller"), ("Super + 0", "The size that suits the display"), ("Print", "Screenshot of everything"),
-             ("Shift + Print", "Screenshot of an area"), ("Super + Shift + S", "Screenshot app"), ("Super + Shift + R", "Record the screen, and end it"), ("Ctrl + Alt + Delete", "Power menu"), ("Super + /", "This list")]
+             ("Shift + Print", "Screenshot of an area"), ("Super + Shift + S", "Screenshot app"), ("Super + Shift + R", "Record the screen, and end it"), ("Super + Shift + H", "Go on with it on the phone"), ("Ctrl + Alt + Delete", "Power menu"), ("Super + /", "This list")]
 
 
 class PowerMenu(Overlay):
@@ -109,6 +109,8 @@ class Osd(Gtk.Window):
         return ((geo.width - self.get_width()) // 2, geo.height - self.above - self.get_height()) if geo else (0, 0)
 
     def flash(self, icon: str, value: int | None, text: str | None = None):
+        if self.shell.island.on and self.shell.focused_monitor() is self.shell.main_monitor():
+            return self.shell.island.flash(icon, value, text)
         self.icon.set_from_icon_name(icon)
         self.bar.set_visible(value is not None)
         self.bar.set_fraction(min(1, (value or 0) / 100))

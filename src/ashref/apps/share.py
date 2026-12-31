@@ -4,7 +4,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from ..core import paths, share, system, theme
+from ..core import origin, paths, share, spaces, system, theme
 from ..core.fileops import human_size
 from ..core.ui import Adw, AshrefApp, Gdk, Gio, GLib, Gtk, Pango, box, button, clear, label, run_async
 
@@ -17,8 +17,12 @@ class Code(Gtk.DrawingArea):
         self.update_property([Gtk.AccessibleProperty.LABEL], ["QR code with the address of Quick Share"])
         self.set_draw_func(self.draw)
 
-    def show(self, text: str):
+    def show(self, text: str, most: int = 220):
+        """`most`: as wide as it may become, so that the squares of a long text are still large enough for a camera."""
         self.squares = share.qr(text) if text else []
+        side = max(220, min(most, (len(self.squares) + 4) * 3))
+        self.set_content_width(side)
+        self.set_content_height(side)
         self.set_visible(bool(self.squares))
         self.queue_draw()
 
@@ -275,6 +279,8 @@ class Share(AshrefApp):
             title = "A text from the phone"
         else:
             path = what["path"]
+            if self.settings.get("files.origin"):
+                origin.write(path, app="Quick Share", space=spaces.front_name())
             r = Adw.ActionRow(title=GLib.markup_escape_text(path.name), subtitle=human_size(what["size"]), title_lines=1)
             r.add_suffix(button("folder-open-symbolic", tip="Show it in Files", css=("flat",), click=lambda: Gtk.FileLauncher.new(Gio.File.new_for_path(str(path))).open_containing_folder(self.get_active_window(), None, None)))
             r.add_suffix(button(label="Open", css=("flat",), click=lambda: Gtk.FileLauncher.new(Gio.File.new_for_path(str(path))).launch(self.get_active_window(), None, None)))

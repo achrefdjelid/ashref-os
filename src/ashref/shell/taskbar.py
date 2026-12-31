@@ -13,7 +13,7 @@ import cairo
 
 from ..core import focus, liquid, motion, picture, recording, sizes, ui, weather
 from ..core.ui import Gdk, Gio, GLib, GObject, Gtk, Pango, box, label
-from . import glass, pins
+from . import glass, handover, pins
 from .glass import Graphene, Gsk
 from .layer import EDGES, Layer, attach
 from .signs import Sign
@@ -319,6 +319,8 @@ class Task(Gtk.Button):
         parts.append(own)
         if self.views:
             n = len(self.views)
+            if n == 1:
+                parts.append([("Go on with it on the phone", lambda v=self.views[0]: handover.begin(shell, v["id"]))])
             parts.append([("Close" if n == 1 else f"Close {n} windows", lambda: [shell.windows.close(v["id"]) for v in list(self.views)])])
         self.bar.hold(popup_menu(self, parts, self.bar.at["tip"]))
 

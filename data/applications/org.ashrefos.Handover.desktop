@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Handover
+Comment=Go on with a page or a file on the phone
+Exec=ashref-app handover %u
+Icon=org.ashrefos.Share
+NoDisplay=true
+StartupWMClass=org.ashrefos.Handover
+Terminal=false

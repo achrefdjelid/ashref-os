@@ -647,18 +647,18 @@ class ashref_labels_t : public wf::per_output_plugin_instance_t
    something there and then: it presses, pulls or scrolls. To move the pointer or to write is not that much work. */
 class in_use_t
 {
-    static constexpr int AWAY = 4000, DONE = 900;          /* ms */
+    static constexpr int AWAY = 4000, DONE = 900, PAUSE = 2500;          /* ms */
     wf::shared_data::ref_ptr_t<wf::ipc::method_repository_t> methods;
     std::vector<wf::ipc::client_interface_t*> told;
-    wf::wl_timer<false> timer, work_timer;
-    uint32_t last = 0, last_work = 0;
-    bool used = false, busy = false, held = false;
+    wf::wl_timer<false> timer, work_timer, type_timer;
+    uint32_t last = 0, last_work = 0, last_key = 0;
+    bool used = false, busy = false, held = false, types = false;
 
     void tell()
     {
         for (auto client : told)
         {
-            client->send_json({{"event", "ashref-in-use"}, {"used", used}, {"busy", busy}});
+            client->send_json({{"event", "ashref-in-use"}, {"used", used}, {"busy", busy}, {"types", types}});
         }
     }
 
@@ -727,6 +727,40 @@ class in_use_t
         }
     }
 
+    void wait_type(int ms)
+    {
+        type_timer.set_timeout(ms, [=] ()
+        {
+            int gone = wf::get_current_time() - last_key;
+            if (gone < PAUSE)
+            {
+                wait_type(std::max(50, PAUSE - gone));
+                return;
+            }
+
+            types = false;
+            tell();
+        });
+    }
+
+    /* Somebody writes. Which keys they are is nobody's business and is not told. */
+    void typed()
+    {
+        touched();
+        if (told.empty())
+        {
+            return;
+        }
+
+        last_key = wf::get_current_time();
+        if (!types)
+        {
+            types = true;
+            tell();
+            wait_type(PAUSE);
+        }
+    }
+
     void moved()
     {
         held ? works() : touched();
@@ -742,7 +776,7 @@ class in_use_t
         works();
     };
     heard_t<wlr_pointer_axis_event> wheel    = [=] (auto) { works(); };
-    heard_t<wlr_keyboard_key_event> key      = [=] (auto) { touched(); };
+    heard_t<wlr_keyboard_key_event> key      = [=] (auto) { typed(); };
     heard_t<wlr_touch_down_event> finger     = [=] (auto) { works(); };
     heard_t<wlr_touch_motion_event> finger_moves = [=] (auto) { works(); };
     wf::signal::connection_t<wf::ipc::client_disconnected_signal> gone = [=] (wf::ipc::client_disconnected_signal *ev)

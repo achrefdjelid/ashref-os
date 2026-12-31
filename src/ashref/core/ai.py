@@ -19,6 +19,7 @@ import json
 import logging
 import re
 import sys
+import threading
 import unicodedata
 import urllib.error
 import urllib.request
@@ -57,6 +58,16 @@ class Picture:
     data: bytes
     note: str = ""
     media_type: str = "image/png"
+
+
+@dataclass(frozen=True)
+class Done:
+    """What a tool did, with the recipe that takes it back (ashref.core.history)."""
+    text: str
+    undo: dict
+
+
+WHO = threading.local()          # .model is set while a model, and not the person, has asked for a tool
 
 
 @dataclass(frozen=True)
@@ -166,7 +177,9 @@ class Offline:
             "• open files   • settings display   • install vlc\n• dark mode   • accent rose   • night light on\n"
             "• volume 40   • louder   • mute   • brightness 60\n• find budget report   • read notes.txt   • list Documents\n"
             "• note buy milk   • notes about milk   • events today\n• remind me in 10 minutes to stretch\n"
-            "• screenshot   • lock   • workspace 2\n• system status   • security status   • time   • 12% * 80\n\n"
+            "• screenshot   • lock   • workspace 2\n• system status   • security status   • time   • 12% * 80\n"
+            "• why is it slow   • tidy downloads   • power saver\n• new python project weather   • bring back my windows   • undo\n\n"
+            "Several at once: “dark mode, volume 30 and open files and notes”. You see the steps first, and can keep them under a name.\n\n"
             "The basic ones also work in French and Arabic (“ouvre fichiers”, “الوضع الليلي”, “ذكرني بعد 5 دقائق”).")
 
     def __init__(self, tools: dict[str, Tool]):
@@ -223,6 +236,14 @@ class Offline:
             (r"(?:events?|agenda|calendar|what(?:'s| is) on)(?: for)? (today|tomorrow|this week|the week)|my day|(?:agenda|évènements|evenements) (aujourd'hui|cette semaine)|مواعيد (اليوم|الاسبوع)",
              "list_events", lambda m: {"days": 7 if "week" in (m[1] or "") or "semaine" in (m[2] or "") or m[3] == "الاسبوع" else 2 if m[1] == "tomorrow" else 1}),
             # the computer
+            (r"why (?:is|does|am|has) .*(?:slow|hot|warm|lag|heavy|battery|charge|drain|fan|noisy|stutter|freez|crash).*|what(?:'s| is) (?:slowing|wrong|draining).*|pourquoi .*(?:lent|chaud|batterie|bloqu).*|(?:علاش|لماذا|واش بيه) .*(?:ثقيل|بطي|سخون|سخن|حامي|البطاريه|يحبس|تنقص).*", "find_cause", lambda m: {}),
+            (r"(?:power |battery |mode )?(saver|saving|balanced|performance|économie|economie|équilibré|equilibre)(?: mode| power)?|(?:وضع )?(توفير|الاداء|متوازن)(?: الطاقه)?", "set_power",
+             lambda m: {"mode": {"balanced": "balanced", "équilibré": "balanced", "equilibre": "balanced", "متوازن": "balanced", "performance": "performance", "الاداء": "performance"}.get((m[1] or m[2]).lower(), "power-saver")}),
+            (r"undo(?: that| it| the last change| last change)?|annule(?:r)?|(?:رجعها|رجع|تراجع)(?: كيما كانت| كما كانت)?", "undo_last", lambda m: {}),
+            (r"(?:go back|bring back|restore)(?: to)?(?: (?:my|the))?(?: last)? (?:windows|session|moment|before)|(?:رجع|رجعلي) (?:النوافذ|واش كان محلول)", "go_back", lambda m: {}),
+            (r"(?:tidy|clean|sort|organi[sz]e)(?: up)?(?: my| the)? (.+?)(?: folder)?|(?:range|trie)r?(?: mes| le| les)? (.+)|(?:رتب|نظم|سقم)(?: ملف| مجلد)? (.+)", "tidy_folder", lambda m: {"path": m[1] or m[2] or m[3]}),
+            (r"(?:make |create |start |new )(?:a |an )?(?:new )?(python|web|c|empty) project(?: called| named)? (.+)|(?:nouveau )projet (python|web|c) (.+)|مشروع (python|web|c|بايثون|ويب) (?:اسمه |سميه )?(.+)", "new_project",
+             lambda m: {"kind": {"بايثون": "python", "ويب": "web"}.get((m[1] or m[3] or m[5]).lower(), (m[1] or m[3] or m[5]).lower()), "name": m[2] or m[4] or m[6]}),
             (r"security(?: status| check)?|is (?:my|this) computer (?:safe|secure)|(?:état|etat) de (?:la )?sécurité|حاله الامان|الامان", "security_status", lambda m: {}),
             (r"(?:system )?(?:status|info)|how is (?:my|the) (?:computer|system)|battery|disk space|memory|(?:état|etat) du système|حاله (?:النظام|الجهاز)", "system_status", lambda m: {}),
         ]
@@ -243,8 +264,12 @@ class Offline:
         """Carry out a command, or say that this isn't one."""
         if call := self.parse(text):
             name, args = call  # typed by the user, so no second confirmation is needed
-            result = self.tools[name].run(**args)
-            on_text(result.note if isinstance(result, Picture) else result)
+            try:
+                result = self.tools[name].run(**args)
+            except ValueError as e:                      # a folder that isn't there, a name that is taken
+                on_text(f"That didn't work: {e}")
+                return True
+            on_text(result.note if isinstance(result, Picture) else result.text if isinstance(result, Done) else result)
             return True
         t = plain(text).rstrip(".!?؟ ").lower()
         if re.fullmatch(r"(?:what(?:'s| is) the )?(?:time|date)|what time is it|what day is it|quelle heure(?: est[- ]il)?|heure|(?:كم|شحال)(?: راهي)? الساعه|الوقت|الساعه", t):
@@ -415,7 +440,13 @@ def run_tool(tools: dict[str, Tool], name: str, args, confirm) -> dict:
         args = tool.validate(args)
         if tool.confirm and not confirm(tool, args):
             return {"content": "The user declined this action.", "is_error": True}
-        result = tool.run(**args)
+        WHO.model = True
+        try:
+            result = tool.run(**args)
+        finally:
+            WHO.model = False
+        if isinstance(result, Done):
+            result = result.text
         if isinstance(result, Picture):
             return {"content": [{"type": "image", "source": {"type": "base64", "media_type": result.media_type,
                                                               "data": base64.standard_b64encode(result.data).decode()}},

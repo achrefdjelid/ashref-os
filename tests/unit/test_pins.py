@@ -1,7 +1,11 @@
 """Applications on the bars and on the desktop: order, places, and which launchers may be taken away again."""
+import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, os.environ.get("ASHREF_CODE") or str(Path(__file__).resolve().parents[2] / "src"))
 
 try:
     from ashref.core import launchers

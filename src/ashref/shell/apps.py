@@ -59,7 +59,7 @@ class Apps(Overlay):
     def dispose_panel(self):
         self.hook[0].disconnect(self.hook[1])
         ui.scrap(self)
-        self.destroy()
+        self.finish()
 
     def beside(self, _g, _n, x, y):
         """A click next to the icons closes the page."""

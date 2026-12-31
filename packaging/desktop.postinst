@@ -22,6 +22,21 @@ key=/usr/share/keyrings/brave-browser-archive-keyring.gpg
 [ -s "$key" ] || install -Dm644 /usr/share/ashref/brave-browser-archive-keyring.gpg "$key"
 systemctl enable ashref-extras.timer ashref-firstsets.timer >/dev/null 2>&1 || true
 systemctl enable ashref-restore.service >/dev/null 2>&1 || true
+# Printing waits for somebody to print: CUPS behind its socket, the search for printers (Avahi) until it is asked on the bus. Once; who changes it later is right.
+# With its pages for the browser, or printers offered to others, CUPS would never leave again and start with the computer; and with a copy
+# of every printed page kept for a day, it would stay awake that day to delete it. No copy is kept.
+if [ "$(cat /var/lib/ashref/printing 2>/dev/null)" != 3 ]; then
+  mkdir -p /var/lib/ashref
+  systemctl disable cups.service avahi-daemon.service avahi-daemon.socket >/dev/null 2>&1 || true
+  systemctl enable cups.socket cups.path >/dev/null 2>&1 || true
+  ln -sf /usr/lib/systemd/system/avahi-daemon.service /etc/systemd/system/dbus-org.freedesktop.Avahi.service || true
+  if [ -d /run/systemd/system ]; then systemctl daemon-reload || true; systemctl stop cups.service avahi-daemon.socket avahi-daemon.service 2>/dev/null || true; fi
+  [ ! -f /etc/cups/cupsd.conf ] || sed -i -e 's/^WebInterface Yes/WebInterface No/' -e 's/^Browsing Yes/Browsing No/' -e 's/^Listen localhost:631/#&/' /etc/cups/cupsd.conf || true
+  [ ! -f /etc/cups/cupsd.conf ] || grep -q '^PreserveJobFiles' /etc/cups/cupsd.conf || echo 'PreserveJobFiles No' >> /etc/cups/cupsd.conf
+  rm -f /var/cache/cups/org.cups.cupsd
+  if [ -d /run/systemd/system ]; then systemctl restart cups.socket cups.path 2>/dev/null || true; fi
+  echo 3 > /var/lib/ashref/printing
+fi
 install -d -m755 /var/lib/ashref /var/lib/ashref/sets        # ashref-sets writes here, the desktop watches it
 # Icons, file associations and boot splash
 # The set of a template that is no longer part of the system: the package took its pictures away, the cache was made here.

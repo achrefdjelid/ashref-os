@@ -54,7 +54,8 @@ class Home(Page):
                 pass
             try:
                 outs = [o for o in system.outputs() if o.get("enabled")]
-            except Exception:
+            except Exception as e:
+                self.app.log.warning("the displays: %s", e)
                 outs = []
             return shell, outs, updates.status(), system.audio(), system.battery()
 

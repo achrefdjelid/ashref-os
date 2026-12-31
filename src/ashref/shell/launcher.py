@@ -80,7 +80,7 @@ class Launcher(Overlay):
         self.hook[0].disconnect(self.hook[1])
         self.off()
         ui.scrap(self)
-        self.destroy()
+        self.finish()
 
     def groups(self, show: str, vertical: bool = False, css=(), spacing: int = 4, across: int = 0) -> Strip:
         """The groups as keys instead of a list."""
@@ -235,7 +235,8 @@ class Launcher(Overlay):
         parts = [[("Open", lambda: self.launch(app))],
                  [("Remove from the taskbar", lambda: s.set("panel.pinned", [p for p in pinned if p != ident])) if ident in pinned
                   else ("Keep in the taskbar", lambda: s.set("panel.pinned", [*pinned, ident])),
-                  ("Add to the desktop", lambda: self.to_desktop(app))]]
+                  ("Add to the desktop", lambda: self.to_desktop(app))],
+                 [("Try it on a copy of my files…", lambda: self.shell.spawn(["ashref-app", "trial", f"--app={ident}"]))]]
         popup_menu(parent, parts, Gtk.PositionType.BOTTOM)
 
     def to_desktop(self, app):
@@ -317,7 +318,7 @@ class Launcher(Overlay):
             return []
 
     def plugin_results(self, text: str) -> list[dict]:
-        return [r for _p, rs in self.shell.plugins.call("search", text) if isinstance(rs, list) for r in rs[:4]]
+        return [r for _p, rs in self.shell.plugins.call("search", text) if isinstance(rs, list) for r in rs[:4]] + self.shell.extensions.search(text)
 
     def update(self):
         text = self.entry.get_text()
@@ -327,7 +328,7 @@ class Launcher(Overlay):
                 self.show_group(self.group)
             self.stack.set_visible_child_name("home" if self.group == "home" else "apps")
             return
-        self.results = search.find(text, self.known, self.find_files, self.plugin_results, spaces=self.shell.spaces.store.load())
+        self.results = search.find(text, self.known, self.find_files, self.plugin_results, spaces=self.shell.spaces.store.load(), routines=self.shell.acts.routines())
         self.list.remove_all()
         for r in self.results:
             icon = r.icon
@@ -381,7 +382,7 @@ class Launcher(Overlay):
             self.go(r.target)
         elif r.kind == "plugin":
             self.close_panel()
-            self.shell.spawn(r.target)
+            self.shell.extensions.choose(r.target) if isinstance(r.target, dict) else self.shell.spawn(r.target)
 
     def launch(self, info):
         self.close_panel()

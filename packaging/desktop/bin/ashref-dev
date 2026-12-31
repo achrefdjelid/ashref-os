@@ -1,0 +1,3 @@
+#!/bin/sh
+# Make, try, check and pack extensions for Ashref OS. See /usr/share/doc/ashref-desktop/DEVELOPING.md
+PYTHONPATH="${ASHREF_CODE:-/usr/lib/ashref}" exec python3 -m ashref.sdk.dev "$@"

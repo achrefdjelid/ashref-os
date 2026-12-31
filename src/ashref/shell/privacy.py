@@ -63,7 +63,22 @@ class Privacy(GObject.Object):
         self.rules = Gio.File.new_for_path("/" + str(sensors.RULES)).monitor_directory(Gio.FileMonitorFlags.NONE, None)
         self.rules.connect("changed", lambda *_: self.soon())
         ui.run_async(lambda: guard.refresh(self.settings))
+        self.limits = self.settings.get("privacy.apps")
+        self.settings.on_change(lambda key, _v: key == "privacy.apps" and self.limited())
         self.soon()
+
+    def limited(self):
+        """However a limit was changed, also by taking a change back: it counts."""
+        before, self.limits = self.limits, self.settings.get("privacy.apps")
+        idents = [i for i in {*before, *self.limits} if before.get(i) != self.limits.get(i)]
+
+        def work():
+            for i in idents:
+                try:
+                    guard.apply(self.settings, i)
+                except (OSError, ValueError, subprocess.SubprocessError) as e:
+                    self.shell.log.info("limit of %s: %s", i, e)
+        ui.run_async(work)
 
     def soon(self):
         if self.later:                                       # do not wait for the slow round

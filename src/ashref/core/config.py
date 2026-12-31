@@ -208,7 +208,19 @@ SCHEMA: dict[str, Opt] = {
     "power.quick": Opt("use", ("use", "always", "never")),     # when the processor has its full speed without the charger, until the battery gets low; "always" costs about a fifth more energy
     "phone.on": Opt(True),                   # counts once the phone link is installed
     "drives.plugged": Opt("open", ("open", "tell", "nothing")),       # a USB drive was plugged in
+    "island.on": Opt(True),                  # messages, volume, music and what goes on appear in one drop at the top (shell/island.py)
+    "island.live": Opt(True),                # what goes on stays there as a small pill
+    "island.music": Opt(True),
+    "flow.moments": Opt(True),               # what was open is written down on this computer, so that one can go back to it (core/flow.py)
+    "flow.landing": Opt(True),               # after a restart: ask whether it shall come back
+    "flow.together": Opt(True),              # offer the applications and files that are always opened with the one that was opened (core/together.py)
+    "files.origin": Opt(True),               # write down where a file in Downloads came from (core/origin.py)
+    "profile.now": Opt(""),                  # "gaming" or "development" (core/profiles.py)
+    "profile.before": Opt({}),               # what goes back when it ends
+    "power.receipt": Opt(True),              # count which program used the battery (core/receipt.py)
     "notifications.dnd": Opt(False),
+    "notifications.moment": Opt(True),       # a message waits while somebody types, 20 seconds at most
+    "notifications.curtain": Opt(True),      # its words stay hidden while the screen is recorded or shared
     "notifications.known": Opt({}),          # applications that have sent something: key -> name
     "notifications.rules": Opt({}),          # key -> "quiet" or "off" (core/focus.py)
     "focus.mode": Opt("dnd", ("dnd", "work", "study", "play")),
@@ -224,6 +236,11 @@ SCHEMA: dict[str, Opt] = {
     "clipboard.told": Opt(False),
     "clipboard.limit": Opt(50, lo=5, hi=500),
     "privacy.apps": Opt({}),                 # desktop id -> what is switched off for it (core/guard.py)
+    "privacy.leases": Opt([]),               # [{"app", "what", "back", "until"}]: allowed for a while only (core/shield.py)
+    "shield.brake": Opt(True),               # halt a program that spoils documents (core/watcher.py)
+    "shield.starts": Opt(True),              # say when something adds itself to what starts at sign-in
+    "shield.keyboards": Opt(True),           # say when a keyboard is plugged in that was never here
+    "shield.met": Opt([]),                   # those that were
     "share.folder": Opt(""),                 # where files from the phone are put; empty: Downloads
     "share.encrypt": Opt(True),              # Quick Share encrypts in the page itself, with the key in its address
     "privacy.sign": Opt(True),               # a sign in the bar while the camera or a microphone is in use
@@ -240,9 +257,15 @@ SCHEMA: dict[str, Opt] = {
     "ai.ollama_model": Opt(""),
     "ai.remember": Opt(True),
     "ai.web_search": Opt(False),
+    "ai.may_look": Opt("ask", ("ask", "allow", "never")),            # what a model may do (core/acts.py)
+    "ai.may_open": Opt("ask", ("ask", "allow", "never")),
+    "ai.may_change": Opt("ask", ("ask", "allow", "never")),
+    "ai.may_command": Opt("ask", ("ask", "never")),
+    "assistant.routines": Opt([]),           # wishes with a name (core/acts.py)
     "a11y.screen_reader": Opt(False),
     "a11y.on_screen_keyboard": Opt(False),
     "plugins.enabled": Opt([]),
+    "extensions.on": Opt([]),                # ids of the extensions that run (core/extensions.py)
     "backup.target": Opt(""),
     "backup.keep": Opt(10, lo=1, hi=365),
     "usage.count": Opt(True),                # hours of use per day, for the System Hub (core/usage.py)
@@ -348,6 +371,21 @@ class Settings:
     def reset(self, *keys: str) -> None:
         """Back to what they are while nobody has chosen."""
         self._write(lambda values: [values.pop(k, None) for k in keys])
+
+    def chosen(self) -> dict[str, Any]:
+        """Only what somebody has chosen, as it stands in the file."""
+        return copy.deepcopy(self._values)
+
+    def put_back(self, was: dict[str, list]) -> None:
+        """Settings as they were (core/history.py): [value], or [] for one that nobody had chosen."""
+        good = {}
+        for key, value in was.items():
+            if key in SCHEMA:
+                try:
+                    good[key] = [SCHEMA[key].check(value[0])] if value else []
+                except ValueError as e:
+                    log.warning("can't put %s back: %s", key, e)
+        self._write(lambda values: [values.pop(k, None) if not v else values.__setitem__(k, copy.deepcopy(v[0])) for k, v in good.items()])
 
     def choose(self, template: str) -> None:
         """Change the whole design. What the person changed in the one before is put away and comes back with it."""

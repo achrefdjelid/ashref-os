@@ -15,6 +15,7 @@ from ..core import forms, gauges, spaces, theme
 from ..core.chart import Chart, rgb
 from ..core.frame import Frame
 from ..core.ui import Adw, Gdk, Gio, GLib, Gtk, AshrefApp, Pango, box, button, clear, find_app, label
+from . import moments
 
 START, CENTER, END, FILL = Gtk.Align.START, Gtk.Align.CENTER, Gtk.Align.END, Gtk.Align.FILL
 SHELL = ("org.ashrefos.Shell", "/org/ashrefos/Shell", "org.ashrefos.Shell")
@@ -42,7 +43,7 @@ class Workspace(AshrefApp):
     def do_command_line(self, cl):
         v = cl.get_options_dict().lookup_value("space", GLib.VariantType("s"))
         self.activate()
-        if v and self.store.get(v.get_string()):
+        if v and (v.get_string() == "moments" or self.store.get(v.get_string())):
             self.open_page(v.get_string())
         return 0
 
@@ -58,7 +59,7 @@ class Workspace(AshrefApp):
         self.watching = self.file.monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
         self.watching.connect("changed", lambda *_: self.soon())
         self.settings.on_change(lambda key, _v: key in ("appearance.template", "appearance.scheme", "appearance.accent") and self.soon(True))
-        w.connect("notify::is-active", lambda *_: w.is_active() and self.soon())
+        w.connect("notify::is-active", lambda *_: w.is_active() and self.soon(self.at == "moments"))
         w.connect("close-request", lambda *_: self.keep_note() or False)
         self.items()
         self.open_page("")
@@ -87,16 +88,17 @@ class Workspace(AshrefApp):
         return True
 
     def items(self):
-        self.frame.set_items([("", "All spaces", "view-app-grid-symbolic")] + [(s.id, s.name, s.sign) for s in self.store.load()])
+        self.frame.set_items([("", "All spaces", "view-app-grid-symbolic"), ("moments", "Moments", "document-open-recent-symbolic")] + [(s.id, s.name, s.sign) for s in self.store.load()])
 
     def open_page(self, ident: str):
         self.keep_note()
         self.clock = self.note = None
         space = self.store.get(ident) if ident else None
-        same, up = self.at == (space.id if space else ""), self.view.get_vadjustment().get_value()
-        self.at = space.id if space else ""
+        where = space.id if space else "moments" if ident == "moments" else ""
+        same, up = self.at == where, self.view.get_vadjustment().get_value()
+        self.at = where
         self.frame.choose(self.at)
-        page = self.space_page(space) if space else self.home()
+        page = self.space_page(space) if space else moments.page(self) if where else self.home()
         self.view.set_child(Adw.Clamp(child=page, maximum_size=1080, tightening_threshold=900))
         self.frame.show_page()
         if same:                                         # the same page again: stay where one was reading
@@ -543,6 +545,9 @@ class Workspace(AshrefApp):
         quiet = Adw.SwitchRow(title="Quiet", subtitle="No notifications while you are in this space", active=s.quiet)
         quiet.connect("notify::active", lambda r, _p: self.change(False, quiet=r.get_active()))
         group.add(quiet)
+        keep = Adw.SwitchRow(title="Come back as I left it", subtitle="When you close the space, its windows, their files and their places are kept for the next time", active=s.keep)
+        keep.connect("notify::active", lambda r, _p: self.change(False, keep=r.get_active()))
+        group.add(keep)
         number("Workspace", "The one it opens on. Super and the number goes there", "desk", 1, max(1, self.settings.get("workspaces.count")))
         number("Focus", "Minutes", "focus", 1, 180)
         number("Rest", "Minutes", "rest", 1, 60)

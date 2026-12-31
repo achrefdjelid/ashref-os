@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<wayfire>
+    <plugin name="ashref-dawn">
+        <_short>The wallpaper from the first picture on</_short>
+        <_long>Shows the prepared wallpaper until the desktop draws it itself</_long>
+        <category>Desktop</category>
+        <option name="picture" type="string">
+            <_short>The prepared picture, a binary PPM</_short>
+            <default></default>
+        </option>
+        <option name="icons" type="string">
+            <_short>The icons of the desktop, as ashref.core.dawn writes them</_short>
+            <default></default>
+        </option>
+    </plugin>
+</wayfire>

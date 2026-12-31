@@ -119,6 +119,10 @@ class Notes(AshrefApp):
         self.loading = False
         self.stamp.set_label(("Deleted " if self.trash else "Edited ") + dt.datetime.fromtimestamp(note["deleted"] or note["updated"]).strftime("%-d %B %Y, %H:%M"))
 
+    def here(self, _window):
+        s = self.buffer.get_selection_bounds() or self.buffer.get_bounds()
+        return ["text:" + self.buffer.get_text(*s, False)] if self.current else []
+
     # -- editing: save shortly after the last keystroke, and always before switching notes or closing
     def on_changed(self, *_):
         if self.loading or not self.current:

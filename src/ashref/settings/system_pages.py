@@ -239,6 +239,8 @@ AUTOSTART = paths.CONFIG.parent / "autostart"
 
 class Apps(Page):
     def build(self):
+        g = self.group("What you open together")
+        self.switch(g, "flow.together", "Offer what belongs together", "Open two applications or files together three times. From then on, when you open one, the other is offered. It is learned on this computer only; off deletes it")
         g = self.group("Default applications", "Which app opens each kind of file or link")
         for title, mime, also in DEFAULTS:
             apps = openers.suitable(mime)

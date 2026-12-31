@@ -2,6 +2,39 @@
 
 The newest version comes first.
 
+## 5.3.0 (31 December 2026)
+
+One black drop at the top of the screen tells you everything, your work comes back as you left it, and every change has a way back.
+
+### New
+- The island: a drop falls from the top edge and grows into what it has to say. Messages, the volume, the brightness, music, a recording, the focus timer, updates, copies in Files, downloads and installations from the Store all come to the same place, in all eleven templates.
+- Press it and it opens: the song with its keys, the recording with its end, the timer with what is left. Answer a message right there, push it up to put it away, or rest the pointer on it and it waits. When two things go on, a second small drop parts from the first.
+- Over a window it is only a thin line, in full screen it is gone, and only urgent messages come through. Settings, Notifications has a switch for it, and one for music.
+- Other programs can show in the island how far they are.
+- Why? A new page in System Monitor says why the computer is slow, hot or losing its charge, with what was measured and one thing you can do about it. Type "slow" or "hot" in the search to open it. It also lists what ended badly in the last seven days.
+- A file can be moved to the trash right after it was given a new name.
+- Moments: the desktop remembers which windows were open, where they were and which files they held. Go back to an earlier moment in Workspace, or by typing "go back to my windows". After a restart it asks whether you want to go on where you were. Your spaces come back the same way.
+- Recent changes, in Settings under System: what you, the assistant or a routine changed in the last 30 days, each with its own Undo.
+- The assistant does several things in one go: "dark mode, volume 30 and open files". It shows the steps first. Give such a wish a name and it is a routine, one word away.
+- You decide what an assistant's model may do: look, open or change things, each on request, always or never. Commands are asked about every time.
+- Try it on a copy: start a program so that it works on a copy of your files. Afterwards you see what it created, changed or deleted, and keep what you want or throw it all away. Nothing of yours is touched before that.
+- The Watch, in Security Center: a program that spoils one document after another is halted, and you decide. You hear of it when something adds itself to the start of the computer, or when an unknown keyboard is plugged in. It is no virus scanner.
+- See which programs talk to the network, and with whom. Camera, microphone and other permissions can be given for a while and end by themselves.
+- Messages wait for the right moment: while you type they hold back until you pause, for 20 seconds at most. Calls and urgent ones come at once. While your screen is being shared, what they say stays hidden.
+- Files know where they came from: the site, the program, the day and the space. Look under Properties in Files.
+- Applications and files that you always open together are offered together: after three times, opening one offers the others in the same moment. The message has a button that leads to the switch, in Settings under Applications.
+- What the battery was used for today, program by program, in System Monitor under Why?.
+- Handover: take along to your phone what you have in front of you, with Super + Shift + H or from the menu of an icon or a window. The page in your browser, files and whole folders, a note, an appointment, a song, a sum, a picture, or words you highlighted anywhere. Its camera reads a code, or the file goes over the phone link or Quick Share.
+- Printing: switch your printer on, in the same Wi-Fi or on the cable, and it is there, in every Print window and in Settings under Connections, with a test page. Nothing to install. Images and the Editor can print now too.
+- Profiles for gaming and for development. When you end one, everything goes back to what it was.
+- Extensions: cards, switches, answers in the launcher and themes made by others. They run shut in and get only what you agree to. With ashref-dev you can make, try and sign your own; docs/DEVELOPING.md shows how.
+- Your wallpaper and the icons on your desktop are on the screen from the first moment after you sign in, in every template, and the taskbar follows sooner.
+- Security Center is new: one clear sentence at the top, what there is to do with a button beside it, and six large tiles in plain words. What needs knowledge lies behind "For experts".
+- Plug in a stick and the island names it at once, and adds how much is free as soon as the stick has said so.
+- If the desktop ever stands still it starts itself again, and Why? tells you about it.
+- Less memory is used: the wallpaper, closed panels, the search and the offline assistant take theirs only while they need it.
+- Everything that is remembered for this stays on your computer, and each part has its own switch.
+
 ## 5.2.2 (30 December 2026)
 
 A taskbar that hides leaves the whole screen to your windows.

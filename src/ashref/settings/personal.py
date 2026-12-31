@@ -1,6 +1,7 @@
 """Settings pages about how the desktop looks and behaves for this user."""
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -9,7 +10,7 @@ import gi
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import GdkPixbuf  # noqa: E402
 
-from ..core import ai, fonts, localai, looks, paths, plugins, theme  # noqa: E402
+from ..core import acts, ai, extensions, fonts, localai, looks, paths, plugins, theme  # noqa: E402
 from ..core.config import ACCENT_PAIRS, ACCENTS  # noqa: E402
 from ..core.gallery import Cards, Gallery  # noqa: E402
 from ..core.ui import Adw, Gdk, Gio, GLib, Gtk, button, find_app, label, run_async, software_rendering  # noqa: E402
@@ -256,6 +257,14 @@ class Assistant(Page):
         from .extras import OfflineGroup
         self.offline = OfflineGroup(self.app)
         self.add(self.offline)
+        g = self.group("What a model may do", "For each kind: ask you every time, do it at once, or never. What you type as a command yourself is always done. "
+                       "Nothing here has an administrator's rights, and Recent changes lists all of it.")
+        for kind, (title, about) in acts.KINDS.items():
+            self.choice(g, f"ai.may_{kind}", title, [("ask", "Ask"), *([("allow", "Allow")] if kind != acts.COMMAND else []), ("never", "Never")], about)
+        self.routines = self.group("Routines", "Several things with one name. Type the name to the assistant or in the search, or give it a time.")
+        self.routine_rows = []
+        self.settings.on_change(lambda key, _v: key == "assistant.routines" and self.show_routines())
+        self.show_routines()
         g = self.group("Built-in small AI", "Needs less than the offline assistant above: a small language model for explaining, writing and translating. It carries out nothing by itself and can be wrong, so check what matters.")
         self.model_rows = {}
         for m in localai.MODELS.values():
@@ -290,6 +299,37 @@ class Assistant(Page):
         g.add(self.models)
         self.model_names: list[str] = []
 
+    def show_routines(self):
+        for row in self.routine_rows:
+            self.routines.remove(row)
+        kept = [r for r in self.settings.get("assistant.routines") if isinstance(r, dict) and isinstance(r.get("name"), str) and isinstance(r.get("steps"), list)]
+        self.routine_rows = []
+        for r in kept:
+            n = len(r["steps"])
+            row = Adw.ActionRow(title=GLib.markup_escape_text(r["name"]), subtitle=f"{n} step{'s' * (n != 1)}" + (f", every day at {r['at']}" if r.get("at") else ""))
+            when = Gtk.Entry(text=r.get("at") or "", placeholder_text="Time", width_chars=6, max_width_chars=6, max_length=5, valign=Gtk.Align.CENTER, tooltip_text="A time such as 21:30, or empty. Enter keeps it")
+            when.connect("activate", lambda e, r=r: self.time_of(r, e))
+            row.add_suffix(when)
+            for b in (button("media-playback-start-symbolic", tip="Do it now", css=("flat",), click=lambda r=r: self.tell_shell(f"routine {r['id']}")),
+                      button("user-trash-symbolic", tip="Delete the routine", css=("flat",), click=lambda r=r: self.settings.set("assistant.routines", [x for x in self.settings.get("assistant.routines") if x != r]))):
+                b.set_valign(Gtk.Align.CENTER)
+                row.add_suffix(b)
+            self.routine_rows.append(row)
+        if not kept:
+            self.routine_rows = [Adw.ActionRow(title="None yet", subtitle="Type to the assistant, for example: dark mode, volume 20 and open music. Then choose Keep as a routine")]
+        for row in self.routine_rows:
+            self.routines.add(row)
+
+    def time_of(self, routine: dict, entry: Gtk.Entry):
+        text = entry.get_text().strip()
+        m = re.fullmatch(r"([01]?\d|2[0-3])[:.hH]([0-5]\d)", text)
+        if text and not m:
+            self.app.toast("A time looks like 21:30")
+            return
+        at = f"{int(m[1]):02}:{m[2]}" if m else ""
+        self.settings.set("assistant.routines", [x | {"at": at} if x == routine else x for x in self.settings.get("assistant.routines")])
+        self.app.toast(f"“{routine['name']}” runs every day at {at}" if at else f"“{routine['name']}” has no time now")
+
     def show_models(self):
         chosen = self.settings.get("ai.local_model")
         for m in localai.MODELS.values():
@@ -310,10 +350,6 @@ class Assistant(Page):
 
     def drop_model(self, m):
         self.app.confirm(f"Delete the {m.title.lower()} model?", f"This frees {m.size / 1e9:.1f} GB. It can be downloaded again.", "Delete", lambda: (localai.remove(m), self.show_models()))
-
-    @staticmethod
-    def tell_shell(action: str):
-        subprocess.Popen(["busctl", "--user", "call", "org.ashrefos.Shell", "/org/ashrefos/Shell", "org.ashrefos.Shell", "Do", "s", action], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def shown(self):
         self.show_models()
@@ -357,18 +393,82 @@ class Assistant(Page):
 
 
 class Plugins(Page):
+    """Extensions, which run in a container of their own, and plugins, which run inside the desktop."""
+
     def build(self):
-        self.list = Rows(self.group("Plugins", "Plugins add desktop widgets, launcher results or quick-settings switches. They run with your permissions, "
-                                    "so only enable ones you trust. Changes apply immediately."))
-        g = self.group("Add a plugin")
+        self.mine = Rows(self.group("Extensions", "Small programs of others: a card on the desktop, a switch, answers in the search, or a theme. Each runs shut in, and may only what is listed under it.",
+                                    suffix=button("list-add-symbolic", label="Install from a file", css=("flat",), click=self.choose)))
+        self.list = Rows(self.group("Plugins", "These run inside the desktop with everything you may do yourself, so only switch on ones you trust. Changes count at once."))
+        g = self.group("Make your own")
         action(g, "Plugin folder", "Put a plugin's folder here, then reopen this page", "Open folder", self.open_folder)
-        note(g, "Writing one", "A plugin is a folder with manifest.json and a Python file. See the bundled examples and /usr/share/doc/ashref-desktop/PLUGINS.md.", "ashref-code-symbolic")
+        note(g, "Developer tools", "“ashref-dev new org.example.name” in the terminal makes an extension that works; “ashref-dev run” tries it. /usr/share/doc/ashref-desktop/DEVELOPING.md tells the rest.", "ashref-code-symbolic")
+        self.settings.on_change(lambda key, _v: key == "extensions.on" and self.get_mapped() and self.show_mine())
 
     def open_folder(self):
         folder = paths.ensure(paths.DATA / "plugins")
         Gio.AppInfo.launch_default_for_uri(folder.as_uri(), None)
 
+    # -- extensions
+    def choose(self):
+        self.app.pick_open(lambda got: self.offer(got[0]), "Install an extension", (extensions.ENDING[1:],))
+
+    def offer(self, file: Path):
+        """What it is and what it may, before anything of it is written."""
+        def read():
+            if file.stat().st_size > extensions.LARGEST:
+                raise extensions.Bad("It is too large for an extension.")
+            data = file.read_bytes()
+            return data, extensions.unpack(data)[0], next((o for o in extensions.installed() if o.id == extensions.unpack(data)[0].id), None)
+
+        def ask(found):
+            data, x, old = found
+            new = [m for m in x.may if old and m not in old.may]
+            words = [x.about, f"Made by {x.maker} (this name isn't checked by anyone). Signature: {x.key}", "Adds " + ", ".join(extensions.KINDS[p] for p in x.provides) + "."]
+            words.append("It may:\n" + "\n".join(f"•  {extensions.MAY[m]}" + (" (new)" if m in new else "") for m in x.may) if x.may else "It asks for no permissions: no files, no internet.")
+            if "internet" in x.may and any(m.startswith("read-") for m in x.may):
+                words.append("Together these let it send your files away. Install it only if you trust its maker.")
+            title = f"Update “{x.name}” from {old.version} to {x.version}?" if old else f"Install “{x.name}” {x.version}?"
+            self.app.confirm(title, "\n\n".join(w for w in words if w), "Update" if old else "Install", lambda: self.install(data, x), destructive=False)
+        run_async(read, ask, lambda e: self.app.error("This extension can't be installed", e))
+
+    def install(self, data: bytes, x):
+        def done(there):
+            if there.run:
+                self.settings.set("extensions.on", [*(i for i in self.settings.get("extensions.on") if i != x.id), x.id])
+                self.tell_shell(f"extension-again {x.id}")
+            self.app.toast(f"“{x.name}” is installed")
+            self.show_mine()
+        run_async(lambda: extensions.install(data), done, lambda e: self.app.error("It wasn't installed", e))
+
+    def show_mine(self):
+        on, rows = self.settings.get("extensions.on"), []
+        for x in extensions.installed():
+            may = "May: " + ", ".join(extensions.MAY[m][0].lower() + extensions.MAY[m][1:] for m in x.may) if x.may else "No permissions"
+            row = Adw.ActionRow(title=GLib.markup_escape_text(x.name), subtitle_lines=4, subtitle=GLib.markup_escape_text(f"{x.about}\n{may} · {x.maker} · {x.version}".strip()), tooltip_text=f"{x.id}\nSignature: {x.key}")
+            if "theme" in x.provides:
+                b = button(label="Use", tip="Put on this theme. Recent changes takes it back", click=lambda x=x: self.run(lambda: extensions.wear(self.settings, x), what="The theme wasn't put on"))
+                b.set_valign(Gtk.Align.CENTER)
+                row.add_suffix(b)
+            b = button("user-trash-symbolic", tip="Remove it, with all it has kept", css=("flat",), click=lambda x=x: self.app.confirm(f"Remove “{x.name}”?", "Everything it has kept is deleted with it.", "Remove", lambda: self.away(x)))
+            b.set_valign(Gtk.Align.CENTER)
+            row.add_suffix(b)
+            if x.run:
+                w = Gtk.Switch(active=x.id in on, valign=Gtk.Align.CENTER)
+                w.update_property([Gtk.AccessibleProperty.LABEL], [x.name])
+                w.connect("notify::active", lambda w, _p, i=x.id: self.settings.set("extensions.on", [k for k in self.settings.get("extensions.on") if k != i] + ([i] if w.get_active() else [])))
+                row.add_suffix(w)
+            rows.append(row)
+        self.mine.set(rows or [Adw.ActionRow(title="None yet", subtitle="An extension is one file that ends in .ashx")])
+
+    def away(self, x):
+        try:
+            extensions.remove(self.settings, x.id)
+        except (OSError, ValueError) as e:
+            self.app.error("It wasn't removed", e)
+        self.show_mine()
+
     def shown(self):
+        self.show_mine()
         enabled = self.settings.get("plugins.enabled")
         rows = []
         for p in plugins.discover():
